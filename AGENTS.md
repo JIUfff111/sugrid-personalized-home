@@ -1,0 +1,20 @@
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+## 首页主题与前端工作准则
+
+- 按页面逐个实现。当前迭代范围是 `/` 登录页的登录窗口。首页上的其他业务入口可以先展示，目标页面逐个安排。
+- 每轮聚焦一个视觉区域或一个交互。先对照右侧对应页面的预览，再调整并核对效果。用户确认的设计写入本节。后续改动保留已确认项，用户提出调整时更新对应准则。
+- 保留「在库设备」整块首屏及其视觉结构。蓝色弧光从深蓝过渡到雾白，仓库选择、带单位的居中库存数字和「登记新设备」入口放在弧光内。当前库存数字为预览示例，显示值可随所选仓库变化。
+- 首页左上角保留透明底的松诚 SC 标志和产品名「溯格 SUGRID」。沿用登录、居中到顶栏的 Logo 连续动效。顶栏下滑逐渐变浅、回滑逐渐恢复。背景、文字和 Logo 随滚动平缓过渡，避免突变及突兀的黑色或深蓝色框。
+- 首页顶栏已确认。雾面随滚动距离渐显和消退。导航、搜索文字和松诚 Logo 同步在浅色与深色间缓动，两种滚动方向采用错开的换色位置，小幅来回滑动时保持当前配色。
+- 登录窗口当前按首页视觉进行迭代，使用与首页同源的海军蓝、亮蓝、弧光和雾白背景，不再把页面切成左图右白两块。表单使用单层轻透冰蓝玻璃面、细亮边和柔和蓝色光晕，按钮沿用首页的蓝色渐变与胶囊形态。已确认的表单、错误提示、键盘焦点、密码显隐和连续 Logo 动效继续保留，具体样式等待本轮确认后固化。 登录状态的 SC 标志采用浅蓝、冰蓝和钢银渐变以贴合深蓝弧光，进入首页后仍沿用同一 Logo 实例，该配色等待本轮确认后固化。
+- 首页现有海军蓝、亮蓝、冰蓝和雾白为迭代基准。配色变量集中在 `src/app/(original-home)/original-home-theme.css`。具体色值、字号、间距及控件样式按每轮确认的结果固化。
+- 前端交付页面、主题、交互和业务入口，包括导航、按钮、表单、提交回调及界面状态。库存数字等预览内容使用演示数据。鉴权、权限、业务校验、真实库存操作、API 和数据持久化由主控负责。

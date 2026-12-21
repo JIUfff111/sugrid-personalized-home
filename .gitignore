@@ -1,0 +1,16 @@
+# Rejected local sketch rounds and third-party reference renders.
+/brand/concepts/round3/
+/brand/renders/round3/
+/brand/renders/reference-marks/
+
+# Next.js application output.
+/node_modules/
+/.next/
+/.next-*/
+/out/
+/build/
+/.vercel/
+.env*
+!.env.example
+*.tsbuildinfo
+

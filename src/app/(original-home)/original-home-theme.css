@@ -1,0 +1,39 @@
+/* 首页配色基准。深底控件使用浅色文字和半透明白色边界，
+   浅底内容使用墨蓝正文。保留桌面和窄屏的原始弧光底图。 */
+:root {
+  /* 海军蓝用于顶栏。亮蓝和冰蓝用于首屏弧光，页面底面落到雾白。 */
+  --navy: #162357;
+  --navy-bridge: #1E3F85;
+  --blue-mid: #1350A9;
+  --blue-bright: #1C82EE;
+  --blue-glow: #65B6FF;
+  --ice: #D3E5F7;
+  --mist: #F0F5FB;
+  --surface: #FFFFFF;
+
+  /* 正文、操作与边界 */
+  --ink: #122447;
+  --ink-2: #465975;
+  --line: #DCE6F2;
+  --line-soft: #E9F0F8;
+  --control-line: #7E93AE;
+  --on-dark: #FFFFFF;
+  --on-dark-2: #E6F1FF;
+
+  /* 控件 */
+  --action-from: #1E3F85;
+  --action-to: #0757C6;
+  --focus: var(--blue-bright);
+  --focus-on-dark: #8CC2FF;
+
+  --sky-deep: #152153;
+  --mast-glass: color-mix(in srgb, var(--mist) 89%, var(--ice));
+  --mast-menu: color-mix(in srgb, var(--mast-glass) 97%, transparent);
+  --mast-label: #D3E2FF;
+  --mast-ink-secondary: color-mix(in srgb, var(--ink), var(--ink-2) 43%);
+  --stock-label: #EDF7FF;
+  --stock-total: #F5FAFF;
+  --stock-action-from: #122459;
+  --stock-action-mid: #173679;
+  --stock-action-to: #076CE3;
+}

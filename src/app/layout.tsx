@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import OriginalHomeRow from "@/components/original-home/OriginalHomeRow";
+import "@fontsource/dm-sans/400.css";
+import "@fontsource/dm-sans/500.css";
+import "@fontsource/dm-sans/600.css";
+import "@fontsource/dm-sans/700.css";
+import "@fontsource/noto-sans-sc/400.css";
+import "@fontsource/noto-sans-sc/500.css";
+import "@fontsource/noto-sans-sc/600.css";
+import "@fontsource/noto-sans-sc/700.css";
+import "./(original-home)/original-home-theme.css";
+import "./(original-home)/v2-globals.css";
+import "./(logo-motion)/entry.css";
+
+export const metadata: Metadata = {
+  title: "溯格 SUGRID · 库存工作台",
+  description: "松诚科技登录与库存概况预览",
+  icons: { icon: "/brand/favicon.svg" },
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="zh-CN">
+      <body>
+        <OriginalHomeRow />
+        {children}
+      </body>
+    </html>
+  );
+}
