@@ -202,6 +202,10 @@ export default function OriginalHomeRow() {
   // The logo owns the stage through sc-dock. A direct visit skips the entire entrance.
   const arc = phase === "home" ? arcPhase : "waiting";
   const ready = arc === "direct" || arc === "complete";
+  // The approved login handoff is a visible product interaction. Keep its full
+  // sequence intact even when the browser has reduced-motion enabled, then let
+  // the settled homepage follow the browser preference again.
+  const forceTransitionMotion = phase !== "home" || (arc !== "direct" && arc !== "complete");
 
   function advanceArc(event: AnimationEvent) {
     setArcPhase(current => advanceAfterMotion(current, event.animationName));
@@ -234,14 +238,16 @@ export default function OriginalHomeRow() {
   }, [ready]);
 
   return (
-    <div className="app" data-entry={phase} data-arc={arc} ref={surface} onAnimationEnd={advanceArc}>
+    <div className="app" data-entry={phase} data-arc={arc}
+      data-force-motion={forceTransitionMotion ? "true" : undefined}
+      ref={surface} onAnimationEnd={advanceArc}>
       <Horizon compact={false} motion={ready && motion} surfaceRef={surface} transition={arc} />
       <span className="arc-reveal-timeline" aria-hidden="true" />
       <TopBar view="overview" onChangeView={() => {}} searchTerm={searchTerm} onSearchChange={onSearchChange}
         searchRef={searchRef} motion={motion} onToggleMotion={() => setMotionOverride(!motion)}
         ready={ready}
         brand={<>
-          <CompanyEntry phase={phase} onPhase={nextPhase => {
+          <CompanyEntry forceMotion={forceTransitionMotion} phase={phase} onPhase={nextPhase => {
             setArcPhase(current => advanceAfterLogo(current, nextPhase));
             setPhase(nextPhase);
           }} />
