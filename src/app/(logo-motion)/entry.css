@@ -26,7 +26,7 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
   --focus-on-dark: #0979e2;
 }
 [data-entry="login"] .entry-scene { overflow-y: auto; }
-.entry-light, .entry-night { position: fixed; inset: 0; pointer-events: none; }
+.entry-light { position: fixed; inset: 0; pointer-events: none; }
 .entry-light {
   background:
     radial-gradient(ellipse at 50% 5%, var(--sky-deep) 10%, var(--blue-bright) 45%, var(--mist) 78%),
@@ -141,16 +141,6 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 }
 .login-hint { text-align:center; font-size:14px; color:#576574; margin-top:21px; }
 
-.entry-night {
-  display: grid; place-items: center; opacity: 0;
-  background: radial-gradient(ellipse at 50% 48%, #103551, #081b30 51%, #040d19 100%);
-}
-.entry-night i {
-  position: absolute; width: calc(var(--sc-center) * 1.46); aspect-ratio: 1.57;
-  border: 1px solid #8adeff30; border-radius: 50%; transform: rotate(-14deg);
-}
-.entry-night i:nth-child(2) { width: calc(var(--sc-center) * 1.85); opacity: .6; }
-.entry-night i:nth-child(3) { width: calc(var(--sc-center) * 2.6); opacity: .35; }
 .entry-center, :is([data-entry="arrive"],[data-entry="play"],[data-entry="dock"]) .entry-mark {
   position: fixed; inset: 0; width: var(--sc-center); aspect-ratio: 1000 / 570;
   height: fit-content; margin: auto; z-index: 1;
@@ -160,9 +150,6 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 @keyframes sc-arrive { from { transform: var(--from-slot); } to { transform: translate3d(0,0,0) scale(1); } }
 [data-entry="arrive"] .login-wrap { animation: sc-leave .36s ease-in both; }
 @keyframes sc-leave { to { transform: translateX(5%); opacity: 0; } }
-[data-entry="arrive"] .entry-night { animation: sc-light .64s .14s ease-in-out both; }
-@keyframes sc-light { from { opacity: 0; } to { opacity: 1; } }
-:is([data-entry="play"],[data-entry="dock"]) .entry-night { opacity: 1; }
 :is([data-entry="play"],[data-entry="dock"]) :is(.login-wrap,.entry-light) { visibility: hidden; }
 [data-entry]:not([data-entry="login"]) .songcheng {
   --orbit-a: #176ca8; --orbit-b: #49d5f4;
@@ -170,7 +157,13 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
   --steel-a: #d9e9f3; --steel-b: #6386a3;
   fill: #f0f7fc;
 }
-[data-entry]:not([data-entry="login"]) #sc-chinese-wordmark { fill: #a9c8dc; }
+[data-entry]:not([data-entry="login"]) #sc-chinese-wordmark {
+  fill: #f1f7fc;
+  stroke: #477aa0;
+  stroke-opacity: .48;
+  stroke-width: 5px;
+  paint-order: stroke fill;
+}
 [data-entry="arrive"] :is(.songcheng stop,.songcheng,#sc-chinese-wordmark) {
   transition: fill .52s .22s, stop-color .52s .22s;
 }
@@ -183,8 +176,6 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 @keyframes sc-tilt { to { opacity: .3; transform: scale(.86) rotate(-8deg); } }
 @keyframes sc-open-left { to { opacity: .86; transform: translateX(-88px) skewX(-7deg); } }
 @keyframes sc-open-right { to { opacity: .86; transform: translateX(88px) skewX(7deg); } }
-[data-entry="play"] .entry-night i { animation: sc-field 3.57s var(--sc-ease) both; }
-@keyframes sc-field { to { transform: rotate(0deg) scale(1.1); } }
 [data-entry="play"] #sc-orbit-track { animation: sc-orbit 1.45s var(--sc-ease) .12s both; }
 [data-entry="play"] #sc-letter-S { animation: sc-left 1.02s var(--sc-ease) .52s both; }
 [data-entry="play"] #sc-letter-C { animation: sc-right 1.02s var(--sc-ease) .68s both; }
@@ -205,8 +196,6 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 
 /* Settle on the actual header box. Keep the symbol centred after the wordmarks fold away. */
 [data-entry="dock"] .entry-mark { animation: sc-dock .94s var(--sc-travel) both; }
-[data-entry="dock"] .entry-night { animation: sc-night-out .78s .12s ease-in-out both; }
-[data-entry="dock"] .entry-night i { transform: scale(1.1); }
 [data-entry="dock"] :is(#sc-english-wordmark,#sc-chinese-wordmark) { animation: sc-fold .42s ease both; }
 [data-entry="dock"] #sc-symbol { animation: sc-align .86s var(--sc-travel) both; }
 [data-entry="dock"] .product-name { animation: sc-product .14s .8s ease-out both; }
@@ -217,7 +206,6 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 @keyframes sc-dock { from { transform: translate3d(0,0,0) scale(1); } to { transform: var(--to-slot); } }
 @keyframes sc-align { from { transform: translate(80px,20px); } to { transform: translate(80px,113px); } }
 @keyframes sc-fold { to { opacity: 0; transform: translateY(-30px); } }
-@keyframes sc-night-out { from { opacity: 1; } to { opacity: 0; } }
 [data-entry="home"] :is(.entry-scene,.entry-grid,.entry-origin) { display: contents; }
 [data-entry="home"] :is(#sc-english-wordmark,#sc-chinese-wordmark) { display: none; }
 [data-entry="home"] #sc-symbol { transform: translate(80px,113px); }

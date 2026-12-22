@@ -1,0 +1,69 @@
+.arc-stage {
+  position: fixed;
+  z-index: 0;
+  inset: 0 auto auto 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  pointer-events: none;
+  isolation: isolate;
+}
+.entry-grid { z-index: 2; }
+.arc-light { position: absolute; inset: 0; }
+.arc-light {
+  background: linear-gradient(to bottom, #163d72 0%, #184a89 21%, #2b6cb9 48%, #8cbdec 74%, #e0eef8 94%, var(--mist) 100%);
+  mix-blend-mode: screen;
+}
+.arc-field { position: absolute; inset: 0; overflow: hidden; }
+.arc-field .orbit-field {
+  position: absolute;
+  inset: 0;
+  background: url('/optics/horizon.webp') center top / 100% 100% no-repeat;
+  opacity: .62;
+}
+.arc-field .orbit-field::after { display: none; }
+.arc-field i {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 24% 26% at 58% 32%, #ebfaff50, transparent 73%);
+}
+@keyframes arc-surface-dock {
+  from { left: 0; width: 100vw; height: 100dvh; transform: none; }
+  to { left: 50%; width: var(--sky-w); height: var(--sky-h); transform: translateX(-50%); }
+}
+@keyframes arc-background-handoff { to { opacity: 0; } }
+@keyframes arc-drift {
+  from { translate: -7vw; opacity: .2; }
+  36% { opacity: .8; }
+  to { translate: 8vw; opacity: .35; }
+}
+.app:is([data-entry="arrive"], [data-entry="play"], [data-entry="dock"]) :is(.horizon, .entry-light) { opacity: 0; }
+.app:is([data-entry="arrive"], [data-entry="play"], [data-entry="dock"]) .entry-light { visibility: hidden; }
+.app:is([data-entry="arrive"], [data-entry="play"], [data-entry="dock"]) .topbar-inner > :not(.brand) { visibility: hidden; }
+.app:is([data-entry="arrive"], [data-entry="play"], [data-entry="dock"]) :is(.hero, .workspace) { visibility: hidden; }
+.app:not([data-entry="home"]) { scrollbar-width: none; }
+.app:not([data-entry="home"])::-webkit-scrollbar { display: none; }
+[data-arc-motion="arrive"] .arc-field .orbit-field { animation: arc-image-gather .78s var(--sc-travel) both; }
+@keyframes arc-image-gather { from { opacity: .28; } to { opacity: .62; } }
+[data-arc-motion="play"] .arc-field i { animation: arc-drift 3.57s cubic-bezier(.16,1,.3,1) both; }
+[data-arc-motion="dock"] .arc-stage { animation: arc-surface-dock .94s var(--sc-travel) both; }
+[data-arc-motion="dock"] .arc-field i { animation: arc-drift .94s ease-out reverse both; }
+.app[data-entry="home"]:not([data-arc-committed="true"]) .sky::before,
+.app[data-entry="home"]:not([data-arc-committed="true"]) .glass-light { visibility: hidden; }
+.app[data-entry="home"] .horizon { transition: opacity .34s ease-out; }
+.app[data-entry="home"][data-arc-committed="true"] .arc-stage {
+  animation: arc-background-handoff .34s ease-out forwards;
+  position: absolute;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  width: var(--sky-w);
+  height: var(--sky-h);
+  transform: translateX(-50%);
+}
+.app[data-entry="home"][data-arc-committed="true"] .arc-field .orbit-field { opacity: 1; }
+.app[data-entry="home"][data-arc-committed="true"] .arc-field > i { display: none; }
+@media (max-width: 700px) {
+  .arc-field .orbit-field { background-image: url('/optics/horizon-narrow.webp'); }
+}

@@ -1,11 +1,11 @@
 {
-  "name": "sugrid-redesign",
+  "name": "sugrid-arc-isolated",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 3110",
+    "dev": "next dev --hostname 127.0.0.1 --port 3114",
     "build": "next build",
-    "start": "next start --hostname 127.0.0.1 --port 3110",
+    "start": "next start --hostname 127.0.0.1 --port 3114",
     "lint": "eslint"
   },
   "dependencies": {

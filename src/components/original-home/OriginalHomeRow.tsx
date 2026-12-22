@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowLeftRight, Boxes, ChevronDown, LayoutDashboard, Menu, PackageCheck, Plus, Search, X, type LucideIcon } from "lucide-react";
-import { CompanyEntry, type EntryPhase } from "../logo-motion/CompanyEntry";
+import { CompanyEntry, EntryArc, type EntryPhase } from "../logo-motion/CompanyEntry";
 import { Horizon, useMotionPreference } from "./Horizon";
 import { warehouseOptions, inventoryTotal } from "./inventory-totals";
 
@@ -195,6 +195,7 @@ export default function OriginalHomeRow() {
   const pathname = usePathname();
   const router = useRouter();
   const [phase, setPhase] = useState<EntryPhase>(() => pathname === "/original-home" ? "home" : "login");
+  const [arcCommitted, setArcCommitted] = useState(false);
   const surface = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const ready = phase === "home";
@@ -226,13 +227,18 @@ export default function OriginalHomeRow() {
   }, [ready]);
 
   return (
-    <div className="app" data-entry={phase} ref={surface}>
+    <div className="app" data-entry={phase} data-arc-committed={arcCommitted ? "true" : undefined} ref={surface}>
       <Horizon compact={false} motion={motion} surfaceRef={surface} />
+      {(phase === "arrive" || phase === "play" || phase === "dock" || (phase === "home" && arcCommitted))
+        && <EntryArc phase={phase} />}
       <TopBar view="overview" onChangeView={() => {}} searchTerm={searchTerm} onSearchChange={onSearchChange}
         searchRef={searchRef} motion={motion} onToggleMotion={() => setMotionOverride(!motion)}
         ready={ready}
         brand={<>
-          <CompanyEntry phase={phase} onPhase={setPhase} forceMotion />
+          <CompanyEntry phase={phase} onPhase={nextPhase => {
+            if (nextPhase === "arrive") setArcCommitted(true);
+            setPhase(nextPhase);
+          }} forceMotion />
           <span className="product-name" aria-hidden={!ready}>溯格<small>SUGRID</small></span>
         </>}
       />

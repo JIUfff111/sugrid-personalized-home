@@ -11,6 +11,7 @@ import "@fontsource/noto-sans-sc/700.css";
 import "./(original-home)/original-home-theme.css";
 import "./(original-home)/v2-globals.css";
 import "./(logo-motion)/entry.css";
+import "./arc-transition.css";
 
 export const metadata: Metadata = {
   title: "溯格 SUGRID · 库存工作台",
