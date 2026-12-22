@@ -75,6 +75,7 @@
 @keyframes navigation-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 .app[data-arc="reveal"] .topnav-item,
 .app[data-arc="reveal"] .topbar-tools > * { visibility: visible; }
+.app[data-arc="reveal"] .hero { position: relative; z-index: 2; }
 .app[data-entry="home"] .arc-image-wide { display: inline; }
 .app[data-entry="home"] .arc-trace-wide { display: block; }
 @media (max-width: 700px) {
