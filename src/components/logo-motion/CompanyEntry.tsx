@@ -8,14 +8,6 @@ import { SongchengLogo } from "./SongchengLogo";
 export type EntryPhase = "login" | "arrive" | "play" | "dock" | "home";
 type EntryProps = { phase: EntryPhase; onPhase: (phase: EntryPhase) => void; forceMotion?: boolean };
 
-export function EntryArc({ phase }: { phase: EntryPhase }) {
-  return (
-    <div className="arc-stage" data-arc-stage aria-hidden="true" data-arc-motion={phase}>
-      <div className="arc-light"><div className="arc-field"><OrbitField /><i /></div></div>
-    </div>
-  );
-}
-
 function LoginForm({ onEnter }: { onEnter: () => void }) {
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState("");

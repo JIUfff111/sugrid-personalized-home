@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type AnimationEvent, type ReactNode, type RefObject } from "react";
 import { ArrowLeftRight, Boxes, ChevronDown, LayoutDashboard, Menu, PackageCheck, Plus, Search, X, type LucideIcon } from "lucide-react";
-import { CompanyEntry, EntryArc, type EntryPhase } from "../logo-motion/CompanyEntry";
+import { CompanyEntry, type EntryPhase } from "../logo-motion/CompanyEntry";
 import { Horizon, useMotionPreference } from "./Horizon";
+import { advanceAfterLogo, advanceAfterMotion, type HorizonTransition } from "./arc-transition-state";
 import { warehouseOptions, inventoryTotal } from "./inventory-totals";
 
 // V2 InventoryWorkspace excerpts: navigation, TopBar and Overview's first section.
@@ -195,10 +196,16 @@ export default function OriginalHomeRow() {
   const pathname = usePathname();
   const router = useRouter();
   const [phase, setPhase] = useState<EntryPhase>(() => pathname === "/original-home" ? "home" : "login");
-  const [arcCommitted, setArcCommitted] = useState(false);
+  const [arcPhase, setArcPhase] = useState<HorizonTransition>(() => pathname === "/original-home" ? "direct" : "waiting");
   const surface = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const ready = phase === "home";
+  // The logo owns the stage through sc-dock. A direct visit skips the entire entrance.
+  const arc = phase === "home" ? arcPhase : "waiting";
+  const ready = arc === "direct" || arc === "complete";
+
+  function advanceArc(event: AnimationEvent) {
+    setArcPhase(current => advanceAfterMotion(current, event.animationName));
+  }
 
   const systemMotion = useMotionPreference();
   const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
@@ -227,18 +234,17 @@ export default function OriginalHomeRow() {
   }, [ready]);
 
   return (
-    <div className="app" data-entry={phase} data-arc-committed={arcCommitted ? "true" : undefined} ref={surface}>
-      <Horizon compact={false} motion={motion} surfaceRef={surface} />
-      {(phase === "arrive" || phase === "play" || phase === "dock" || (phase === "home" && arcCommitted))
-        && <EntryArc phase={phase} />}
+    <div className="app" data-entry={phase} data-arc={arc} ref={surface} onAnimationEnd={advanceArc}>
+      <Horizon compact={false} motion={ready && motion} surfaceRef={surface} transition={arc} />
+      <span className="arc-reveal-timeline" aria-hidden="true" />
       <TopBar view="overview" onChangeView={() => {}} searchTerm={searchTerm} onSearchChange={onSearchChange}
         searchRef={searchRef} motion={motion} onToggleMotion={() => setMotionOverride(!motion)}
         ready={ready}
         brand={<>
           <CompanyEntry phase={phase} onPhase={nextPhase => {
-            if (nextPhase === "arrive") setArcCommitted(true);
+            setArcPhase(current => advanceAfterLogo(current, nextPhase));
             setPhase(nextPhase);
-          }} forceMotion />
+          }} />
           <span className="product-name" aria-hidden={!ready}>溯格<small>SUGRID</small></span>
         </>}
       />

@@ -28,16 +28,13 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 [data-entry="login"] .entry-scene { overflow-y: auto; }
 .entry-light { position: fixed; inset: 0; pointer-events: none; }
 .entry-light {
-  background:
-    radial-gradient(ellipse at 50% 5%, var(--sky-deep) 10%, var(--blue-bright) 45%, var(--mist) 78%),
-    url('/optics/horizon.webp') center top / cover no-repeat;
+  background: radial-gradient(ellipse at 50% 5%, var(--sky-deep) 10%, var(--blue-bright) 45%, var(--mist) 78%);
 }
 .entry-field { position:absolute; inset:0; overflow:hidden; background:transparent; }
 .entry-field .orbit-field {
   position:absolute;
   inset:0;
-  background:url('/optics/horizon.webp') center top / cover no-repeat;
-  opacity:.78;
+  background:none;
 }
 .entry-field .orbit-field::after {
   content:"";
@@ -150,7 +147,7 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 @keyframes sc-arrive { from { transform: var(--from-slot); } to { transform: translate3d(0,0,0) scale(1); } }
 [data-entry="arrive"] .login-wrap { animation: sc-leave .36s ease-in both; }
 @keyframes sc-leave { to { transform: translateX(5%); opacity: 0; } }
-:is([data-entry="play"],[data-entry="dock"]) :is(.login-wrap,.entry-light) { visibility: hidden; }
+:is([data-entry="play"],[data-entry="dock"]) .login-wrap { visibility: hidden; }
 [data-entry]:not([data-entry="login"]) .songcheng {
   --orbit-a: #176ca8; --orbit-b: #49d5f4;
   --blue-a: #168ccb; --blue-b: #164b86;
@@ -224,6 +221,11 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
   .login-title h1 { font-size: 25px; }
   .login-wrap { width: min(420px, 89%); }
 }
+@media (max-width: 700px) {
+  .entry-light {
+    background-image: radial-gradient(ellipse at 50% 5%, var(--sky-deep) 10%, var(--blue-bright) 45%, var(--mist) 78%);
+  }
+}
 @media (max-width: 740px) {
   .company-dock { width: 69px; margin-left: -6px; --sc-center: min(86vw, 500px, 80dvh); }
   .product-name { font-size: 18px; }
@@ -248,7 +250,6 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 @media (max-width: 589.98px) {
   .entry-grid { grid-template-columns: minmax(0, 1fr); padding: 26px 18px 32px; align-content: center; gap: min(4dvh, 32px); }
   .entry-origin { width: min(64vw, 280px, 33dvh); min-width: 145px; top:0; }
-  .entry-field .orbit-field { background-size:100% 100%; }
   .entry-field .orbit-field::after { background:radial-gradient(ellipse 59% 30% at 50% 22%,#f7fbff 32%,transparent 93%); }
   .entry-light i { display:none; }
   .entry-field { right:0; }
