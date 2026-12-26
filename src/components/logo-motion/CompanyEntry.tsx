@@ -2,11 +2,34 @@
 
 import { useLayoutEffect, useRef, useState, type AnimationEvent, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
+import Link from "next/link";
 import { OrbitField } from "./OrbitField";
 import { SongchengLogo } from "./SongchengLogo";
 
 export type EntryPhase = "login" | "arrive" | "play" | "dock" | "home";
-type EntryProps = { phase: EntryPhase; onPhase: (phase: EntryPhase) => void; forceMotion?: boolean };
+type EntryProps = { phase: EntryPhase; onPhase: (phase: EntryPhase) => void; forceMotion?: boolean; register?: boolean };
+
+function RegistrationForm() {
+  const [review, setReview] = useState(false);
+  return <form className="login-panel registration" autoComplete="off" onSubmit={event => {
+    event.preventDefault();
+    setReview(true);
+  }}>
+    <div className="login-title"><span className="login-kicker">SUGRID</span><h1>申请工作台账号</h1></div>
+    {review ? <p role="status">待管理员审核 · 申请状态预览</p> : <>
+      <label htmlFor="new-user">账号</label>
+      <div className="login-input"><UserRound size={18} /><input id="new-user" placeholder="请输入账号" /></div>
+      <label htmlFor="new-name">姓名</label>
+      <div className="login-input"><UserRound size={18} /><input id="new-name" placeholder="请输入姓名" /></div>
+      <label htmlFor="new-pass">密码</label>
+      <div className="login-input"><LockKeyhole size={18} /><input id="new-pass" type="password" autoComplete="new-password" placeholder="演示密码" /></div>
+      <label htmlFor="new-confirm">确认密码</label>
+      <div className="login-input"><LockKeyhole size={18} /><input id="new-confirm" type="password" autoComplete="new-password" placeholder="再次输入演示密码" /></div>
+      <button type="submit" className="login-submit">预览申请<ArrowRight size={18} /></button>
+    </>}
+    <p className="login-hint"><Link href="/">返回登录</Link></p>
+  </form>;
+}
 
 function LoginForm({ onEnter }: { onEnter: () => void }) {
   const [reveal, setReveal] = useState(false);
@@ -46,7 +69,7 @@ function LoginForm({ onEnter }: { onEnter: () => void }) {
       </div>
       <div className="login-error" role="alert">{error}</div>
       <button className="login-submit" type="submit">登录<ArrowRight aria-hidden="true" size={20} /></button>
-      <p className="login-hint">仅供视觉预览，输入任意内容即可继续</p>
+      <p className="login-hint">演示环境 · 任意账号可预览　<Link href="/register">申请账号</Link></p>
     </form>
   );
 }
@@ -58,7 +81,7 @@ function projection(from: DOMRect, to: DOMRect) {
   return `translate3d(${dx}px, ${dy}px, 0) scale(${to.width / from.width})`;
 }
 
-export function CompanyEntry({ phase, onPhase, forceMotion = false }: EntryProps) {
+export function CompanyEntry({ phase, onPhase, forceMotion = false, register }: EntryProps) {
   const dock = useRef<HTMLDivElement>(null);
   const origin = useRef<HTMLDivElement>(null);
   const center = useRef<HTMLDivElement>(null);
@@ -122,7 +145,9 @@ export function CompanyEntry({ phase, onPhase, forceMotion = false }: EntryProps
               <SongchengLogo />
             </div>
           </div>
-          {phase !== "home" && <div className="login-wrap" inert={inMotion}><LoginForm onEnter={enter} /></div>}
+          {phase !== "home" && <div className="login-wrap" inert={inMotion}>
+            {register ? <RegistrationForm /> : <LoginForm onEnter={enter} />}
+          </div>}
         </div>
       </div>
     </div>

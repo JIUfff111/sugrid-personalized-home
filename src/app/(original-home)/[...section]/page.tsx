@@ -1,6 +1,12 @@
 import { notFound } from "next/navigation";
 import { entries, resolveEntry } from "@/components/original-home/home-entries";
 import { BusinessPage } from "@/components/business/BusinessPage";
+import "../business.css";
+import "../desk.css";
+import "../stock.css";
+import "../trade.css";
+import "../service.css";
+import "../settings.css";
 
 async function readEntry({ params, searchParams }: PageProps<"/[...section]">) {
   const { section } = await params;

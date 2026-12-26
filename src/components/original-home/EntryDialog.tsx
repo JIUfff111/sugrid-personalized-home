@@ -10,7 +10,7 @@ const titles = { apps: allApps.label, search: "搜索设备", alerts: "业务提
 function DeviceLookup({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  const results = findDevices(query);
+  const results = findDevices(query, "", true);
   const router = useRouter();
   return (
     <>
@@ -33,7 +33,7 @@ function DeviceLookup({ onClose }: { onClose: () => void }) {
         {results.map(item => (
           <IntentLink className="entry-line" key={item.code} href={entryHref("devices", { inventoryId: item.code })} onNavigate={onClose}>
             <item.icon size={21} aria-hidden="true" />
-            <span>{item.model}<small>{item.code} · SN {item.sn}</small></span>
+            <span>{item.model}<small>{item.code} · SN {item.sn} · {item.destination}</small></span>
             <ChevronRight size={16} aria-hidden="true" />
           </IntentLink>
         ))}
@@ -90,8 +90,8 @@ export function EntryDialog({ current, warehouse, onClose }: {
               </section>
             ))}
           </nav>
-        ) : current === "search" ? <DeviceLookup onClose={onClose} /> : alerts.map(({ icon: Icon, title, detail, target }) => (
-          <IntentLink className="entry-line" key={title} href={entryHref(target)} onNavigate={onClose}>
+        ) : current === "search" ? <DeviceLookup onClose={onClose} /> : alerts.map(({ icon: Icon, title, detail, target, params }) => (
+          <IntentLink className="entry-line" key={title} href={entryHref(target, params)} onNavigate={onClose}>
             <Icon size={20} aria-hidden="true" /><span>{title}<small>{detail}</small></span><ChevronRight size={16} aria-hidden="true" />
           </IntentLink>
         ))}

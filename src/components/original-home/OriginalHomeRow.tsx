@@ -117,9 +117,10 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
 export default function OriginalHomeRow({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const business = pathname !== "/" && pathname !== "/original-home";
-  const [phase, setPhase] = useState<EntryPhase>(() => pathname === "/" ? "login" : "home");
-  const [arcPhase, setArcPhase] = useState<HorizonTransition>(() => pathname === "/" ? "waiting" : "direct");
+  const signIn = pathname === "/" || pathname === "/login" || pathname === "/register";
+  const business = !signIn && pathname !== "/original-home";
+  const [phase, setPhase] = useState<EntryPhase>(signIn ? "login" : "home");
+  const [arcPhase, setArcPhase] = useState<HorizonTransition>(signIn ? "waiting" : "direct");
   const surface = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // The logo owns the stage through sc-dock. A direct visit skips the entire entrance.
@@ -155,15 +156,15 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
   const total = inventoryTotal(warehouse);
 
   useEffect(() => {
-    if (!ready || pathname !== "/") return;
+    if (!ready || !signIn) return;
     heading.current?.focus({ preventScroll: true });
     router.replace("/original-home", { scroll: false });
-  }, [pathname, ready, router]);
+  }, [signIn, ready, router]);
 
   useEffect(() => {
     if (!ready) return;
     const handleShortcut = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || document.querySelector(".desk-dialog[open]")) return;
       event.preventDefault();
       if (panel?.key === "search") surface.current?.querySelector<HTMLInputElement>("dialog input")?.focus();
       else setPanel({ key: "search", warehouse: "" });
@@ -185,7 +186,7 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
       <span className="arc-reveal-timeline" aria-hidden="true" />
       <TopBar open={open} business={business} warehouse={warehouse} motion={motion} onToggleMotion={() => setMotionOverride(!motion)} ready={ready}
         brand={<>
-          <CompanyEntry forceMotion={forceTransitionMotion} phase={phase} onPhase={advanceLogo} />
+          <CompanyEntry register={pathname === "/register"} forceMotion={forceTransitionMotion} phase={phase} onPhase={advanceLogo} />
           <span className="product-name" aria-hidden={!ready}>溯格<small>SUGRID</small></span>
         </>}
       />

@@ -1,0 +1,162 @@
+import { Check, ChevronDown, X } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+
+type ChoiceProps = {
+  label: string;
+  options: readonly string[];
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  name?: string;
+  placeholder?: string;
+  disabled?: boolean;
+};
+
+export function Choice({ label, options, value, defaultValue = "", onChange, name, placeholder, disabled }: ChoiceProps) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLSpanElement>(null);
+  const [local, setLocal] = useState(defaultValue);
+  const [active, setActive] = useState<number | null>(null);
+  const selected = value ?? local;
+  const current = Math.max(0, options.indexOf(selected));
+  const expanded = active !== null && !disabled && options.length > 0;
+
+  // Put the options in the top layer so scrollable forms and dialogs can't clip them.
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const button = trigger.current!;
+    const list = menu.current!;
+    function position() {
+      const rect = button.getBoundingClientRect();
+      const width = Math.min(innerWidth - 24, Math.max(rect.width, 178));
+      const below = innerHeight - rect.bottom - 16;
+      const above = rect.top - 16;
+      const flip = below < Math.min(248, list.scrollHeight + 2) && above > below;
+      list.style.width = `${width}px`;
+      list.style.maxHeight = `${Math.min(248, flip ? above : below)}px`;
+      list.style.left = `${Math.max(12, Math.min(rect.left, innerWidth - width - 12))}px`;
+      list.style.top = `${flip ? rect.top - list.offsetHeight - 6 : rect.bottom + 6}px`;
+    }
+    function dismiss(event: Event) {
+      if (event.target instanceof Node && !list.contains(event.target) && !button.contains(event.target)) setActive(null);
+    }
+    list.showPopover();
+    position();
+    window.addEventListener("resize", position);
+    document.addEventListener("scroll", dismiss, true);
+    document.addEventListener("pointerdown", dismiss);
+    return () => {
+      if (list.matches(":popover-open")) list.hidePopover();
+      window.removeEventListener("resize", position);
+      document.removeEventListener("scroll", dismiss, true);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+  }, [expanded]);
+
+  useLayoutEffect(() => {
+    if (expanded) menu.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active, expanded]);
+
+  function choose(option: string) {
+    setLocal(option);
+    setActive(null);
+    onChange?.(option);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  function navigate(event: KeyboardEvent<HTMLButtonElement>) {
+    switch (event.key) {
+      case "ArrowDown": setActive(Math.min((active ?? current) + 1, options.length - 1)); break;
+      case "ArrowUp": setActive(Math.max(0, (active ?? current) - 1)); break;
+      case "Home": setActive(0); break;
+      case "End": setActive(options.length - 1); break;
+      case "Escape":
+        if (!expanded) return;
+        event.stopPropagation();
+        setActive(null);
+        break;
+      case "Enter":
+      case " ":
+        if (expanded) choose(options[active]);
+        else setActive(current);
+        break;
+      default: return;
+    }
+    event.preventDefault();
+  }
+
+  return <span className="desk-choice">
+    {name && <input type="hidden" name={name} value={selected} disabled={disabled} />}
+    <button ref={trigger} type="button" role="combobox" aria-label={label} aria-expanded={expanded}
+      aria-controls={id} aria-activedescendant={expanded ? `${id}-${active}` : undefined}
+      disabled={disabled || !options.length} onKeyDown={navigate} onBlur={() => setActive(null)}
+      onClick={() => setActive(expanded ? null : current)}>
+      <span>{selected || placeholder || `选择${label}`}</span><ChevronDown size={15} aria-hidden />
+    </button>
+    <span id={id} ref={menu} popover="manual" role="listbox" aria-label={label} className="desk-options"
+      onMouseDown={event => event.preventDefault()} onClick={event => event.preventDefault()}>
+      {options.map((option, index) => <span key={option} role="option" id={`${id}-${index}`}
+        aria-selected={selected === option} data-active={active === index} onPointerMove={() => setActive(index)}
+        onClick={() => choose(option)}>{option || placeholder}{selected === option && <Check size={16} aria-hidden />}</span>)}
+    </span>
+  </span>;
+}
+
+type DialogProps = {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+};
+
+export function ActionDialog({ title, onClose, children, footer, wide }: DialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  useLayoutEffect(() => {
+    dialog.current?.querySelector("h2")?.focus({ preventScroll: true });
+    dialog.current?.querySelector(".dialog-content")?.scrollTo(0, 0);
+  }, [title]);
+
+  return <dialog ref={dialog} className="home-dialog desk-dialog" data-wide={wide} aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="entry-heading">
+      <h2 id={titleId} tabIndex={-1}>{title}</h2>
+      <button className="icon-button" type="button" aria-label="关闭" onClick={onClose}><X size={18} /></button>
+    </div>
+    <div className="dialog-content">{children}</div>
+    {footer && <div className="desk-dialog-foot">{footer}</div>}
+  </dialog>;
+}
+
+// Keep the live inputs mounted during review so corrections retain every draft field.
+export function ReviewDialog({ title, children, onClose, wide, summary }: DialogProps & { summary?: ReactNode }) {
+  const formId = useId();
+  const [preview, setPreview] = useState<[string, FormDataEntryValue][]>();
+  return <ActionDialog title={preview ? `核对信息 · ${title}` : title} onClose={onClose} wide={wide} footer={preview ? <>
+    <button className="desk-secondary" onClick={() => setPreview(undefined)}>继续编辑</button>
+    <button className="button button-primary work-action" onClick={onClose}>结束预览</button>
+  </> : <>
+    <button type="button" className="desk-secondary" onClick={onClose}>取消</button>
+    <button className="button button-primary work-action" type="submit" form={formId}>核对信息</button>
+  </>}>
+    {summary}
+    <form autoComplete="off" id={formId} hidden={!!preview} onSubmit={event => {
+      event.preventDefault();
+      setPreview(Array.from(new FormData(event.currentTarget)));
+    }}>{children}</form>
+    {preview && <>
+      <dl className="desk-summary">{preview.map(([label, value], index) => <div key={`${label}-${index}`}>
+        <dt>{label}</dt><dd>{String(value).trim() || "未填写"}</dd>
+      </div>)}</dl>
+      <p className="desk-note" role="status">仅供核对，结束预览后将清除本次填写内容。</p>
+    </>}
+  </ActionDialog>;
+}

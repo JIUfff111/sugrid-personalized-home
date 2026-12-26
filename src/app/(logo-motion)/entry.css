@@ -137,6 +137,12 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 3px 10px -6px rgb(10 62 159 / 53%);
 }
 .login-hint { text-align:center; font-size:14px; color:#576574; margin-top:21px; }
+.login-hint a { color:var(--action-to); font-weight:500; }
+.login-hint a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.registration .login-title { margin-bottom: 16px; }
+.registration label { margin: 12px 0 6px; }
+.registration .login-input { height: 44px; }
+.registration .login-submit { margin-top: 22px; }
 
 .entry-center, :is([data-entry="arrive"],[data-entry="play"],[data-entry="dock"]) .entry-mark {
   position: fixed; inset: 0; width: var(--sc-center); aspect-ratio: 1000 / 570;

@@ -12,7 +12,6 @@ import "./(original-home)/original-home-theme.css";
 import "./(original-home)/v2-globals.css";
 import "./(original-home)/workspace.css";
 import "./(original-home)/entry-surfaces.css";
-import "./(original-home)/business.css";
 import "./(logo-motion)/entry.css";
 import "./arc-transition.css";
 

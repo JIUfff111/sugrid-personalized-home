@@ -53,8 +53,31 @@ export const devices = [
   },
 ];
 
-export function findDevices(query: string, warehouse = "") {
+// Inventory pickers use the on-hand samples above. Search and archives also include machines away from the warehouse.
+export const archives = [
+  ...devices.map(item => ({ ...item, destination: "在库" })),
+  {
+    model: "MacBook Air 15", icon: Laptop, code: "SC-1275", sn: "MA15SL1028", warehouse: warehouseOptions[0], source: "租赁出库",
+    type: "笔记本", spec: "M3 · 16 GB · 512 GB", date: "2026-11-29", cost: 5980, from: "租赁单 ZL-1058", destination: "出租中",
+  },
+  {
+    model: "MacBook Pro 13", icon: Laptop, code: "SC-1004", sn: "MB13BK1204", warehouse: warehouseOptions[0], source: "售后签收",
+    type: "笔记本", spec: "M2 · 24 GB · 2 TB", date: "2026-12-25", cost: 10600, from: "售后单 SH-0328", destination: "售后暂存",
+  },
+  {
+    model: "iPhone 15", icon: Smartphone, code: "SC-1003", sn: "IP15WH1203", warehouse: warehouseOptions[1], source: "换货暂存",
+    type: "手机", spec: "白色 · 256 GB", date: "2026-12-26", cost: 3800, from: "售后单 SH-0327", destination: "售后暂存",
+  },
+  {
+    model: "MacBook Pro 16", icon: Laptop, code: "SC-1006", sn: "MB16SG1206", warehouse: warehouseOptions[2], source: "销售出库",
+    type: "笔记本", spec: "M4 Pro · 24 GB · 1 TB", date: "2026-12-26", cost: 14100, from: "销售单 XS-1226-02", destination: "已售",
+  },
+];
+
+export type Device = typeof archives[number];
+
+export function findDevices(query: string, warehouse = "", all = false) {
   const term = query.trim().toLowerCase();
-  return devices.filter(device => (!warehouse || device.warehouse === warehouse)
-    && [device.model, device.code, device.sn].some(field => field.toLowerCase().includes(term)));
+  return archives.filter(device => (all || device.destination === "在库") && (!warehouse || device.warehouse === warehouse)
+    && [device.model, device.code, device.sn, device.spec, device.from, device.type].some(field => field.toLowerCase().includes(term)));
 }

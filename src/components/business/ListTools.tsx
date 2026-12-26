@@ -4,9 +4,12 @@ import { useRef, useState, useTransition } from "react";
 import { entryHref } from "../original-home/home-entries";
 
 // A second input event can arrive before the router has rendered the last change.
-export function updateInventoryFilters(changes: { warehouseId?: string; productType?: string; search?: string }) {
+type InventoryFilter = "warehouseId" | "productType" | "search" | "destination" | "dimension" | "metric" | "group";
+
+export function updateInventoryFilters(changes: Partial<Record<InventoryFilter, string>>) {
   const url = new URL(window.location.href);
   url.searchParams.delete("inventoryId");
+  if ("warehouseId" in changes || "dimension" in changes) url.searchParams.delete("group");
   for (const [name, value] of Object.entries(changes)) {
     if (value) url.searchParams.set(name, value);
     else url.searchParams.delete(name);

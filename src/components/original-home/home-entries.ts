@@ -60,6 +60,11 @@ export function warehouseHref(key: EntryKey, warehouseId: string) {
 }
 
 export function resolveEntry(path: string, query: Pick<URLSearchParams, "get">): EntryKey | undefined {
+  if (path === "/settings/print/preview") return "print";
+  if (path === "/transfers") return "transfer";
+  if (path === "/after-sales/stock") return "serviceStock";
+  if (path === "/sales/customer-return") return "service";
+  if (path === "/inventory/movements") return "inventory";
   if (path === "/inventory") {
     if (query.get("view") === "transfers") return "transfer";
     if (query.get("tab") === "history") return "history";
@@ -85,11 +90,11 @@ export const groups = [
 ] as const satisfies readonly { title: string; icon: LucideIcon; items: readonly EntryKey[] }[];
 
 export const alerts = [
-  { icon: ArrowLeftRight, title: "调拨待审批", detail: "上海一号仓发往苏州二号仓 · 6 台", target: "transfer" },
-  { icon: CalendarClock, title: "租赁即将到期", detail: "租赁单 ZL-1058 · 还有 2 天到期", target: "rental" },
-  { icon: ListChecks, title: "租赁待收款", detail: "租赁单 ZL-1023 · 设备已归还", target: "rental" },
-  { icon: Settings2, title: "售后处理超时", detail: "售后单 SH-0328 · 已签收超过 24 小时", target: "service" },
-  { icon: ContactRound, title: "注册待审核", detail: "2 个账号等待审核", target: "users" },
+  { icon: ArrowLeftRight, title: "调拨待审批", detail: "上海一号仓发往苏州二号仓 · 6 台", target: "transfer", params: { transferId: "DB-1226-01" } },
+  { icon: CalendarClock, title: "租赁即将到期", detail: "租赁单 ZL-1058 · 还有 2 天到期", target: "rental", params: { orderKey: "order:ZL-1058" } },
+  { icon: ListChecks, title: "租赁待收款", detail: "租赁单 ZL-1023 · 设备已归还", target: "rental", params: { orderKey: "order:ZL-1023" } },
+  { icon: Settings2, title: "售后处理超时", detail: "售后单 SH-0328 · 已签收超过 24 小时", target: "service", params: { recordId: "SH-0328" } },
+  { icon: ContactRound, title: "注册待审核", detail: "2 个账号等待审核", target: "users", params: { status: "pending" } },
 ] as const;
 
 export const purchaseOrders = [
@@ -98,4 +103,6 @@ export const purchaseOrders = [
   { number: "CG-1225-06", supplier: "云海电子", date: "2026-12-25", quantity: 18, amount: "58,600" },
 ];
 
+// The dashboard's count is independent of its short list of order previews.
+export const pendingOrderCount = 3;
 export const returnCount = 2;

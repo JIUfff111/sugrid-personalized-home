@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts } from "../src/components/original-home/home-entries.ts";
-import { findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
+import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 
 test("the approved warehouse totals and scoped search agree with the selected demo warehouse", () => {
   assert.equal(inventoryTotal(""), 1286);
@@ -37,4 +37,25 @@ test("shared business paths restore each entry independently from its URL", () =
   assert.equal(scoped.searchParams.get("warehouseId"), warehouseOptions[0]);
   assert.equal(scoped.searchParams.get("search"), "A&B");
   assert.equal(scoped.searchParams.has("productType"), false);
+});
+
+test("reminders retain their specific order, ticket and review scope", () => {
+  const links = alerts.map(item => new URL(entryHref(item.target, item.params), "http://localhost"));
+  assert.deepEqual(links.map(link => resolveEntry(link.pathname, link.searchParams)), ["transfer", "rental", "rental", "service", "users"]);
+  assert.deepEqual(links.map(link => Object.fromEntries(link.searchParams)), [
+    { view: "transfers", transferId: "DB-1226-01" }, { orderKey: "order:ZL-1058" },
+    { orderKey: "order:ZL-1023" }, { recordId: "SH-0328" }, { status: "pending" },
+  ]);
+  assert.equal(resolveEntry("/settings/print/preview", new URLSearchParams("ids=SC-1028,SC-1125")), "print");
+  assert.equal(resolveEntry("/after-sales/stock", new URLSearchParams()), "serviceStock");
+  assert.equal(resolveEntry("/sales/customer-return", new URLSearchParams()), "service");
+});
+
+test("archived machines can be located from related documents without appearing in stock pickers", () => {
+  assert.equal(new Set(archives.map(item => item.code)).size, archives.length);
+  for (const [sn, code] of [["MB13BK1204", "SC-1004"], ["MA15SL1028", "SC-1275"], ["IP15WH1203", "SC-1003"], ["MB16SG1206", "SC-1006"]]) {
+    assert.deepEqual(findDevices(sn), []);
+    assert.equal(findDevices(sn, "", true)[0].code, code);
+  }
+  assert.equal(findDevices("M4 Pro", warehouseOptions[0])[0].code, "SC-1028");
 });
