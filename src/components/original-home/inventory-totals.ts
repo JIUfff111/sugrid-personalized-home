@@ -1,3 +1,5 @@
+import { Laptop, Smartphone, Tablet } from "lucide-react";
+
 // The original V2 demo snapshot supplies the warehouse names and totals.
 const totals: Record<string, number> = {
   "上海 · 一号仓": 550,
@@ -17,10 +19,10 @@ export const stockCost: Record<string, string> = {
 };
 
 export const devices = [
-  { model: "MacBook Pro 14", code: "SC-1028", sn: "MB14CN0826", warehouse: warehouseOptions[0], source: "采购入库" },
-  { model: "ThinkPad X1 Carbon", code: "SC-1125", sn: "TPX1G0915", warehouse: warehouseOptions[1], source: "调拨签收" },
-  { model: "iPhone 16 Pro", code: "SC-1236", sn: "IP16CN1123", warehouse: warehouseOptions[2], source: "采购入库" },
-  { model: "iPad Air 11", code: "SC-1251", sn: "IPA11M1222", warehouse: warehouseOptions[0], source: "租赁归还" },
+  { model: "MacBook Pro 14", icon: Laptop, code: "SC-1028", sn: "MB14CN0826", warehouse: warehouseOptions[0], source: "采购入库" },
+  { model: "ThinkPad X1 Carbon", icon: Laptop, code: "SC-1125", sn: "TPX1G0915", warehouse: warehouseOptions[1], source: "调拨签收" },
+  { model: "iPhone 16 Pro", icon: Smartphone, code: "SC-1236", sn: "IP16CN1123", warehouse: warehouseOptions[2], source: "采购入库" },
+  { model: "iPad Air 11", icon: Tablet, code: "SC-1251", sn: "IPA11M1222", warehouse: warehouseOptions[0], source: "租赁归还" },
 ];
 
 export function findDevices(query: string, warehouse = "") {

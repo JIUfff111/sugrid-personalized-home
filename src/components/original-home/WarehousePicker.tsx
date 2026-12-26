@@ -54,14 +54,14 @@ export function WarehousePicker({ value, onChange }: { value: string; onChange: 
         className="scope-trigger" onKeyDown={navigate} onClick={() => setActive(expanded ? null : options.indexOf(value))}>
         {value || "全部仓库"}<ChevronDown size={15} aria-hidden="true" />
       </button>
-      <ul id={listId} role="listbox" aria-label="库存仓库" className="scope-options" hidden={!expanded}
+      <ul id={listId} role="listbox" aria-label="库存仓库" className="scope-options" aria-hidden={!expanded}
         onMouseDown={event => event.preventDefault()}>
         {options.map((name, index) => (
           <li key={name} id={`${listId}-${index}`} role="option" aria-selected={name === value}
             data-active={active === index} onPointerMove={() => setActive(index)} onClick={() => choose(name)}>
-            {name || "全部仓库"}
-            <span>{inventoryTotal(name).toLocaleString("zh-CN")} 台</span>
-            {name === value && <Check size={16} aria-hidden="true" />}
+            {name === value && <Check size={17} aria-hidden="true" />}
+            <span>{name || "全部仓库"}</span>
+            <span className="scope-count">{inventoryTotal(name).toLocaleString("zh-CN")} <small>台</small></span>
           </li>
         ))}
       </ul>

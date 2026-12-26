@@ -38,10 +38,14 @@
   --stock-action-to: #076CE3;
 
   --sheet-edge: color-mix(in srgb, var(--surface) 88%, transparent);
-  --sheet-tint: color-mix(in srgb, var(--ice) 48%, var(--surface));
+  --sheet-tint: color-mix(in srgb, var(--on-dark-2) 90%, transparent);
+  --sheet-base: color-mix(in srgb, var(--surface) 95%, transparent);
+  --sheet-light: color-mix(in srgb, var(--blue-glow) 25%, transparent);
+  --sheet-rule: color-mix(in srgb, var(--blue-mid) 11%, transparent);
+  --sheet-active: color-mix(in srgb, var(--blue-bright) 10%, transparent);
   --sheet-hover: color-mix(in srgb, var(--blue-bright) 8%, var(--surface));
-  --sheet-shadow: 0 22px 64px -24px rgb(12 62 135 / 35%), inset 0 1px 1px var(--surface);
-  --sheet-backdrop: rgb(12 32 76 / 24%);
+  --sheet-shadow: 0 24px 64px -26px rgb(14 48 111 / 36%), 0 4px 16px -8px rgb(14 48 111 / 15%);
+  --sheet-backdrop: linear-gradient(165deg, rgb(13 36 85 / 16%), rgb(28 68 135 / 25%));
   --chart-label: #586E8D;
   --rail-glass: color-mix(in srgb, var(--surface) 36%, transparent);
   --rail-rim: color-mix(in srgb, var(--surface) 64%, transparent);

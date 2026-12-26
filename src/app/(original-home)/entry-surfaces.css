@@ -1,0 +1,267 @@
+/* The two floating surfaces share the pale edge and reflected sky of the home rail. */
+.scope-options, .home-dialog {
+  color: var(--ink);
+  border: 1px solid var(--sheet-edge);
+  background: linear-gradient(165deg, var(--sheet-tint), var(--sheet-base) 180px);
+  box-shadow: inset 0 1px 0 var(--surface), var(--sheet-shadow);
+  backdrop-filter: blur(24px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The menu is centred over the stock figure, regardless of the warehouse name. */
+.scope-trigger {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  margin-inline: -5px;
+  border-radius: 24px;
+  transition: background-color .18s, box-shadow .18s;
+}
+.scope-trigger:hover { background-color: rgb(255 255 255 / 10%); }
+.scope-trigger[aria-expanded=true] {
+  background-color: rgb(255 255 255 / 15%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 28%);
+}
+.scope-trigger svg { transition: transform .22s ease; }
+.scope-trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+.scope-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  width: 244px;
+  padding: 6px;
+  border-radius: 19px;
+  transform-origin: 68% top;
+  transition: opacity .16s, transform .22s cubic-bezier(.2,.75,.24,1), visibility .16s;
+}
+.scope-options[aria-hidden=true] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-5px) scale(.975);
+  transition-duration: .14s;
+}
+.scope-options li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 17px 1fr auto;
+  gap: 10px;
+  min-height: clamp(36px, calc(var(--sky-h) * .09 - 12px), 44px);
+  padding: 0 15px 0 11px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color .14s, color .14s;
+}
+.scope-options li > span:first-of-type { grid-column: 2; }
+.scope-options li:first-child { position: relative; margin-bottom: 5px; }
+.scope-options li:first-child::after {
+  content: "";
+  position: absolute;
+  inset: auto 14px -3px;
+  height: 1px;
+  background: var(--sheet-rule);
+}
+.scope-count { color: var(--ink-2); }
+.scope-count small { font-size: 12px; }
+.scope-options [aria-selected=true], .scope-options [aria-selected=true] .scope-count {
+  color: var(--action-to);
+  font-weight: 500;
+}
+.scope-options [data-active=true] { background-color: var(--sheet-active); }
+@media (max-width: 700px), (pointer: coarse) {
+  .scope-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, auto);
+    grid-auto-flow: column;
+    gap: 4px;
+    width: min(296px, calc(100vw - 48px));
+  }
+  .scope-options li {
+    grid-template-columns: 17px 1fr;
+    align-content: center;
+    gap: 0 6px;
+    min-height: 60px;
+    padding-inline: 8px;
+    line-height: 22px;
+  }
+  .scope-options li:first-child { margin-bottom: 0; }
+  .scope-options li:first-child::after { display: none; }
+  .scope-count { grid-column: 2; font-size: 13px; }
+}
+
+/* Keep the title and close control in reach while the directory or results scroll. */
+html:has(.home-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
+.home-dialog {
+  --inset: 28px;
+  width: min(490px, calc(100% - 28px));
+  max-width: none;
+  max-height: min(88dvh, 720px);
+  margin: auto;
+  padding: 0;
+  border-radius: 27px;
+  overflow: hidden;
+}
+.home-dialog[open] { display: flex; flex-direction: column; }
+.home-dialog[data-panel=apps] { width: min(846px, calc(100% - 28px)); }
+/* Let results grow and shrink below the input, keeping the first position stable. */
+.home-dialog:has(.lookup-field) {
+  --lookup-top: max(6dvh, (100dvh - var(--lookup-height, 100dvh)) / 2);
+  margin-top: var(--lookup-top);
+  max-height: min(720px, 94dvh - var(--lookup-top));
+}
+.home-dialog::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 110px;
+  background:
+    radial-gradient(ellipse 62% 146px at 91% 150px, transparent 93%, var(--sheet-light) 99%, var(--sheet-edge) 99.7%, transparent 101%),
+    radial-gradient(ellipse 50% 100% at 86% 0, var(--sheet-light), transparent);
+  mask-image: linear-gradient(black, transparent);
+  pointer-events: none;
+}
+.home-dialog::backdrop { background: var(--sheet-backdrop); backdrop-filter: blur(8px); }
+@media (prefers-reduced-motion: no-preference) {
+  .home-dialog[open] { transition: opacity .18s, transform .24s cubic-bezier(.2,.75,.24,1); }
+  .home-dialog[open]::backdrop { transition: opacity .18s; }
+  @starting-style {
+    .home-dialog[open] { opacity: 0; transform: translateY(8px) scale(.985); }
+    .home-dialog[open]::backdrop { opacity: 0; }
+  }
+  .home-dialog[data-closing], .home-dialog[data-closing]::backdrop { opacity: 0; transition-duration: .14s; }
+  .home-dialog[data-closing] { transform: translateY(4px) scale(.99); }
+}
+.home-dialog svg { flex: none; stroke-width: 1.65; }
+.entry-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 20px var(--inset) 14px;
+}
+.entry-heading > svg { color: var(--blue-mid); }
+.entry-heading h2 { font-size: 20px; font-weight: 500; outline: none; }
+.entry-heading small { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.entry-heading .icon-button {
+  background: var(--rail-glass);
+  border-color: var(--rail-rim);
+  color: var(--rail-ink);
+  border-radius: 50%;
+}
+.entry-heading .icon-button:last-child { margin-left: auto; margin-right: -6px; }
+.entry-heading .icon-button:hover { color: var(--action-to); background: var(--sheet-edge); }
+.dialog-content {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-line) transparent;
+  padding: 4px var(--inset) 24px;
+}
+
+/* A single directory with one reading column per business area. */
+.application-directory {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 4px -16px 0;
+}
+.application-group { padding-inline: 16px; }
+.application-group + .application-group { border-left: 1px solid var(--sheet-rule); }
+.application-group h3 { font-size: 14px; font-weight: 500; margin-bottom: 10px; }
+.application-group > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin-inline: -9px; }
+.application-group button, .entry-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 9px;
+  border-radius: 13px;
+  text-align: left;
+  color: var(--rail-ink);
+  transition: background-color .16s, color .16s;
+}
+.application-group button > svg, .entry-line > svg:first-child { color: var(--blue-mid); }
+.application-group button:is(:hover,:focus-visible), .entry-line:is(:hover,:focus-visible) {
+  background-color: var(--sheet-active);
+  color: var(--action-to);
+}
+
+/* Business entry details and search share the same text and figure baselines. */
+.entry-intro { color: var(--ink-2); line-height: 1.8; }
+.entry-intro:has(+ *) { margin-bottom: 18px; }
+.preview-data, .return-quantity, .stock-summary { border-top: 1px solid var(--sheet-rule); }
+.preview-data { padding-block: 8px; }
+.preview-data:last-child { padding-bottom: 0; }
+.preview-data div, .device-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding-block: 8px;
+}
+.preview-data dt, .stock-summary dt { color: var(--ink-2); font-size: 13px; flex: none; }
+.preview-data dd { text-align: right; font-weight: 500; }
+.return-quantity { padding: 16px 0 10px; }
+.stock-summary { display: grid; grid-template-columns: 1fr 1.15fr; padding: 17px 0; }
+.stock-summary > div + div { border-left: 1px solid var(--sheet-rule); padding-left: var(--inset); }
+.stock-summary dd { margin-top: 3px; font-size: clamp(17px, 5vw, 23px); font-weight: 500; letter-spacing: -.025em; }
+.entry-line { width: calc(100% + 20px); margin-inline: -10px; gap: 14px; padding: 11px 10px; font-weight: 500; }
+.entry-line small { display: block; color: var(--chart-label); font-size: 12px; font-weight: 400; margin-top: 3px; }
+.entry-line > svg:last-child { margin-left: auto; color: var(--chart-label); transition: transform .18s; }
+.entry-line[aria-expanded=true] { color: var(--action-to); }
+.entry-line[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
+.lookup-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 0 6px 0 16px;
+  min-height: 46px;
+  color: var(--ink-2);
+  border: 1px solid var(--sheet-rule);
+  border-radius: 24px;
+  background: var(--sheet-edge);
+  transition: border-color .18s, box-shadow .18s;
+}
+.lookup-field:focus-within {
+  border-color: color-mix(in srgb, var(--focus) 65%, var(--ice));
+  box-shadow: 0 0 0 3px var(--sheet-active);
+  color: var(--blue-mid);
+}
+.lookup-field input { flex: 1; min-width: 0; outline: none; color: var(--ink); }
+.lookup-field input::placeholder { color: var(--chart-label); }
+.lookup-field .search-clear { width: 34px; height: 34px; border-radius: 50%; }
+.device-results p { color: var(--ink-2); text-align: center; padding: 30px 0; }
+.device-summary { margin: 0 0 4px 35px; font-size: 13px; border-top: 1px solid var(--sheet-rule); }
+.device-summary strong { font-weight: 500; flex: none; }
+.device-summary span { color: var(--ink-2); text-align: right; }
+
+@media (max-width: 810px) {
+  .application-directory { display: block; margin: 0; }
+  .application-group { padding-inline: 0; }
+  .application-group + .application-group { margin-top: 12px; padding-top: 16px; border: 0; border-top: 1px solid var(--sheet-rule); }
+  .application-group h3 { margin-bottom: 5px; }
+  .application-group > div { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+@media (max-width: 700px) {
+  .home-dialog { --inset: 20px; border-radius: 23px; }
+  .entry-heading { padding-block: 12px 8px; gap: 8px; }
+  .entry-heading h2 { font-size: 18px; }
+  .entry-heading .icon-button { width: 40px; height: 40px; }
+  .dialog-content { padding-bottom: 18px; }
+  .application-group button { font-size: 13px; gap: 7px; }
+  .lookup-field input { font-size: 16px; }
+}
+@media (max-width: 390px) {
+  .home-dialog { --inset: 16px; }
+  .application-group > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .entry-heading { gap: 6px; }
+  .entry-heading h2 { font-size: 17px; }
+  .entry-heading .icon-button:first-child { margin-left: -6px; }
+  .entry-line { gap: 9px; }
+  .preview-data div { font-size: 13px; }
+}

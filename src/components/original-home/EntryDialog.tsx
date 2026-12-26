@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Laptop, Search, X } from "lucide-react";
-import { alerts, entries, groups, purchaseOrders, returnCount, type EntryKey, type HomeAction } from "./home-entries";
+import { ArrowLeft, Bell, ChevronRight, Search, X } from "lucide-react";
+import { alerts, allApps, entries, groups, purchaseOrders, returnCount, type EntryKey, type HomeAction } from "./home-entries";
 import { findDevices, inventoryTotal, stockCost, warehouseOptions } from "./inventory-totals";
 
 const related: Partial<Record<EntryKey, EntryKey[]>> = {
@@ -11,6 +11,13 @@ const related: Partial<Record<EntryKey, EntryKey[]>> = {
   rental: ["devices", "history"],
   records: ["sale", "service"],
   returns: ["suppliers", "orders"],
+};
+
+const panels = {
+  apps: allApps,
+  search: { label: "搜索设备", icon: null },
+  alerts: { label: "业务提醒", icon: Bell },
+  ...entries,
 };
 
 function DeviceLookup({ warehouse, history }: { warehouse: string; history: boolean }) {
@@ -45,7 +52,7 @@ function DeviceLookup({ warehouse, history }: { warehouse: string; history: bool
             <button className="entry-line" type="button" aria-expanded={item.code === selected}
               data-destination={`/inventory?status=all&inventoryId=${item.code}`}
               onClick={() => setSelected(item.code === selected ? "" : item.code)}>
-              <Laptop size={21} aria-hidden="true" />
+              <item.icon size={21} aria-hidden="true" />
               <span>{item.model}<small>{item.code} · SN {item.sn}</small></span>
               <ChevronRight size={16} aria-hidden="true" />
             </button>
@@ -65,16 +72,20 @@ function DeviceLookup({ warehouse, history }: { warehouse: string; history: bool
 function EntryPreview({ entry, warehouse, orderNumber, visit }: {
   entry: EntryKey; warehouse: string; orderNumber?: string; visit: (key: EntryKey) => void;
 }) {
-  const { icon: Icon, path, hint } = entries[entry];
+  const { path, hint } = entries[entry];
   const scoped = entry === "inventory" || entry === "analysis";
   return (
     <div className="entry-preview" data-destination={path} data-action={entry}>
-      <div className="entry-intro"><Icon size={22} aria-hidden="true" />{hint}</div>
+      <p className="entry-intro">{hint}</p>
       {scoped && (
-        <dl className="preview-data">
+        <dl className="stock-summary">
           <div><dt>{warehouse || "全部仓库"}</dt><dd>{inventoryTotal(warehouse).toLocaleString("zh-CN")} 台</dd></div>
           <div><dt>在库采购成本</dt><dd>¥{stockCost[warehouse]}</dd></div>
-          {entry === "analysis" && !warehouse && warehouseOptions.map(name => (
+        </dl>
+      )}
+      {entry === "analysis" && !warehouse && (
+        <dl className="preview-data">
+          {warehouseOptions.map(name => (
             <div key={name}><dt>{name}</dt><dd>{inventoryTotal(name)} 台</dd></div>
           ))}
         </dl>
@@ -113,8 +124,7 @@ export function EntryDialog({ initial, orderNumber, warehouse, onClose }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [trail, setTrail] = useState<HomeAction[]>([initial]);
   const current = trail[trail.length - 1];
-  const titles = { apps: "全部应用", search: "搜索设备", alerts: "业务提醒" };
-  const title = current === "apps" || current === "search" || current === "alerts" ? titles[current] : entries[current].label;
+  const { label, icon: PanelIcon } = panels[current];
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -124,9 +134,11 @@ export function EntryDialog({ initial, orderNumber, warehouse, onClose }: {
 
   useLayoutEffect(() => {
     const element = dialog.current!;
-    element.scrollTop = 0;
-    const focus = element.querySelector("input") ?? element.querySelector("h2");
-    focus?.focus({ preventScroll: true });
+    const input = element.querySelector("input");
+    element.style.removeProperty("--lookup-height");
+    if (input) element.style.setProperty("--lookup-height", `${element.offsetHeight}px`);
+    const target = input ?? element.querySelector("h2");
+    target?.focus({ preventScroll: true });
   }, [current]);
 
   function visit(key: EntryKey) {
@@ -134,26 +146,42 @@ export function EntryDialog({ initial, orderNumber, warehouse, onClose }: {
     setTrail(previous === -1 ? [...trail, key] : trail.slice(0, previous + 1));
   }
 
+  async function dismiss() {
+    const element = dialog.current!;
+    if (element.dataset.closing) return;
+    element.dataset.closing = "true";
+    // Keep native focus containment until the surface and backdrop have faded together.
+    await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
+    if (element.open) onClose();
+  }
+
   return (
     <dialog ref={dialog} className="home-dialog" aria-labelledby="entry-title" data-panel={current}
-      onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="dialog-content">
-        <div className="entry-heading">
-          {trail.length > 1 && <button className="icon-button" type="button" aria-label="返回上一级"
-            onClick={() => setTrail(trail.slice(0, -1))}><ArrowLeft size={19} /></button>}
-          <h2 id="entry-title" tabIndex={-1}>{title}</h2>
-          <small>{current in titles ? "演示数据" : "入口预览"}</small>
-          <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button>
-        </div>
-        {current === "apps" ? groups.map(group => (
-          <section key={group.title} className="application-group">
-            <h3>{group.title}</h3>
-            <div>{group.items.map(key => {
-              const { label, icon: Icon } = entries[key];
-              return <button type="button" key={key} onClick={() => visit(key)}><Icon size={18} aria-hidden="true" />{label}</button>;
-            })}</div>
-          </section>
-        )) : current === "search" ? (
+      onCancel={event => { event.preventDefault(); dismiss(); }}
+      onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
+      <div className="entry-heading">
+        {trail.length > 1 ? (
+          <button className="icon-button" type="button" aria-label="返回上一级"
+            onClick={() => setTrail(trail.slice(0, -1))}><ArrowLeft size={19} /></button>
+        ) : PanelIcon && <PanelIcon size={23} aria-hidden="true" />}
+        <h2 id="entry-title" tabIndex={-1}>{label}</h2>
+        <small>{current in entries ? "入口预览" : "演示数据"}</small>
+        <button type="button" className="icon-button" aria-label="关闭" onClick={dismiss}><X size={19} /></button>
+      </div>
+      <div className="dialog-content" key={current}>
+        {current === "apps" ? (
+          <div className="application-directory">
+            {groups.map(group => (
+              <section key={group.title} className="application-group">
+                <h3>{group.title}</h3>
+                <div>{group.items.map(key => {
+                  const { label, icon: Icon } = entries[key];
+                  return <button type="button" key={key} onClick={() => visit(key)}><Icon size={19} aria-hidden="true" />{label}</button>;
+                })}</div>
+              </section>
+            ))}
+          </div>
+        ) : current === "search" ? (
           <DeviceLookup warehouse="" history={false} />
         ) : current === "alerts" ? alerts.map(({ icon: Icon, title, detail, target }) => (
           <button type="button" className="entry-line" key={title} onClick={() => visit(target)}>

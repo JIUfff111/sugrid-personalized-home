@@ -225,14 +225,10 @@ main { position: relative; }
 .page { width: min(88%,1192px); margin: 0 auto; padding: 48px 0 80px; }
 .page-flush { padding-top: 0; }
 .hero { height: calc(var(--sky-h) * .605 - var(--mast)); padding-top: calc(var(--sky-h) * .24 - var(--mast)); display: flex; align-items: center; flex-direction: column; color: white; }
-.scope-line { display: flex; align-items: center; column-gap: 15px; line-height: 24px; color: var(--stock-label); font-weight: 500; font-size: 16px; }
+.scope-line { position: relative; display: flex; align-items: center; column-gap: 15px; line-height: 24px; color: var(--stock-label); font-weight: 500; font-size: 16px; }
 .scope-line h1 { font-size: inherit; font-weight: inherit; }
-.scope { position: relative; display: flex; align-items: center; gap: 10px; font-weight: 400; font-size: 14px; }
+.scope { display: flex; align-items: center; gap: 10px; font-weight: 400; font-size: 14px; }
 .scope::before { content: ""; width: 1px; height: 14px; background: #c8e3ff75; }
-.scope-trigger { display: flex; align-items: center; gap: 5px; padding: 4px 5px; border-radius: 8px; }
-.scope-trigger:hover, .scope-trigger[aria-expanded=true] { background: #ffffff16; }
-.scope-trigger svg { transition: transform 180ms ease; }
-.scope-trigger[aria-expanded=true] svg { transform: rotate(180deg); }
 .total { position: relative; margin: 3px 0 clamp(13px,1.4vw,21px); line-height: 1.06; }
 .total strong { font-size: clamp(72px,6.2vw,92px); letter-spacing: -.033em; font-weight: 500; color: var(--stock-total); text-shadow: 0 3px 16px #1053ad30; }
 .total span { position: absolute; left: calc(100% + 12px); top: 57%; font-size: 15px; font-weight: 500; }

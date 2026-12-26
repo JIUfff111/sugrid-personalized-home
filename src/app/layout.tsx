@@ -11,6 +11,7 @@ import "@fontsource/noto-sans-sc/700.css";
 import "./(original-home)/original-home-theme.css";
 import "./(original-home)/v2-globals.css";
 import "./(original-home)/workspace.css";
+import "./(original-home)/entry-surfaces.css";
 import "./(logo-motion)/entry.css";
 import "./arc-transition.css";
 
