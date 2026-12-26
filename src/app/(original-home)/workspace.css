@@ -58,7 +58,6 @@
   border: 1px solid var(--sheet-edge);
   background: linear-gradient(160deg, var(--sheet-edge), var(--report-surface) 72%, var(--surface));
   box-shadow: var(--report-shadow);
-  backdrop-filter: blur(20px);
 }
 .home-panels > section {
   min-width: 0;

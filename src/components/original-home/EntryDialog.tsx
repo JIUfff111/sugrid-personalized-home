@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Bell, ChevronRight, Search, X } from "lucide-react";
 import { alerts, allApps, entries, entryHref, groups, warehouseHref, type OverlayKey } from "./home-entries";
 import { findDevices } from "./inventory-totals";
+import { IntentLink } from "./IntentLink";
 
 const titles = { apps: allApps.label, search: "搜索设备", alerts: "业务提醒" };
 
@@ -31,11 +31,11 @@ function DeviceLookup({ onClose }: { onClose: () => void }) {
       <div className="device-results">
         {results.length === 0 && <p role="status">没有匹配的设备，请换个型号、编号或 SN。</p>}
         {results.map(item => (
-          <Link className="entry-line" key={item.code} href={entryHref("devices", { inventoryId: item.code })} onNavigate={onClose}>
+          <IntentLink className="entry-line" key={item.code} href={entryHref("devices", { inventoryId: item.code })} onNavigate={onClose}>
             <item.icon size={21} aria-hidden="true" />
             <span>{item.model}<small>{item.code} · SN {item.sn}</small></span>
             <ChevronRight size={16} aria-hidden="true" />
-          </Link>
+          </IntentLink>
         ))}
       </div>
     </>
@@ -82,18 +82,18 @@ export function EntryDialog({ current, warehouse, onClose }: {
                 <h3><Icon size={19} aria-hidden="true" />{title}</h3>
                 <div>
                   {items.map(key => (
-                    <Link key={key} href={warehouseHref(key, warehouse)} onNavigate={onClose}>
+                    <IntentLink key={key} href={warehouseHref(key, warehouse)} onNavigate={onClose}>
                       {entries[key].label}<ChevronRight size={15} aria-hidden="true" />
-                    </Link>
+                    </IntentLink>
                   ))}
                 </div>
               </section>
             ))}
           </nav>
         ) : current === "search" ? <DeviceLookup onClose={onClose} /> : alerts.map(({ icon: Icon, title, detail, target }) => (
-          <Link className="entry-line" key={title} href={entryHref(target)} onNavigate={onClose}>
+          <IntentLink className="entry-line" key={title} href={entryHref(target)} onNavigate={onClose}>
             <Icon size={20} aria-hidden="true" /><span>{title}<small>{detail}</small></span><ChevronRight size={16} aria-hidden="true" />
-          </Link>
+          </IntentLink>
         ))}
       </div>
     </dialog>

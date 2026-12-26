@@ -3,6 +3,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { entries, entryHref, purchaseOrders } from "../original-home/home-entries";
+import { IntentLink } from "../original-home/IntentLink";
 import { registers } from "./register-samples";
 import { ListSearch, NewOrder } from "./ListTools";
 
@@ -47,7 +48,7 @@ export function Records({ entry, warehouse }: { entry: keyof typeof registers; w
             return (
               <tr key={row.title + row.note} data-selected={active}>
                 <td>
-                  <strong>{row.href ? <Link href={active ? entryHref("pending") : row.href}>{row.title}</Link> : row.title}</strong>
+                  <strong>{row.href ? <IntentLink href={active ? entryHref("pending") : row.href}>{row.title}</IntentLink> : row.title}</strong>
                   {row.note && <small>{row.note}</small>}
                   <small className="narrow-value">{row.value}</small>
                 </td>

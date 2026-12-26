@@ -3,6 +3,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChartNoAxesCombined, ChevronRight, X } from "lucide-react";
 import { useState } from "react";
 import { entryHref } from "../original-home/home-entries";
+import { IntentLink } from "../original-home/IntentLink";
 import { devices, findDevices } from "../original-home/inventory-totals";
 import { ListSearch, updateInventoryFilters } from "./ListTools";
 
@@ -89,13 +90,13 @@ export function InventoryList({ entry, warehouse }: { entry: InventoryView; ware
             return (
               <tr key={device.code} data-selected={active}>
                 <td>
-                  <Link className="stock-model" href={active ? entryHref(entry, filters) : detail} aria-expanded={active}>
+                  <IntentLink className="stock-model" href={active ? entryHref(entry, filters) : detail} aria-expanded={active}>
                     <device.icon size={22} strokeWidth={1.55} aria-hidden="true" />
                     <span><strong>{device.model}</strong><small>{device.spec}</small>
                       <small className="narrow-code">{device.code} · {device.sn}</small>
                       <small className="narrow-warehouse">{device.warehouse}</small>
                     </span>
-                  </Link>
+                  </IntentLink>
                 </td>
                 <td className="stock-code">{device.code}<small>{device.sn}</small></td>
                 <td className="stock-location">{device.warehouse}</td>

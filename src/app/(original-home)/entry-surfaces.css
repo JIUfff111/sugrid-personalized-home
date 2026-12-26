@@ -4,7 +4,6 @@
   border: 1px solid var(--sheet-edge);
   background: linear-gradient(165deg, var(--sheet-tint), var(--sheet-base) 180px);
   box-shadow: inset 0 1px 0 var(--surface), var(--sheet-shadow);
-  backdrop-filter: blur(24px);
   font-variant-numeric: tabular-nums;
 }
 
@@ -26,6 +25,7 @@
 .scope-trigger svg { transition: transform .22s ease; }
 .scope-trigger[aria-expanded=true] svg { transform: rotate(180deg); }
 .scope-options {
+  backdrop-filter: blur(14px);
   position: absolute;
   z-index: 5;
   top: calc(100% + 6px);
@@ -124,7 +124,7 @@ html:has(.home-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
   mask-image: linear-gradient(black, transparent);
   pointer-events: none;
 }
-.home-dialog::backdrop { background: var(--sheet-backdrop); backdrop-filter: blur(8px); }
+.home-dialog::backdrop { background: var(--sheet-backdrop); backdrop-filter: blur(5px); }
 @media (prefers-reduced-motion: no-preference) {
   .home-dialog[open] { transition: opacity .18s, transform .24s cubic-bezier(.2,.75,.24,1); }
   .home-dialog[open]::backdrop { transition: opacity .18s; }

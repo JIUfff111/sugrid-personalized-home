@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, type AnimationEvent, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type AnimationEvent, type ReactNode } from "react";
 import { LayoutGrid, Menu, Plus, Search } from "lucide-react";
 import { CompanyEntry, type EntryPhase } from "../logo-motion/CompanyEntry";
 import { Horizon, useMotionPreference } from "./Horizon";
@@ -19,10 +19,10 @@ const navigation = [
   { key: "history", label: "库存流转" },
 ] as const;
 
-function NavLinks({ current, warehouse }: { current?: EntryKey; warehouse: string }) {
+function NavLinks({ current, warehouse, ready = true }: { current?: EntryKey; warehouse: string; ready?: boolean }) {
   return navigation.map(({ key, label }) => {
     const active = key === current;
-    return <Link key={key} href={warehouseHref(key, warehouse)}
+    return <Link key={key} href={warehouseHref(key, warehouse)} prefetch={ready && !active}
       className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
   });
 }
@@ -44,18 +44,45 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
   onToggleMotion: () => void;
   open: OpenEntry;
 }) {
+  const bar = useRef<HTMLElement>(null);
+  const glass = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const header = bar.current;
+    const layer = glass.current;
+    if (!ready || !header || !layer) return;
+
+    const fadeStart = 12;
+    const fadeEnd = 200;
+    let previous = -1;
+    const updateMast = () => {
+      const scroll = Math.min(fadeEnd, Math.max(fadeStart, window.scrollY));
+      if (previous === scroll) return;
+      // Obscure passing text before it reaches the logo. Fade the tint over the longer range.
+      header.toggleAttribute("data-scrolled", scroll > fadeStart);
+      layer.style.opacity = String((scroll - fadeStart) / (fadeEnd - fadeStart));
+      // Keep an overlap so small reversals don't restart the ink transition.
+      if (scroll >= 100) header.toggleAttribute("data-mast-light", true);
+      else if (scroll <= 82) header.toggleAttribute("data-mast-light", false);
+      previous = scroll;
+    };
+    updateMast();
+    window.addEventListener("scroll", updateMast, { passive: true });
+    return () => window.removeEventListener("scroll", updateMast);
+  }, [ready]);
+
   return (
-    <header className="topbar">
+    <header className="topbar" ref={bar}>
+      <div className="topbar-glass" ref={glass} aria-hidden="true" />
       <div className="topbar-inner">
         <div className="brand">{brand}{business && <Link href="/original-home" aria-label="返回经营总览" />}</div>
         <nav className="topnav" aria-label="主导航" inert={!ready}>
           {business ? <>
             <Link href="/original-home" className="topnav-item">经营总览</Link>
-            <Suspense fallback={<NavLinks warehouse="" />}><BusinessNav /></Suspense>
+            <Suspense fallback={<NavLinks warehouse="" ready={false} />}><BusinessNav /></Suspense>
           </> : <>
             <button type="button" className="topnav-item is-current" aria-current="page"
               onClick={() => window.scrollTo({ top: 0, behavior: motion ? "smooth" : "instant" })}>经营总览</button>
-            <NavLinks warehouse={warehouse} />
+            <NavLinks warehouse={warehouse} ready={ready} />
           </>}
         </nav>
         <div className="topbar-tools" inert={!ready}>
@@ -107,6 +134,11 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
     setArcPhase(current => advanceAfterMotion(current, event.animationName));
   }
 
+  const advanceLogo = useCallback((nextPhase: EntryPhase) => {
+    setArcPhase(current => advanceAfterLogo(current, nextPhase));
+    setPhase(nextPhase);
+  }, []);
+
   const systemMotion = useMotionPreference();
   const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
   const motion = motionOverride ?? systemMotion;
@@ -149,14 +181,11 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
     <div className="app" data-entry={phase} data-arc={business ? "direct" : arc} data-business={business || undefined}
       data-force-motion={forceTransitionMotion ? "true" : undefined}
       ref={surface} onAnimationEnd={advanceArc}>
-      <Horizon compact={business} motion={ready && motion} surfaceRef={surface} transition={business ? "direct" : arc} />
+      <Horizon compact={business} motion={ready && motion} transition={business ? "direct" : arc} />
       <span className="arc-reveal-timeline" aria-hidden="true" />
       <TopBar open={open} business={business} warehouse={warehouse} motion={motion} onToggleMotion={() => setMotionOverride(!motion)} ready={ready}
         brand={<>
-          <CompanyEntry forceMotion={forceTransitionMotion} phase={phase} onPhase={nextPhase => {
-            setArcPhase(current => advanceAfterLogo(current, nextPhase));
-            setPhase(nextPhase);
-          }} />
+          <CompanyEntry forceMotion={forceTransitionMotion} phase={phase} onPhase={advanceLogo} />
           <span className="product-name" aria-hidden={!ready}>溯格<small>SUGRID</small></span>
         </>}
       />

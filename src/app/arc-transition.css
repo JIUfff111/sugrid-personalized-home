@@ -29,8 +29,7 @@
 @keyframes arc-reveal-finish { from { opacity: 0; } to { opacity: 0; } }
 .app[data-entry="home"][data-arc="draw"] .arc-surface,
 .app[data-entry="home"][data-arc="settle"] .arc-surface,
-.app[data-entry="home"][data-arc="reveal"] .arc-surface,
-.app[data-entry="home"][data-arc="complete"] .arc-surface { display: block; }
+.app[data-entry="home"][data-arc="reveal"] .arc-surface { display: block; }
 .app[data-arc="draw"] .arc-surface { transform: scale(1.22); }
 .app:is([data-arc="draw"], [data-arc="settle"], [data-arc="reveal"]) .sky::before,
 .app:is([data-arc="draw"], [data-arc="settle"], [data-arc="reveal"]) .glass-light { visibility: hidden; }
@@ -66,7 +65,7 @@
   stroke-dashoffset: 0;
   animation: arc-fill .86s cubic-bezier(.16,1,.3,1) forwards;
 }
-.app:is([data-arc="reveal"], [data-arc="complete"]) .arc-surface .arc-trace { stroke-width: 1800; stroke-dashoffset: 0; }
+.app[data-arc="reveal"] .arc-image { mask: none; }
 .app[data-arc="reveal"] .hero :is(.scope-line, .total, .button) { animation: arc-reveal .42s cubic-bezier(.16,1,.3,1) both; }
 .app[data-arc="reveal"] .hero .scope-line { animation-delay: .04s; }
 .app[data-arc="reveal"] .hero .total { animation-delay: .16s; }

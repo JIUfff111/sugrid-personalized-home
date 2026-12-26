@@ -62,30 +62,26 @@ main { position: relative; }
 .sky::before, .glass-light { position: absolute; top: 0; left: 50%; width: var(--sky-w); height: 100%; transform: translateX(-50%); }
 .sky::before { content: ""; background: url(/optics/horizon.webp) center top/100% 100% no-repeat; }
 /* Match the reflected spot to the arc in the source coordinate system, even on a non-square viewport. */
-@property --glint { syntax: '<angle>'; inherits: true; initial-value: 19deg; }
-.glass-light { --rx: 41.52778%; --ry: 93.4375%; --apex: 17.03125%; transition: --glint 520ms cubic-bezier(.16,.73,.27,1); }
-.reflection { position: absolute; top: calc(var(--apex) + var(--ry) * (1 - cos(var(--glint)))); left: calc(50% + var(--rx) * sin(var(--glint))); transform: rotate(var(--glint)); }
+@property --glint { syntax: '<angle>'; inherits: false; initial-value: 19deg; }
+.glass-light { --rx: 41.52778%; --ry: 93.4375%; --apex: 17.03125%; }
+.reflection {
+  position: absolute;
+  top: var(--apex);
+  left: 50%;
+  width: var(--rx);
+  height: var(--ry);
+  transform-origin: 0 0;
+  transform: translate(calc(100% * sin(var(--glint))), calc(100% * (1 - cos(var(--glint))))) rotate(var(--glint));
+  transition: --glint 520ms cubic-bezier(.16,.73,.27,1);
+}
 .reflection i, .reflection i::after, .reflection i::before { position: absolute; content: ""; top: 0; left: 50%; transform: translate(-50%,-50%); }
-.reflection i { width: 152px; height: 80px; background: radial-gradient(ellipse, #fff 1%, #bbcfff99 8%, #89a7ff44 23%, transparent 66%); mix-blend-mode: screen; }
+.reflection i { left: 0; width: 152px; height: 80px; background: radial-gradient(ellipse, #fff 1%, #bbcfff99 8%, #89a7ff44 23%, transparent 66%); mix-blend-mode: screen; }
 .reflection i::before { top: 50%; width: 92px; height: 17px; background: radial-gradient(ellipse,#fff 10%, #fbe6ddce 28%, #fbc4aa65 45%, transparent 70%); filter: blur(2.5px); transform: translate(-50%, -50%) rotate(1deg); }
 .reflection i::after { top: 50%; width: 82px; height: 7px; background: radial-gradient(ellipse,white 18%,#fff9efb0 38%, transparent 69%); filter: blur(.9px); }
-.afterglow { position: absolute; top: 70%; height: min(610px, 98%); width: 100%; opacity: var(--wash,0); background: radial-gradient(ellipse 68% 48% at 51% 47%, #1175ea 3%, #399afe 40%, #b4d9fb 72%, transparent 100%); }
+.afterglow { position: absolute; top: 70%; height: min(610px, 98%); width: 100%; opacity: 0; background: radial-gradient(ellipse 68% 48% at 51% 47%, #1175ea 3%, #399afe 40%, #b4d9fb 72%, transparent 100%); }
 .compact-sky { height: 425px; }
 .compact-sky .sky::before { background-size: 136% 100%; }
-.compact-sky .glass-light, .compact-sky .afterglow { display: none; }
 /* The glass follows scroll distance. Foreground colors ease to either readable endpoint. */
-@property --mast-progress {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
-
-@property --mast-tone {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
-
 .topbar {
   position: sticky;
   top: 0;
@@ -96,27 +92,31 @@ main { position: relative; }
   --mast-control: color-mix(in oklab, var(--on-dark-2), var(--mast-ink-secondary) var(--mast-ink-progress));
   --mast-focus: color-mix(in oklab, var(--focus-on-dark), var(--focus) var(--mast-ink-progress));
   --mast-fade: 30px;
-  --mast-ink-progress: calc(var(--mast-tone) * 100%);
-  --mast-edge-strength: calc(min(.54, var(--mast-progress) * 2) * (1 - var(--mast-tone)));
-  --mast-edge: color-mix(in srgb, var(--navy) calc(var(--mast-edge-strength) * 100%), transparent);
+  --mast-ink-progress: 0%;
+  --mast-edge: color-mix(in srgb, var(--navy) 42%, transparent);
 }
-.topbar::before {
-  content: "";
+.topbar::before, .topbar-glass {
   position: absolute;
   inset: 0 0 calc(-1 * var(--mast-fade));
   z-index: -1;
   pointer-events: none;
-  background: color-mix(in srgb, var(--mast-glass) calc(var(--mast-progress) * 92%), transparent);
-  backdrop-filter: blur(min(22px, calc(var(--mast-progress) * 50px)));
+  opacity: 0;
   mask-image: linear-gradient(#000 calc(100% - var(--mast-fade) - 8px), transparent 100%);
 }
-[data-entry="home"] .topbar {
-  --mast-progress: var(--mast-scroll-target, 0);
-  transition: --mast-progress 260ms ease-out, --mast-tone 220ms ease-in-out;
+.topbar::before { content: ""; backdrop-filter: blur(14px); transition: opacity 140ms ease-out; }
+.topbar[data-scrolled]::before { opacity: 1; }
+.topbar-glass {
+  background: color-mix(in srgb, var(--mast-glass) 92%, transparent);
+  transition: opacity 260ms ease-out;
 }
-[data-entry="home"][data-mast-light] .topbar {
-  --mast-tone: 1;
+.topbar[data-mast-light] {
+  --mast-ink-progress: 100%;
+  --mast-edge: transparent;
 }
+[data-entry="home"] .topbar :is(.product-name, .product-name small, .topnav-item, .global-search, kbd, .mobile-current, .icon-button, .light-toggle, .demo-tag) {
+  transition: color 220ms ease-in-out, text-shadow 220ms ease-in-out, background-color 220ms, border-color 220ms, box-shadow 220ms;
+}
+[data-entry="home"] .songcheng stop { transition: stop-color 220ms ease-in-out; }
 .topbar-inner { width: min(100%,1500px); padding: 0 clamp(24px,4vw,64px); height: var(--mast); display: grid; align-items: center; grid-template-columns: 1fr auto 1fr; gap: 16px; margin: auto; }
 .topnav { display: flex; align-items: center; gap: clamp(4px,1.2vw,20px); }
 .topnav-item { position: relative; display: flex; justify-content: center; align-items: center; gap: 8px; white-space: nowrap; border-radius: 24px; height: 38px; padding: 0 15px; color: var(--mast-secondary); font-size: 15px; }
@@ -132,9 +132,6 @@ main { position: relative; }
 .brand .product-name small { color: var(--mast-control); }
 .topbar :is(.product-name, .topnav-item, .global-search span, .global-search kbd, .mobile-current) {
   text-shadow: 0 1px 2px var(--mast-edge);
-}
-[data-entry="home"] .topbar :is(.songcheng, .global-search > svg, .light-toggle > svg, .icon-button > svg) {
-  filter: drop-shadow(0 1px 1px var(--mast-edge));
 }
 
 .topbar-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
@@ -788,7 +785,12 @@ main { position: relative; }
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
-  [data-motion="false"] .glass-light { --glint: 19deg; }
-  [data-motion="true"] .glass-light { transition-duration: 520ms !important; }
+  [data-motion="true"] .reflection { transition-duration: 520ms !important; }
+  /* Keep the non-spatial contrast fade when system motion is reduced. */
+  [data-entry="home"] .topbar::before { transition-duration: 140ms !important; }
+  [data-entry="home"] .topbar .topbar-glass { transition-duration: 260ms !important; }
+  [data-entry="home"] .topbar :is(.product-name, .product-name small, .topnav-item, .global-search, kbd, .mobile-current, .icon-button, .light-toggle, .demo-tag, .songcheng stop) {
+    transition-duration: 220ms !important;
+  }
   .segment:hover .stock-glyph { transform: none; }
 }
