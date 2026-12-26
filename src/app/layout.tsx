@@ -10,6 +10,7 @@ import "@fontsource/noto-sans-sc/600.css";
 import "@fontsource/noto-sans-sc/700.css";
 import "./(original-home)/original-home-theme.css";
 import "./(original-home)/v2-globals.css";
+import "./(original-home)/workspace.css";
 import "./(logo-motion)/entry.css";
 import "./arc-transition.css";
 

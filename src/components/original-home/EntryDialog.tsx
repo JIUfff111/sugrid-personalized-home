@@ -1,0 +1,168 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, ChevronRight, Laptop, Search, X } from "lucide-react";
+import { alerts, entries, groups, purchaseOrders, returnCount, type EntryKey, type HomeAction } from "./home-entries";
+import { findDevices, inventoryTotal, stockCost, warehouseOptions } from "./inventory-totals";
+
+const related: Partial<Record<EntryKey, EntryKey[]>> = {
+  orders: ["purchase", "pending", "returns"],
+  sale: ["inventory", "records"],
+  service: ["serviceStock", "records"],
+  transfer: ["inventory", "history"],
+  rental: ["devices", "history"],
+  records: ["sale", "service"],
+  returns: ["suppliers", "orders"],
+};
+
+function DeviceLookup({ warehouse, history }: { warehouse: string; history: boolean }) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const results = findDevices(query, warehouse);
+
+  function update(text: string) {
+    setQuery(text);
+    setSelected("");
+  }
+
+  return (
+    <>
+      <form className="lookup-field" role="search" onSubmit={event => {
+        event.preventDefault();
+        if (results.length) setSelected(results[0].code);
+      }}>
+        <Search size={18} aria-hidden="true" />
+        <input ref={field} value={query} onChange={event => update(event.target.value)}
+          aria-label="搜索型号、序列号或编号" placeholder="搜型号、编号或 SN" autoComplete="off" />
+        {query && <button type="button" className="search-clear" aria-label="清空搜索" onClick={() => {
+          update("");
+          field.current?.focus();
+        }}><X size={16} /></button>}
+      </form>
+      <div className="device-results">
+        {results.length === 0 && <p role="status">没有匹配的演示设备，请换个型号、编号或 SN。</p>}
+        {results.map(item => (
+          <div key={item.code}>
+            <button className="entry-line" type="button" aria-expanded={item.code === selected}
+              data-destination={`/inventory?status=all&inventoryId=${item.code}`}
+              onClick={() => setSelected(item.code === selected ? "" : item.code)}>
+              <Laptop size={21} aria-hidden="true" />
+              <span>{item.model}<small>{item.code} · SN {item.sn}</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+            {item.code === selected && (
+              <div className="device-summary">
+                <strong>{history ? "最近流转" : "在库设备"}</strong>
+                <span>{item.source} · {item.warehouse}</span>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function EntryPreview({ entry, warehouse, orderNumber, visit }: {
+  entry: EntryKey; warehouse: string; orderNumber?: string; visit: (key: EntryKey) => void;
+}) {
+  const { icon: Icon, path, hint } = entries[entry];
+  const scoped = entry === "inventory" || entry === "analysis";
+  return (
+    <div className="entry-preview" data-destination={path} data-action={entry}>
+      <div className="entry-intro"><Icon size={22} aria-hidden="true" />{hint}</div>
+      {scoped && (
+        <dl className="preview-data">
+          <div><dt>{warehouse || "全部仓库"}</dt><dd>{inventoryTotal(warehouse).toLocaleString("zh-CN")} 台</dd></div>
+          <div><dt>在库采购成本</dt><dd>¥{stockCost[warehouse]}</dd></div>
+          {entry === "analysis" && !warehouse && warehouseOptions.map(name => (
+            <div key={name}><dt>{name}</dt><dd>{inventoryTotal(name)} 台</dd></div>
+          ))}
+        </dl>
+      )}
+      {(entry === "inventory" || entry === "devices" || entry === "history") &&
+        <DeviceLookup warehouse={scoped ? warehouse : ""} history={entry === "history"} />}
+      {entry === "purchase" && (
+        <dl className="preview-data">
+          <div><dt>采购信息</dt><dd>供应商、入库仓库、采购日期、采购人</dd></div>
+          <div><dt>设备明细</dt><dd>产品类型、品牌、型号和配置</dd></div>
+          <div><dt>入库核对</dt><dd>设备 SN、采购价</dd></div>
+        </dl>
+      )}
+      {entry === "pending" && purchaseOrders.filter(order => !orderNumber || order.number === orderNumber).map(order => (
+        <dl className="preview-data" key={order.number}>
+          <div><dt>{order.supplier}</dt><dd>{order.number}</dd></div>
+          <div><dt>{order.date}</dt><dd>{order.quantity} 台 · ¥{order.amount}</dd></div>
+        </dl>
+      ))}
+      {entry === "returns" && <p className="return-quantity">正在退供的单据共 {returnCount} 张</p>}
+      {related[entry]?.map(key => {
+        const { icon: RelatedIcon, label } = entries[key];
+        return (
+          <button key={key} className="entry-line" type="button" onClick={() => visit(key)}>
+            <RelatedIcon size={19} aria-hidden="true" />{label}<ChevronRight size={16} aria-hidden="true" />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function EntryDialog({ initial, orderNumber, warehouse, onClose }: {
+  initial: HomeAction; orderNumber?: string; warehouse: string; onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [trail, setTrail] = useState<HomeAction[]>([initial]);
+  const current = trail[trail.length - 1];
+  const titles = { apps: "全部应用", search: "搜索设备", alerts: "业务提醒" };
+  const title = current === "apps" || current === "search" || current === "alerts" ? titles[current] : entries[current].label;
+
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.scrollTop = 0;
+    const focus = element.querySelector("input") ?? element.querySelector("h2");
+    focus?.focus({ preventScroll: true });
+  }, [current]);
+
+  function visit(key: EntryKey) {
+    const previous = trail.indexOf(key);
+    setTrail(previous === -1 ? [...trail, key] : trail.slice(0, previous + 1));
+  }
+
+  return (
+    <dialog ref={dialog} className="home-dialog" aria-labelledby="entry-title" data-panel={current}
+      onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="dialog-content">
+        <div className="entry-heading">
+          {trail.length > 1 && <button className="icon-button" type="button" aria-label="返回上一级"
+            onClick={() => setTrail(trail.slice(0, -1))}><ArrowLeft size={19} /></button>}
+          <h2 id="entry-title" tabIndex={-1}>{title}</h2>
+          <small>{current in titles ? "演示数据" : "入口预览"}</small>
+          <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button>
+        </div>
+        {current === "apps" ? groups.map(group => (
+          <section key={group.title} className="application-group">
+            <h3>{group.title}</h3>
+            <div>{group.items.map(key => {
+              const { label, icon: Icon } = entries[key];
+              return <button type="button" key={key} onClick={() => visit(key)}><Icon size={18} aria-hidden="true" />{label}</button>;
+            })}</div>
+          </section>
+        )) : current === "search" ? (
+          <DeviceLookup warehouse="" history={false} />
+        ) : current === "alerts" ? alerts.map(({ icon: Icon, title, detail, target }) => (
+          <button type="button" className="entry-line" key={title} onClick={() => visit(target)}>
+            <Icon size={20} aria-hidden="true" /><span>{title}<small>{detail}</small></span><ChevronRight size={16} aria-hidden="true" />
+          </button>
+        )) : (
+          <EntryPreview entry={current} orderNumber={orderNumber} warehouse={warehouse} visit={visit} />
+        )}
+      </div>
+    </dialog>
+  );
+}
