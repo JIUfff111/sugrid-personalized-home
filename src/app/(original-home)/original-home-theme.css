@@ -43,4 +43,10 @@
   --sheet-shadow: 0 22px 64px -24px rgb(12 62 135 / 35%), inset 0 1px 1px var(--surface);
   --sheet-backdrop: rgb(12 32 76 / 24%);
   --chart-label: #586E8D;
+  --rail-glass: color-mix(in srgb, var(--surface) 36%, transparent);
+  --rail-rim: color-mix(in srgb, var(--surface) 64%, transparent);
+  --rail-ink: color-mix(in srgb, var(--ink) 65%, var(--blue-mid));
+  --report-surface: color-mix(in srgb, var(--surface) 90%, transparent);
+  --report-line: color-mix(in srgb, var(--ice) 80%, transparent);
+  --report-shadow: 0 16px 50px -26px rgb(30 63 133 / 18%);
 }

@@ -39,12 +39,16 @@ function SalesTrend({ period }: { period: Period }) {
         <svg viewBox="0 0 600 40" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <linearGradient id="sales-wash" x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="var(--blue-bright)" stopOpacity=".27" />
-              <stop offset="1" stopColor="var(--blue-glow)" stopOpacity=".015" />
+              <stop stopColor="var(--blue-bright)" stopOpacity=".19" />
+              <stop offset="1" stopColor="var(--blue-glow)" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="sales-line" x1="0" y1="0" x2="1" y2="0">
+              <stop stopColor="var(--blue-mid)" />
+              <stop offset="1" stopColor="var(--blue-bright)" />
             </linearGradient>
           </defs>
           <path d={`${path} L600 40 H0Z`} fill="url(#sales-wash)" />
-          <path d={path} stroke="var(--blue-bright)" strokeWidth="2.5" fill="none" vectorEffect="non-scaling-stroke" />
+          <path d={path} stroke="url(#sales-line)" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke" />
         </svg>
         <div className="trend-marker" />
         {ticks.map(index => <span className="trend-tick" key={index} style={{ left: `${100 * index / last}%` }}>{date(index)}</span>)}
@@ -69,7 +73,7 @@ export function BusinessOverview({ open }: { open: OpenEntry }) {
   const [period, setPeriod] = useState<Period>("thisMonth");
   const sales = periods[period];
   return (
-    <section className="card sales-panel" aria-labelledby="sales-title">
+    <section className="sales-panel" aria-labelledby="sales-title">
       <div className="card-head">
         <h2 id="sales-title">经营概览</h2>
         <div className="period-switch" role="group" aria-label="销售统计周期">
