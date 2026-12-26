@@ -1,0 +1,26 @@
+import { notFound } from "next/navigation";
+import { entries, resolveEntry } from "@/components/original-home/home-entries";
+import { BusinessPage } from "@/components/business/BusinessPage";
+
+async function readEntry({ params, searchParams }: PageProps<"/[...section]">) {
+  const { section } = await params;
+  const search = await searchParams;
+  const entry = resolveEntry(`/${section.join("/")}`, {
+    get(name) {
+      const value = search[name];
+      return (Array.isArray(value) ? value[0] : value) ?? null;
+    },
+  });
+  if (!entry) notFound();
+  return entry;
+}
+
+export async function generateMetadata(props: PageProps<"/[...section]">) {
+  const entry = await readEntry(props);
+  return { title: `${entries[entry].label} · 溯格 SUGRID` };
+}
+
+export default async function Page(props: PageProps<"/[...section]">) {
+  const entry = await readEntry(props);
+  return <BusinessPage key={entry} entry={entry} />;
+}

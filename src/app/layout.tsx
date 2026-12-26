@@ -12,12 +12,13 @@ import "./(original-home)/original-home-theme.css";
 import "./(original-home)/v2-globals.css";
 import "./(original-home)/workspace.css";
 import "./(original-home)/entry-surfaces.css";
+import "./(original-home)/business.css";
 import "./(logo-motion)/entry.css";
 import "./arc-transition.css";
 
 export const metadata: Metadata = {
   title: "溯格 SUGRID · 库存工作台",
-  description: "松诚科技登录与库存概况预览",
+  description: "松诚科技 · 溯格库存工作台",
   icons: { icon: "/brand/favicon.svg" },
 };
 
@@ -25,8 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="zh-CN">
       <body>
-        <OriginalHomeRow />
-        {children}
+        <OriginalHomeRow>{children}</OriginalHomeRow>
       </body>
     </html>
   );

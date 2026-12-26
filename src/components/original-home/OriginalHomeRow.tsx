@@ -1,19 +1,44 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type AnimationEvent, type ReactNode } from "react";
-import { Menu, Plus, Search } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState, type AnimationEvent, type ReactNode } from "react";
+import { LayoutGrid, Menu, Plus, Search } from "lucide-react";
 import { CompanyEntry, type EntryPhase } from "../logo-motion/CompanyEntry";
 import { Horizon, useMotionPreference } from "./Horizon";
 import { advanceAfterLogo, advanceAfterMotion, type HorizonTransition } from "./arc-transition-state";
 import { inventoryTotal } from "./inventory-totals";
-import { type HomeAction, type OpenEntry } from "./home-entries";
+import { entryHref, resolveEntry, warehouseHref, type EntryKey, type OverlayKey, type OpenEntry } from "./home-entries";
 import { WarehousePicker } from "./WarehousePicker";
 import { HomeWorkspace } from "./HomeWorkspace";
 import { EntryDialog } from "./EntryDialog";
 
-function TopBar({ brand, ready, motion, onToggleMotion, open }: {
+const navigation = [
+  { key: "inventory", label: "在库清单" },
+  { key: "orders", label: "采购入库" },
+  { key: "history", label: "库存流转" },
+] as const;
+
+function NavLinks({ current, warehouse }: { current?: EntryKey; warehouse: string }) {
+  return navigation.map(({ key, label }) => {
+    const active = key === current;
+    return <Link key={key} href={warehouseHref(key, warehouse)}
+      className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
+  });
+}
+
+function BusinessNav() {
+  const path = usePathname();
+  const params = useSearchParams();
+  const page = resolveEntry(path, params);
+  const current = path === "/orders" ? "orders" : page === "devices" || page === "analysis" ? "inventory" : page;
+  return <NavLinks current={current} warehouse={params.get("warehouseId") || ""} />;
+}
+
+function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehouse }: {
   brand: ReactNode;
+  business: boolean;
+  warehouse: string;
   ready: boolean;
   motion: boolean;
   onToggleMotion: () => void;
@@ -22,13 +47,16 @@ function TopBar({ brand, ready, motion, onToggleMotion, open }: {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <div className="brand">{brand}</div>
+        <div className="brand">{brand}{business && <Link href="/original-home" aria-label="返回经营总览" />}</div>
         <nav className="topnav" aria-label="主导航" inert={!ready}>
-          <button type="button" className="topnav-item is-current" aria-current="page"
-            onClick={() => window.scrollTo({ top: 0, behavior: motion ? "smooth" : "instant" })}>经营总览</button>
-          <button type="button" className="topnav-item" onClick={() => open("inventory")}>在库清单</button>
-          <button type="button" className="topnav-item" onClick={() => open("orders")}>采购入库</button>
-          <button type="button" className="topnav-item" onClick={() => open("history")}>库存流转</button>
+          {business ? <>
+            <Link href="/original-home" className="topnav-item">经营总览</Link>
+            <Suspense fallback={<NavLinks warehouse="" />}><BusinessNav /></Suspense>
+          </> : <>
+            <button type="button" className="topnav-item is-current" aria-current="page"
+              onClick={() => window.scrollTo({ top: 0, behavior: motion ? "smooth" : "instant" })}>经营总览</button>
+            <NavLinks warehouse={warehouse} />
+          </>}
         </nav>
         <div className="topbar-tools" inert={!ready}>
           <button className="global-search" type="button" aria-label="搜索库存" aria-keyshortcuts="Control+k Meta+k"
@@ -36,7 +64,9 @@ function TopBar({ brand, ready, motion, onToggleMotion, open }: {
             <Search size={17} strokeWidth={1.75} aria-hidden="true" />
             <span>搜型号、编号或 SN</span><kbd>Ctrl K</kbd>
           </button>
-          <button className="light-toggle" type="button" aria-pressed={motion}
+          {business ? <button type="button" className="icon-button business-apps" aria-haspopup="dialog"
+            aria-label="全部应用" title="全部应用" onClick={() => open("apps")}><LayoutGrid size={20} /></button>
+          : <button className="light-toggle" type="button" aria-pressed={motion}
             aria-label="鼠标跟光" title={motion ? "关闭鼠标跟光" : "开启鼠标跟光"} onClick={onToggleMotion}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6"/>
@@ -44,9 +74,9 @@ function TopBar({ brand, ready, motion, onToggleMotion, open }: {
               <path d="M7 13a5 5 0 0 0 5 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
               {!motion && <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>}
             </svg>
-          </button>
+          </button>}
           <span className="demo-tag">演示数据</span>
-          <span className="mobile-current">经营总览</span>
+          {!business && <span className="mobile-current">经营总览</span>}
           <button className="icon-button mobile-search-button" type="button" aria-label="搜索库存"
             aria-haspopup="dialog" onClick={() => open("search")}><Search size={19} strokeWidth={1.75} /></button>
           <button className="icon-button mobile-menu-button" type="button" aria-label="打开导航"
@@ -57,11 +87,12 @@ function TopBar({ brand, ready, motion, onToggleMotion, open }: {
   );
 }
 
-export default function OriginalHomeRow() {
+export default function OriginalHomeRow({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [phase, setPhase] = useState<EntryPhase>(() => pathname === "/original-home" ? "home" : "login");
-  const [arcPhase, setArcPhase] = useState<HorizonTransition>(() => pathname === "/original-home" ? "direct" : "waiting");
+  const business = pathname !== "/" && pathname !== "/original-home";
+  const [phase, setPhase] = useState<EntryPhase>(() => pathname === "/" ? "login" : "home");
+  const [arcPhase, setArcPhase] = useState<HorizonTransition>(() => pathname === "/" ? "waiting" : "direct");
   const surface = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // The logo owns the stage through sc-dock. A direct visit skips the entire entrance.
@@ -80,8 +111,15 @@ export default function OriginalHomeRow() {
   const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
   const motion = motionOverride ?? systemMotion;
   const [warehouse, onWarehouse] = useState("");
-  const [panel, setPanel] = useState<{ key: HomeAction; orderNumber?: string } | null>(null);
-  const open: OpenEntry = (key, orderNumber) => setPanel({ key, orderNumber });
+  const [panel, setPanel] = useState<{ key: OverlayKey; warehouse: string } | null>(null);
+  const open: OpenEntry = (key, orderNumber) => {
+    if (key === "apps" || key === "search" || key === "alerts") {
+      const scope = business ? new URLSearchParams(window.location.search).get("warehouseId") : warehouse;
+      setPanel({ key, warehouse: scope || "" });
+      return;
+    }
+    router.push(orderNumber ? entryHref(key, { orderNumber }) : warehouseHref(key, warehouse));
+  };
   const total = inventoryTotal(warehouse);
 
   useEffect(() => {
@@ -96,19 +134,24 @@ export default function OriginalHomeRow() {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
       event.preventDefault();
       if (panel?.key === "search") surface.current?.querySelector<HTMLInputElement>("dialog input")?.focus();
-      else setPanel({ key: "search" });
+      else setPanel({ key: "search", warehouse: "" });
     };
+    const closePanel = () => setPanel(null);
     window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
+    window.addEventListener("popstate", closePanel);
+    return () => {
+      window.removeEventListener("keydown", handleShortcut);
+      window.removeEventListener("popstate", closePanel);
+    };
   }, [panel, ready]);
 
   return (
-    <div className="app" data-entry={phase} data-arc={arc}
+    <div className="app" data-entry={phase} data-arc={business ? "direct" : arc} data-business={business || undefined}
       data-force-motion={forceTransitionMotion ? "true" : undefined}
       ref={surface} onAnimationEnd={advanceArc}>
-      <Horizon compact={false} motion={ready && motion} surfaceRef={surface} transition={arc} />
+      <Horizon compact={business} motion={ready && motion} surfaceRef={surface} transition={business ? "direct" : arc} />
       <span className="arc-reveal-timeline" aria-hidden="true" />
-      <TopBar open={open} motion={motion} onToggleMotion={() => setMotionOverride(!motion)} ready={ready}
+      <TopBar open={open} business={business} warehouse={warehouse} motion={motion} onToggleMotion={() => setMotionOverride(!motion)} ready={ready}
         brand={<>
           <CompanyEntry forceMotion={forceTransitionMotion} phase={phase} onPhase={nextPhase => {
             setArcPhase(current => advanceAfterLogo(current, nextPhase));
@@ -118,20 +161,22 @@ export default function OriginalHomeRow() {
         </>}
       />
       <main inert={!ready}>
-        <section className="hero" aria-label="库存概况">
-          <div className="scope-line">
-            <h1 ref={heading} tabIndex={-1}>在库设备</h1>
-            <WarehousePicker value={warehouse} onChange={onWarehouse} />
-          </div>
-          <div className="total" aria-live="polite"><strong>{total.toLocaleString("zh-CN")}</strong><span>台</span></div>
-          <button className="button button-primary" type="button" onClick={() => open("purchase")}>
-            <Plus size={19} aria-hidden="true" />登记新设备
-          </button>
-        </section>
-        <HomeWorkspace open={open} />
+        {!business && <>
+          <section className="hero" aria-label="库存概况">
+            <div className="scope-line">
+              <h1 ref={heading} tabIndex={-1}>在库设备</h1>
+              <WarehousePicker value={warehouse} onChange={onWarehouse} />
+            </div>
+            <div className="total" aria-live="polite"><strong>{total.toLocaleString("zh-CN")}</strong><span>台</span></div>
+            <button className="button button-primary" type="button" onClick={() => open("purchase")}>
+              <Plus size={19} aria-hidden="true" />登记新设备
+            </button>
+          </section>
+          <HomeWorkspace open={open} />
+        </>}
+        {children}
       </main>
-      {panel && <EntryDialog key={panel.key} initial={panel.key} orderNumber={panel.orderNumber}
-        warehouse={warehouse} onClose={() => setPanel(null)} />}
+      {panel && <EntryDialog key={panel.key} current={panel.key} warehouse={panel.warehouse} onClose={() => setPanel(null)} />}
     </div>
   );
 }

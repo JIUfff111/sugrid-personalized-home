@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entries, groups, shortcuts, alerts } from "../src/components/original-home/home-entries.ts";
+import { entries, entryHref, resolveEntry, groups, shortcuts, alerts } from "../src/components/original-home/home-entries.ts";
 import { findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 
 test("the approved warehouse totals and scoped search agree with the selected demo warehouse", () => {
@@ -22,4 +22,19 @@ test("every handoff action is reachable once in the app directory, including on 
   assert.equal(entries.history.path, "/inventory?status=all");
   assert.equal(entries.transfer.path, "/inventory?view=transfers");
   assert.equal(entries.serviceStock.path, "/after-sales?view=stock");
+});
+
+test("shared business paths restore each entry independently from its URL", () => {
+  for (const key of Object.keys(entries)) {
+    const url = new URL(entryHref(key), "http://localhost");
+    assert.equal(resolveEntry(url.pathname, url.searchParams), key);
+  }
+  assert.equal(resolveEntry("/missing", new URLSearchParams()), undefined);
+  assert.equal(resolveEntry("/inventory", new URLSearchParams("inventoryId=SC-1028")), "devices");
+  assert.equal(resolveEntry("/inventory", new URLSearchParams("status=current_stock&inventoryId=SC-1028")), "inventory");
+  assert.equal(entryHref("pending", { orderNumber: "CG-1221-08" }), "/orders?status=pending&orderNumber=CG-1221-08");
+  const scoped = new URL(entryHref("inventory", { warehouseId: warehouseOptions[0], search: "A&B", productType: "" }), "http://localhost");
+  assert.equal(scoped.searchParams.get("warehouseId"), warehouseOptions[0]);
+  assert.equal(scoped.searchParams.get("search"), "A&B");
+  assert.equal(scoped.searchParams.has("productType"), false);
 });
