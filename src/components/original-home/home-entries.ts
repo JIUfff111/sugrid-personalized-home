@@ -1,7 +1,7 @@
 import {
   ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, CalendarClock, ChartColumn,
   ClipboardList, ContactRound, Database, FilePlus2, Headset, History, Laptop, LayoutGrid,
-  ListChecks, PackageCheck, PackageOpen, PackageSearch, Printer, ReceiptText, Settings2,
+  ListChecks, PackageCheck, PackageOpen, PackageSearch, Printer, ReceiptText, Settings2, type LucideIcon,
   Store, Tags, Truck, Undo2, UserRound, UsersRound, Warehouse,
 } from "lucide-react";
 
@@ -40,12 +40,12 @@ export const shortcuts = ["sale", "transfer", "rental", "service", "apps"] as co
 export const allApps = { icon: LayoutGrid, label: "全部应用" };
 
 export const groups = [
-  { title: "采购", items: ["orders", "purchase", "pending", "returns"] },
-  { title: "库存", items: ["inventory", "devices", "history", "transfer", "analysis"] },
-  { title: "销售与服务", items: ["sale", "records", "rental", "service", "serviceStock"] },
-  { title: "基础资料", items: ["suppliers", "warehouses", "sku", "channels", "workbook"] },
-  { title: "系统与账号", items: ["account", "users", "print", "data"] },
-] as const satisfies readonly { title: string; items: readonly EntryKey[] }[];
+  { title: "采购", icon: ClipboardList, items: ["orders", "purchase", "pending", "returns"] },
+  { title: "库存", icon: Boxes, items: ["inventory", "devices", "history", "transfer", "analysis"] },
+  { title: "销售与服务", icon: Store, items: ["sale", "records", "rental", "service", "serviceStock"] },
+  { title: "基础资料", icon: BookOpen, items: ["suppliers", "warehouses", "sku", "channels", "workbook"] },
+  { title: "系统与账号", icon: Settings2, items: ["account", "users", "print", "data"] },
+] as const satisfies readonly { title: string; icon: LucideIcon; items: readonly EntryKey[] }[];
 
 export const alerts = [
   { icon: ArrowLeftRight, title: "调拨待审批", detail: "上海一号仓发往苏州二号仓 · 6 台", target: "transfer" },

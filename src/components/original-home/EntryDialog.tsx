@@ -14,7 +14,7 @@ const related: Partial<Record<EntryKey, EntryKey[]>> = {
 };
 
 const panels = {
-  apps: allApps,
+  apps: { label: allApps.label, icon: null },
   search: { label: "搜索设备", icon: null },
   alerts: { label: "业务提醒", icon: Bell },
   ...entries,
@@ -79,8 +79,8 @@ function EntryPreview({ entry, warehouse, orderNumber, visit }: {
       <p className="entry-intro">{hint}</p>
       {scoped && (
         <dl className="stock-summary">
-          <div><dt>{warehouse || "全部仓库"}</dt><dd>{inventoryTotal(warehouse).toLocaleString("zh-CN")} 台</dd></div>
-          <div><dt>在库采购成本</dt><dd>¥{stockCost[warehouse]}</dd></div>
+          <div><dt>{warehouse || "全部仓库"}</dt><dd>{inventoryTotal(warehouse).toLocaleString("zh-CN")} <small>台</small></dd></div>
+          <div><dt>在库采购成本</dt><dd><small>¥</small>{stockCost[warehouse]}</dd></div>
         </dl>
       )}
       {entry === "analysis" && !warehouse && (
@@ -100,9 +100,9 @@ function EntryPreview({ entry, warehouse, orderNumber, visit }: {
         </dl>
       )}
       {entry === "pending" && purchaseOrders.filter(order => !orderNumber || order.number === orderNumber).map(order => (
-        <dl className="preview-data" key={order.number}>
-          <div><dt>{order.supplier}</dt><dd>{order.number}</dd></div>
-          <div><dt>{order.date}</dt><dd>{order.quantity} 台 · ¥{order.amount}</dd></div>
+        <dl className="order-preview" key={order.number}>
+          <dt>{order.supplier}<small>{order.number} · {order.date}</small></dt>
+          <dd>{order.quantity} 台<small>¥{order.amount}</small></dd>
         </dl>
       ))}
       {entry === "returns" && <p className="return-quantity">正在退供的单据共 {returnCount} 张</p>}
@@ -171,13 +171,16 @@ export function EntryDialog({ initial, orderNumber, warehouse, onClose }: {
       <div className="dialog-content" key={current}>
         {current === "apps" ? (
           <div className="application-directory">
-            {groups.map(group => (
-              <section key={group.title} className="application-group">
-                <h3>{group.title}</h3>
-                <div>{group.items.map(key => {
-                  const { label, icon: Icon } = entries[key];
-                  return <button type="button" key={key} onClick={() => visit(key)}><Icon size={19} aria-hidden="true" />{label}</button>;
-                })}</div>
+            {groups.map(({ title, icon: Icon, items }) => (
+              <section key={title} className="application-group">
+                <h3><Icon size={19} aria-hidden="true" />{title}</h3>
+                <div>
+                  {items.map(key => (
+                    <button type="button" key={key} onClick={() => visit(key)}>
+                      {entries[key].label}<ChevronRight size={15} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
               </section>
             ))}
           </div>

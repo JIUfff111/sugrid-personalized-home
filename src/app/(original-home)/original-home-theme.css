@@ -1,5 +1,4 @@
-/* 首页配色基准。深底控件使用浅色文字和半透明白色边界，
-   浅底内容使用墨蓝正文。保留桌面和窄屏的原始弧光底图。 */
+/* 首页配色基准。深底控件使用浅色文字和半透明白色边界。 */
 :root {
   /* 海军蓝用于顶栏。亮蓝和冰蓝用于首屏弧光，页面底面落到雾白。 */
   --navy: #162357;
@@ -37,20 +36,23 @@
   --stock-action-mid: #173679;
   --stock-action-to: #076CE3;
 
-  --sheet-edge: color-mix(in srgb, var(--surface) 88%, transparent);
-  --sheet-tint: color-mix(in srgb, var(--on-dark-2) 90%, transparent);
-  --sheet-base: color-mix(in srgb, var(--surface) 95%, transparent);
-  --sheet-light: color-mix(in srgb, var(--blue-glow) 25%, transparent);
-  --sheet-rule: color-mix(in srgb, var(--blue-mid) 11%, transparent);
-  --sheet-active: color-mix(in srgb, var(--blue-bright) 10%, transparent);
-  --sheet-hover: color-mix(in srgb, var(--blue-bright) 8%, var(--surface));
-  --sheet-shadow: 0 24px 64px -26px rgb(14 48 111 / 36%), 0 4px 16px -8px rgb(14 48 111 / 15%);
-  --sheet-backdrop: linear-gradient(165deg, rgb(13 36 85 / 16%), rgb(28 68 135 / 25%));
-  --chart-label: #586E8D;
-  --rail-glass: color-mix(in srgb, var(--surface) 36%, transparent);
-  --rail-rim: color-mix(in srgb, var(--surface) 64%, transparent);
-  --rail-ink: color-mix(in srgb, var(--ink) 65%, var(--blue-mid));
-  --report-surface: color-mix(in srgb, var(--surface) 90%, transparent);
-  --report-line: color-mix(in srgb, var(--ice) 80%, transparent);
-  --report-shadow: 0 16px 50px -26px rgb(30 63 133 / 18%);
+  /* 浅色信息区。标题与关键数字、正文、辅助信息、图标和边界逐级减轻。 */
+  --content-strong: #191E25;
+  --content-text: #38404A;
+  --content-muted: #606974;
+  --content-icon: #757F8A;
+  --content-rule: rgb(37 48 62 / 11%);
+  --content-hover: rgb(37 48 62 / 5%);
+  --content-selected: color-mix(in srgb, var(--action-to) 7%, transparent);
+
+  --sheet-edge: color-mix(in srgb, var(--surface) 90%, transparent);
+  --sheet-tint: color-mix(in srgb, var(--mist) 94%, transparent);
+  --sheet-base: color-mix(in srgb, var(--surface) 97%, transparent);
+  --sheet-light: color-mix(in srgb, var(--blue-glow) 16%, transparent);
+  --sheet-shadow: 0 24px 64px -26px rgb(17 32 53 / 30%), 0 4px 16px -8px rgb(17 32 53 / 12%);
+  --sheet-backdrop: rgb(24 32 44 / 22%);
+  --rail-glass: color-mix(in srgb, var(--surface) 46%, transparent);
+  --rail-rim: color-mix(in srgb, var(--surface) 72%, transparent);
+  --report-surface: color-mix(in srgb, var(--surface) 95%, transparent);
+  --report-shadow: 0 16px 50px -26px rgb(33 47 68 / 16%);
 }

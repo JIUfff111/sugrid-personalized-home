@@ -39,7 +39,7 @@ function SalesTrend({ period }: { period: Period }) {
         <svg viewBox="0 0 600 40" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <linearGradient id="sales-wash" x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="var(--blue-bright)" stopOpacity=".19" />
+              <stop stopColor="var(--blue-bright)" stopOpacity=".12" />
               <stop offset="1" stopColor="var(--blue-glow)" stopOpacity="0" />
             </linearGradient>
             <linearGradient id="sales-line" x1="0" y1="0" x2="1" y2="0">
@@ -83,7 +83,7 @@ export function BusinessOverview({ open }: { open: OpenEntry }) {
         </div>
       </div>
       <dl className="sales-metrics" aria-live="polite">
-        <div><dt>销售额</dt><dd><small>¥</small>{sales.amount}</dd></div>
+        <div className="sales-amount"><dt>销售额</dt><dd><small>¥</small>{sales.amount}</dd></div>
         <div><dt>有效销售台数</dt><dd>{sales.quantity}<small>台</small></dd></div>
         <div><dt>估算毛利</dt><dd><small>¥</small>{sales.profit}</dd></div>
       </dl>
