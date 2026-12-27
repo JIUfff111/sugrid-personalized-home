@@ -1,5 +1,5 @@
 import { useSearchParams } from "next/navigation";
-import { ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, FileDown, Settings2, X } from "lucide-react";
+import { ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, FileDown, Settings2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { IntentLink } from "../original-home/IntentLink";
 import type { Device } from "../original-home/inventory-totals";
@@ -7,7 +7,7 @@ import { updateInventoryFilters } from "./ListTools";
 import { DeviceActions, DeviceProfile, ExportList, previewStatus, StatusDirectory } from "./DeviceActions";
 import { ActionDialog, Choice } from "./WorkControls";
 import { InventoryFilters, resetInventory } from "./InventoryFilters";
-import { inventoryHref, inventoryScope, matchDevices, placeKeys, places, type Place } from "./inventory-view";
+import { hasInventoryFilters, inventoryHref, inventoryScope, matchDevices, placeKeys, places, type Place } from "./inventory-view";
 import { StockTable } from "./StockTable";
 import { updateInventory, useInventoryPreview } from "./use-inventory-preview";
 import { previewStore } from "./preview-store";
@@ -25,7 +25,7 @@ function Places({ status, rows, select }: { status: Place; rows: Device[]; selec
   const count = (key: Place) => key === "all" ? rows.length : rows.filter(row => row.destination === places[key]).length;
   const label = (key: Place) => `${places[key]} · ${count(key)}`;
   const options = other.filter(key => key !== "external" || status === key || count(key));
-  return <div className="work-tabs stock-places" role="group" aria-label="设备去向">
+  return <div className="work-tabs stock-places" role="group" aria-label="设备去向" data-other={other.includes(status)}>
     {primary.map(key => <button type="button" key={key} aria-pressed={status === key} onClick={() => select(key)}>
       {key === "current_stock" ? "当前在库" : places[key]}<small>{count(key)}</small>
     </button>)}
@@ -45,6 +45,7 @@ export function InventoryList() {
   const close = () => setPanel(undefined);
   const rows = useInventoryPreview();
   const results = matchDevices(rows, scope);
+  const otherMatches = !results.length && scope.status !== "all" ? matchDevices(rows, { ...scope, status: "all" }).length : 0;
   const matchedCost = money(results);
   const scoped = rows.filter(row => !scope.active.warehouseId || scope.active.warehouseId === row.warehouse);
   const checked = rows.filter(row => selection.includes(row.code));
@@ -62,6 +63,9 @@ export function InventoryList() {
   const hidden = checked.filter(row => !pageCodes.includes(row.code)).length;
   const detail = params.get("inventoryId");
 
+  function changePlace(status: Place) {
+    window.history.replaceState(null, "", inventoryHref(new URLSearchParams(window.location.search), { status }));
+  }
   function select(codes: string[], include: boolean) {
     setFeedback("");
     const current = pickedDevices.read();
@@ -78,7 +82,7 @@ export function InventoryList() {
   }
   return <div ref={table} className="inventory-list">
     <div className="work-toolbar inventory-top">
-      <Places rows={scoped} status={scope.status} select={status => window.history.replaceState(null, "", inventoryHref(params, { status }))} />
+      <Places rows={scoped} status={scope.status} select={changePlace} />
       <div className="inventory-tools">
         <IntentLink className="work-tool" href={inventoryHref(params, { analysis: true })}><ChartNoAxesCombined size={16} />库存分析</IntentLink>
         <button className="work-tool" disabled={!results.length && !checked.length} onClick={() => setPanel("export")}><FileDown size={16} />导出</button>
@@ -105,7 +109,11 @@ export function InventoryList() {
       onSelectAll={include => select(pageCodes, include)} sort={sort} sortBy={key => updateInventoryFilters({ order: `${key}-${sort.key === key && !sort.ascending ? "asc" : "desc"}` })}
       settingsOpen={panel === "settings"} closeSettings={close}
       onOpen={row => window.history.pushState(null, "", inventoryHref(params, { inventoryId: row.code }))} />
-    {!results.length && <div className="work-empty" role="status">没有符合条件的设备<button onClick={resetInventory}>清除筛选</button></div>}
+    {!results.length && <div className="work-empty inventory-empty" role="status">
+      <strong>没有符合条件的设备（{places[scope.status]}）</strong>
+      {otherMatches > 0 && <button onClick={() => changePlace("all")}>查看其他去向的 {otherMatches} 台设备<ArrowRight size={15} /></button>}
+      {hasInventoryFilters(scope) && <button onClick={resetInventory}>清除筛选</button>}
+    </div>}
     <div className="stock-pages">
       <span>共 {results.length} 台<span className="stock-matched-cost"> · 采购成本 {matchedCost}</span></span>
       <Choice label="每页条数" value={`每页 ${size} 台`} options={sizes.map(value => `每页 ${value} 台`)} onChange={value => updateInventoryFilters({ pageSize: value.split(" ")[1] })} />

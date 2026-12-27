@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { IntentLink } from "../original-home/IntentLink";
 import { snapshotDate, type Device } from "../original-home/inventory-totals";
 import { DeviceProfile, ExportList } from "./DeviceActions";
-import { conditions, fields, inventoryHref, inventoryScope, matchDevices, places, type InventoryScope } from "./inventory-view";
+import { businessLabels, conditions, fields, inventoryHref, inventoryScope, matchDevices, places, type InventoryScope } from "./inventory-view";
 import { updateInventoryFilters } from "./ListTools";
 import { useInventoryPreview } from "./use-inventory-preview";
 import { Choice } from "./WorkControls";
@@ -46,8 +46,7 @@ function scopeLabels(scope: InventoryScope) {
     if (key === "touchScreen") return value === "1" ? "触屏" : "非触屏";
     return `${conditions[key]} ${value}`;
   });
-  const business: Record<string, string> = { sales: "可销售", rentals: "可出租", transfers: "可调拨", supplierReturns: "可退供", paused: "暂停业务" };
-  if (scope.business) labels.push(business[scope.business]);
+  if (scope.business) labels.push(businessLabels[scope.business] || scope.business);
   if (scope.serials.length) labels.push(`精确查找 ${scope.serials.length} 条`);
   return [...labels, ...scope.custom, scope.search, scope.config].filter(Boolean).join(" · ");
 }

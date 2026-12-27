@@ -22,8 +22,8 @@ export function updateInventoryFilters(changes: InventoryChange) {
   if (url.href !== window.location.href) window.history.replaceState(null, "", url);
 }
 
-export function ListSearch({ value, placeholder, change, pasteBatch }: {
-  value: string; placeholder: string; change: (text: string) => void; pasteBatch?: (text: string) => void;
+export function ListSearch({ value, placeholder, change, pasteBatch, clearLabel = "清空筛选" }: {
+  value: string; placeholder: string; change: (text: string) => void; pasteBatch?: (text: string) => void; clearLabel?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(value);
@@ -61,7 +61,7 @@ export function ListSearch({ value, placeholder, change, pasteBatch }: {
         }} onKeyDown={event => {
           if (event.key === "Escape" && !event.nativeEvent.isComposing) edit("");
         }} />
-      {displayed && <button type="button" className="search-clear" aria-label="清空筛选" onClick={() => {
+      {displayed && <button type="button" className="search-clear" aria-label={clearLabel} onClick={() => {
         edit("");
         input.current?.focus();
       }}><X size={16} /></button>}

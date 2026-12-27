@@ -6,6 +6,9 @@ export const places = {
 };
 export type Place = keyof typeof places;
 export const placeKeys = Object.keys(places) as Place[];
+export const businessLabels: Record<string, string> = {
+  sales: "可销售", rentals: "可出租", transfers: "可调拨", supplierReturns: "可退供", paused: "暂停业务",
+};
 export const conditions = {
   warehouseId: "仓库", productType: "产品类型", brand: "品牌", model: "型号", inboundFrom: "首次入库起", inboundTo: "首次入库止",
   cpu: "处理器", ram: "内存", storage: "硬盘或容量", gpu: "显卡", screen: "屏幕", color: "颜色", touchScreen: "触屏",
@@ -25,18 +28,32 @@ export function scanTokens(text: string) {
   return Array.from(new Set(scanLines(text)));
 }
 
+function serialIndex(records: Device[], warehouse: string) {
+  const index = new Map<string, string>();
+  for (const item of records) {
+    if (warehouse && item.warehouse !== warehouse) continue;
+    const sn = item.sn.toUpperCase();
+    index.set(item.code.toUpperCase(), sn);
+    index.set(sn, sn);
+  }
+  return index;
+}
+
+// Older links can identify the same device by either code or SN. Keep prior queries across warehouse changes.
+export function mergeSerials(records: Device[], previous: string[], added: string[]) {
+  const index = serialIndex(records, "");
+  const merged = new Set(previous.map(token => index.get(token) ?? token));
+  for (const sn of added) merged.add(sn);
+  return [...merged];
+}
+
 export function lookupBatch(records: Device[], text: string, warehouse: string) {
   const lines = scanLines(text);
   const tokens = new Set(lines);
   const matches = new Set<string>();
   const missing: string[] = [];
   if (lines.length <= 100) {
-    const index = new Map<string, string>();
-    for (const item of records) {
-      if (warehouse && item.warehouse !== warehouse) continue;
-      index.set(item.code.toUpperCase(), item.sn.toUpperCase());
-      index.set(item.sn.toUpperCase(), item.sn.toUpperCase());
-    }
+    const index = serialIndex(records, warehouse);
     for (const token of tokens) {
       const sn = index.get(token);
       if (sn) matches.add(sn);
@@ -57,6 +74,11 @@ export function inventoryScope(params: URLSearchParams, all = false) {
     config: params.get("configSearch") || "" };
 }
 export type InventoryScope = ReturnType<typeof inventoryScope>;
+
+export function hasInventoryFilters(scope: InventoryScope) {
+  return !!(scope.search || scope.config || scope.business || scope.custom.length || scope.serials.length
+    || fields.some(key => scope.active[key]));
+}
 
 const normalize = (term: string) => term.trim().toLowerCase().replace(/\s+/g, "");
 

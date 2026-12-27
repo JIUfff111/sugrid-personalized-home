@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts } from "../src/components/original-home/home-entries.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
-import { inventoryHref, inventoryScope, lookupBatch, matchDevices } from "../src/components/business/inventory-view.ts";
+import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
 import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
 
 test("batch lookup uses the active warehouse and counts scans before removing duplicates", () => {
@@ -10,6 +10,26 @@ test("batch lookup uses the active warehouse and counts scans before removing du
   assert.deepEqual(result, { count: 5, serials: ["MB14CN0826"], missing: ["SC-1125", "UNKNOWN"], duplicates: 1 });
   assert.deepEqual(lookupBatch(archives, "sc-1028\n".repeat(100), "").serials, ["MB14CN0826"]);
   assert.deepEqual(lookupBatch(archives, "sc-1028\n".repeat(101), "").serials, []);
+});
+
+test("appending a scan merges a linked device number with its SN and retains the earlier query", () => {
+  const previous = inventoryScope(new URLSearchParams("sn=sc-1028&sn=SC-1125&sn=UNKNOWN"));
+  const added = lookupBatch(archives, "MB14CN0826,sc-1252", warehouseOptions[0]);
+  assert.deepEqual(mergeSerials(archives, previous.serials, added.serials), [
+    "MB14CN0826", archives.find(item => item.code === "SC-1125").sn, "UNKNOWN", "IPA11M1223",
+  ]);
+});
+
+test("an empty destination can reveal matches elsewhere while retaining the same filters", () => {
+  const params = new URLSearchParams("status=current_stock&sn=SC-1082&business=paused&customStatusId=外借测试&page=2");
+  const scope = inventoryScope(params);
+  assert.equal(hasInventoryFilters(scope), true);
+  assert.equal(matchDevices(archives, scope).length, 0);
+  const all = new URL(inventoryHref(params, { status: "all" }), "http://localhost").searchParams;
+  assert.equal(all.has("page"), false);
+  assert.deepEqual(inventoryScope(all), { ...scope, status: "all" });
+  assert.deepEqual(matchDevices(archives, inventoryScope(all)).map(row => row.code), ["SC-1082"]);
+  assert.equal(hasInventoryFilters(inventoryScope(new URLSearchParams("status=external&order=date-asc"))), false);
 });
 
 test("analysis preserves exact selections, paging and the intersection of state, destination and configuration", () => {
