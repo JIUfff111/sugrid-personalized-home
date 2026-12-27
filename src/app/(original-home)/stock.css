@@ -2,17 +2,30 @@
 .stock-ledger .desk-check { position: relative; z-index: 1; margin-right: 12px; }
 .stock-ledger td:has(.desk-check) .stock-model { max-width: calc(100% - 30px); }
 .stock-ledger tr:has(.desk-check:checked) td { background: var(--content-selected); }
-.batch-tools, .device-actions { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; }
-.batch-tools {
+.device-actions { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; }
+.stock-bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: var(--stock-bar-height);
   position: sticky;
   top: var(--mast);
-  z-index: 3;
-  padding: 12px var(--gutter);
-  border-block: 1px solid var(--content-rule);
+  z-index: 5;
+  padding-inline: var(--gutter);
   background: var(--surface);
-  box-shadow: 0 10px 16px -14px var(--content-rule);
 }
-.batch-tools label, .device-actions > :is(a,button) { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; min-height: 32px; }
+.batch-tools {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.stock-clear { min-height: 34px; color: var(--content-muted); }
+.stock-clear:hover { color: var(--content-strong); }
+.stock-batch-label, .stock-selection-actions, .stock-matched-cost { display: none; }
+.device-actions > :is(a,button) { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; min-height: 32px; }
 .batch-tools .device-actions { margin-left: auto; }
 .device-actions > :is(a,button):hover, .stock-tools .work-tool[aria-pressed=true] { color: var(--action-to); }
 .device-profile .device-actions { margin-top: 16px; border-top: 1px solid var(--content-rule); padding-top: 10px; }
@@ -139,8 +152,7 @@
   .transfer-route { gap: 6px; }
   .transfer-toolbar .work-tabs, .analysis-top .work-tabs { width: 100%; }
   .work-toolbar.transfer-toolbar .list-search { order: 0; width: 0; min-width: 0; flex: 1; }
-  .batch-tools .device-actions { width: 100%; margin-left: 0; }
-  .batch-tools, .device-actions { gap: 3px 14px; }
+  .device-actions { gap: 3px 14px; }
   .stock-tools .work-tabs { margin-right: auto; }
   .stock-tools .desk-choice { font-size: 13px; }
   .device-timeline li { font-size: 12px; gap: 3px; }
@@ -167,7 +179,7 @@
   .analysis-scope dd { font-size: 16px; }
 }
 
-.inventory-list { scroll-margin-top: 6px; min-width: 0; }
+.inventory-list { --stock-bar-height: 44px; scroll-margin-top: 6px; min-width: 0; }
 .inventory-top.work-toolbar { gap: 2px 14px; padding-block: 8px 6px; }
 .inventory-tools, .inventory-chips, .stock-result, .stock-pages, .stock-picked, .stock-append, .inventory-checks,
 .inventory-checks label, .stock-selection-line, .stock-definition { display: flex; align-items: center; }
@@ -189,10 +201,10 @@
 .inventory-chips button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; font-size: 12px; border-radius: 8px; background: var(--content-hover); overflow-wrap: anywhere; }
 .inventory-chips button:last-child { background: none; color: var(--content-muted); }
 .inventory-chips button:hover, .stock-pages button:hover, .stock-facts a, .stock-picked, .stock-definition:hover { color: var(--action-to); }
-.stock-result, .stock-pages { flex-wrap: wrap; padding: 10px var(--gutter); gap: 6px 18px; font-size: 13px; color: var(--content-muted); font-variant-numeric: tabular-nums; }
+.stock-result, .stock-pages { flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--content-muted); font-variant-numeric: tabular-nums; }
 .stock-result strong { color: var(--content-strong); font-weight: 500; font-size: 15px; margin-left: 4px; }
-.stock-result [role=status] { margin-left: auto; }
-.stock-pages { border-top: 1px solid var(--content-rule); gap: 8px; }
+.stock-feedback { padding: 8px var(--gutter) 0; font-size: 13px; color: var(--content-text); }
+.stock-pages { border-top: 1px solid var(--content-rule); gap: 8px; padding: 10px var(--gutter); }
 .stock-pages > span:first-child { margin-right: auto; }
 .stock-pages .desk-choice > button { min-height: 32px; padding-block: 5px; font-size: 13px; }
 .stock-pages .icon-button { height: 32px; width: 32px; }
@@ -217,6 +229,13 @@
 .desk-dialog .device-timeline { margin-top: 8px; }
 .desk-dialog .device-timeline li { overflow-wrap: anywhere; }
 .desk-dialog .desk-caption { overflow-wrap: anywhere; }
+@media (min-width: 1081px) {
+  .stock-picked { padding-left: 18px; border-left: 1px solid var(--content-rule); }
+}
+@media (max-width: 1080px) {
+  .stock-bar:has(.batch-tools) .stock-result { display: none; }
+  .stock-matched-cost { display: inline; }
+}
 @media (max-width: 970px) {
   .inventory-tools { gap: 12px; }
   .inventory-top.work-toolbar .stock-places { gap: 12px; }
@@ -226,6 +245,19 @@
   .inventory-tools .work-tool { min-height: 32px; }
 }
 @media (max-width: 760px) {
+  .batch-tools > .device-actions { display: none; }
+  .stock-batch-label { display: block; margin-left: 5px; white-space: nowrap; }
+  .stock-clear { margin-left: auto; }
+  .stock-selection-actions { display: block; margin-bottom: 12px; }
+  .stock-selection-actions .device-actions { gap: 8px; }
+  .stock-selection-actions .device-actions > :is(a, button) {
+    flex: 1 1 42%;
+    justify-content: center;
+    min-height: 42px;
+    background: var(--sheet-edge);
+    border: 1px solid var(--content-rule);
+    border-radius: var(--radius);
+  }
   .inventory-lookup { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
   .desk-fields.inventory-filters, .stock-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .inventory-tools { justify-content: space-between; gap: 4px; }
@@ -235,6 +267,9 @@
   .stock-selection-line { gap: 5px; font-size: 13px; }
 }
 @media (max-width: 570px) {
+  .batch-tools { gap: 8px; font-size: 12px; }
+  .stock-picked { white-space: normal; text-align: left; }
+  .stock-pages > span:first-child { flex-basis: 100%; }
   .inventory-lookup { grid-template-columns: minmax(0,1fr) auto; }
   .inventory-lookup > .list-search { grid-area: 2 / 1; }
   .inventory-lookup .list-search { padding-left: 8px; gap: 4px; }

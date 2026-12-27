@@ -104,7 +104,10 @@ function ColumnDialog({ settings, onClose, onApply }: {
 
 function cellText(item: Device, key: ColumnKey): [string, string?, string?] {
   switch (key) {
-    case "machine": return [item.model, [item.brand, item.year, item.type].filter(Boolean).join(" · ")];
+    case "machine": {
+      const identity = [item.brand, item.year].filter(Boolean).join(" · ");
+      return [item.model, identity, [item.model, identity, item.type].filter(Boolean).join(" · ")];
+    }
     case "productType": return [item.type];
     case "serial": return [item.sn, item.code];
     case "itemNumber": return [item.code];
@@ -120,18 +123,24 @@ function cellText(item: Device, key: ColumnKey): [string, string?, string?] {
     case "status":
     case "statusOnly": {
       const allowed = capability(item);
+      if (item.reservation) {
+        const details = [key === "status" && item.destination, item.reservation].filter(Boolean).join(" · ");
+        return [allowed, details, [allowed, item.reservation, item.destination, item.customStatusId].filter(Boolean).join(" · ")];
+      }
       const status = item.customStatusId || item.destination;
       const place = key === "status" && item.customStatusId ? `${item.destination} · ` : "";
       return [status, place + (item.business.length === 4 ? "4 项可办" : allowed), `${status} · ${place}${allowed}`];
     }
-    case "purchasePrice": return [`¥${item.cost.toLocaleString("zh-CN")}`];
+    case "purchasePrice": return [`¥${item.cost.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`];
     case "inboundDate": return [item.inbound.date];
     case "inboundDays":
     case "inbound": {
       const elapsed = item.inboundDays;
       const age = item.days === null ? `入库 ${elapsed} 天` : `在仓 ${item.days} 天`;
       if (item.days === null && key === "inboundDays") return [age];
-      return [age, key === "inbound" ? item.inbound.date : `入库 ${elapsed} 天`, `${age} · 首次入库 ${item.inbound.date} · 已入库 ${elapsed} 天`];
+      if (key === "inboundDays") return [age, `入库 ${elapsed} 天`];
+      const history = item.days === null ? age : `${age} · 已入库 ${elapsed} 天`;
+      return [item.inbound.date, age, `首次入库 ${item.inbound.date} · ${history}`];
     }
     case "machineRemark": return [item.remarks];
     case "skuRemark": return [item.skuNote || ""];
@@ -171,11 +180,13 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
   const checkbox = useRef<HTMLInputElement>(null);
   const pageChecked = rows.filter(item => selected.includes(item.code)).length;
   const layout = columnLayout(settings.columns, viewport);
+  const { scrollPaddingLeft, scrollPaddingRight } = layout.scrollPadding;
   const summary = layout.columns.length === summaryKeys.length && layout.columns.every((column, index) => column.key === summaryKeys[index]);
 
   useLayoutEffect(() => {
     const element = region.current!;
-    const measure = () => setViewport(element.clientWidth);
+    // A vertical scrollbar in a wide layout must not keep a narrower layout in overflow mode.
+    const measure = () => setViewport(Math.floor(element.getBoundingClientRect().width));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -186,6 +197,19 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
     if (checkbox.current) checkbox.current.indeterminate = pageChecked > 0 && pageChecked < rows.length;
   }, [pageChecked, rows.length]);
 
+  useLayoutEffect(() => {
+    // A resized handle can still be inside the viewport but behind a pinned column.
+    const scroller = region.current!;
+    const handle = scroller.querySelector("th:not([data-pinned]) .ledger-resize:focus-visible");
+    if (!handle) return;
+    const bounds = handle.getBoundingClientRect();
+    const origin = scroller.getBoundingClientRect().left;
+    const left = origin + scrollPaddingLeft;
+    const right = origin + scroller.clientWidth - scrollPaddingRight;
+    if (bounds.right > right) scroller.scrollLeft += Math.ceil(bounds.right - right);
+    else if (bounds.left < left) scroller.scrollLeft -= Math.ceil(left - bounds.left);
+  }, [settings.columns, viewport, scrollPaddingLeft, scrollPaddingRight]);
+
   function resize(key: ColumnKey, width: number) {
     const current = tableSettings.read();
     tableSettings.publish({ ...current, columns: current.columns.map(column =>
@@ -194,13 +218,16 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
 
   function sortButton(key: SortKey, label: string) {
     const Icon = sort.key !== key ? ArrowUpDown : sort.ascending ? ArrowUp : ArrowDown;
-    return <button type="button" className="ledger-sort" onClick={() => sortBy(key)}>
+    const direction = sort.key === key ? (sort.ascending ? "升序" : "降序") : undefined;
+    return <button type="button" className="ledger-sort" data-active={!!direction}
+      title={`按${label}排序${direction ? `，当前${direction}` : ""}`} onClick={() => sortBy(key)}>
       <span>{label}</span><Icon size={13} aria-hidden />
     </button>;
   }
 
   return <>
-    <div ref={region} className="ledger-window" data-density={settings.density}>
+    <div ref={region} className="ledger-window" data-density={settings.density}
+      data-overflow={layout.total > viewport} style={layout.scrollPadding}>
       {rows.length > 0 && <table className="ledger-table" aria-label="库存设备清单" style={{ width: layout.total }}>
         <colgroup>
           <col style={{ width: checkWidth }} />
@@ -210,13 +237,13 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
         <thead><tr>
           <th className="ledger-select" scope="col"><label>
             <input ref={checkbox} type="checkbox" className="desk-check" aria-label="全选当前页" checked={pageChecked === rows.length}
-              onChange={event => onSelectAll(event.target.checked)} /><span>全选当前页</span>
+              onChange={event => onSelectAll(event.target.checked)} /><span aria-hidden>全选当前页</span>
           </label></th>
           {layout.columns.map(column => {
             const key = column.key;
             const sortKey = sortKeys[key];
             const label = columnDefinitions[key].label;
-            return <th key={key} scope="col" data-column={key} data-pinned={!!column.offset} style={column.offset}
+            return <th key={key} scope="col" data-column={key} data-pinned={column.offset && column.freeze} style={column.offset}
               aria-sort={sortKey === sort.key ? sort.ascending ? "ascending" : "descending" : undefined}>
               {sortKey ? sortButton(sortKey, label) : <span className="ledger-label" title={label}>{label}</span>}
               <ResizeHandle column={column} resize={width => resize(key, width)} />
@@ -229,17 +256,21 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
         </tr></thead>
         <tbody>{rows.map(item => {
           const checked = selected.includes(item.code);
-          return <tr key={item.code} data-checked={checked} data-summary={summary} onClick={() => {
+          const restricted = !!item.reservation || item.business.includes("paused") || item.destination === "待核实";
+          return <tr key={item.code} data-checked={checked} data-summary={summary} data-restricted={restricted} onClick={() => {
             if (!window.getSelection()?.toString()) onOpen(item);
           }}>
             <td className="ledger-select" onClick={event => event.stopPropagation()}><label>
               <input type="checkbox" className="desk-check" aria-label={`选择 ${item.code}`} checked={checked} onChange={() => onSelect(item.code)} />
             </label></td>
-            {layout.columns.map(({ key, offset }) => {
+            {layout.columns.map(({ key, offset, freeze, size }) => {
               const [primary, secondary, title] = cellText(item, key);
-              return <td key={key} data-column={key} data-label={columnDefinitions[key].label} data-pinned={!!offset} style={offset}
+              return <td key={key} data-column={key} data-label={columnDefinitions[key].label} data-pinned={offset && freeze}
+                data-empty={!primary && !secondary || undefined} style={offset}
                 title={title || [primary, secondary].filter(Boolean).join(" · ")}>
-                <span>{primary || "—"}</span>{secondary && <small>{secondary}</small>}
+                {key === "machine" && size >= 148 && <item.icon className="ledger-kind" size={19} strokeWidth={1.6} aria-label={item.type} role="img" />}
+                <span>{primary || "—"}</span>
+                {secondary && <small>{secondary}{key === "machine" && size >= 206 && ` · ${item.type}`}</small>}
               </td>;
             })}
             <td className="ledger-open"><button type="button" aria-label={`查看 ${item.code} 详情`}

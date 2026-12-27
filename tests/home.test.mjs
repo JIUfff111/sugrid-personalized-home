@@ -3,7 +3,7 @@ import test from "node:test";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts } from "../src/components/original-home/home-entries.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { inventoryHref, inventoryScope, lookupBatch, matchDevices } from "../src/components/business/inventory-view.ts";
-import { clampWidth, defaultSettings, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
+import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
 
 test("batch lookup uses the active warehouse and counts scans before removing duplicates", () => {
   const result = lookupBatch(archives, "mb14cn0826,SC-1028；sc-1028\tSC-1125\nunknown", warehouseOptions[0]);
@@ -40,6 +40,24 @@ test("stock columns keep detail and summary mutually exclusive and constrain wid
   const expanded = toggleColumn(toggleColumn(columns, "sn"), "itemNumber");
   assert.equal(visibleColumns(expanded).some(column => column.key === "serial"), false);
   assert.deepEqual(visibleColumns(toggleColumn(expanded, "serial")), visibleColumns(columns));
+});
+
+test("default inventory rows fit a narrow desktop and wider layouts reserve a scrollable section between pins", () => {
+  const fitted = columnLayout(defaultSettings.columns, 845);
+  assert.equal(fitted.total, 845);
+  assert.ok(fitted.columns.every(column => !column.offset));
+
+  const columns = defaultSettings.columns.map(column => column.key === "remarks" ? { ...column, freeze: "right" } : column);
+  const narrow = columnLayout(columns, 720);
+  assert.deepEqual(narrow.columns[0].offset, { left: checkWidth });
+  assert.deepEqual(narrow.columns.at(-1).offset, { right: detailWidth });
+  assert.equal(narrow.scrollPadding.scrollPaddingLeft, checkWidth + narrow.columns[0].size);
+  assert.equal(narrow.scrollPadding.scrollPaddingRight, detailWidth + narrow.columns.at(-1).size);
+  const enlarged = columns.map(column => column.key === "machine" ? { ...column, width: 600 } : column);
+  const resized = columnLayout(enlarged, 760);
+  assert.equal(resized.columns[0].offset, undefined);
+  assert.equal(resized.scrollPadding.scrollPaddingLeft, checkWidth);
+  assert.deepEqual(resized.columns.at(-1).offset, { right: detailWidth });
 });
 
 test("the approved warehouse totals and scoped search agree with the selected demo warehouse", () => {

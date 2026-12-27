@@ -45,6 +45,7 @@ export function InventoryList() {
   const close = () => setPanel(undefined);
   const rows = useInventoryPreview();
   const results = matchDevices(rows, scope);
+  const matchedCost = money(results);
   const scoped = rows.filter(row => !scope.active.warehouseId || scope.active.warehouseId === row.warehouse);
   const checked = rows.filter(row => selection.includes(row.code));
   const sortKey = params.get("order") || "date-desc";
@@ -86,22 +87,27 @@ export function InventoryList() {
       </div>
     </div>
     <InventoryFilters scope={scope} rows={rows} />
-    <div className="stock-result" aria-live="polite">
-      <span>匹配 <strong>{results.length} 台</strong></span><span>采购成本 <strong>{money(results)}</strong></span>
-      {feedback && <span role="status">{feedback}</span>}
+    {feedback && <div className="stock-feedback" role="status">{feedback}</div>}
+    <div className="stock-bar">
+      <div className="stock-result" aria-live="polite">
+        <span>匹配 <strong>{results.length} 台</strong></span><span>采购成本 <strong>{matchedCost}</strong></span>
+      </div>
+      {!!checked.length && <div className="batch-tools">
+        <button className="stock-picked" onClick={() => setPanel("selection")} aria-haspopup="dialog">
+          <span aria-live="polite">已选 {checked.length} 台{hidden > 0 && ` · ${hidden} 台不在本页`}</span>
+          <span className="stock-batch-label">批量操作</span><ChevronRight size={15} />
+        </button>
+        <button className="stock-clear" onClick={() => select(selection, false)}>清空选择</button>
+        <DeviceActions batch items={checked} applyStatus={applyStatus} />
+      </div>}
     </div>
-    {!!checked.length && <div className="batch-tools">
-      <button className="stock-picked" onClick={() => setPanel("selection")}>已选 {checked.length} 台{hidden > 0 && ` · ${hidden} 台不在本页`}<ChevronRight size={15} /></button>
-      <button onClick={() => select(selection, false)}>清空选择</button>
-      <DeviceActions batch items={checked} applyStatus={applyStatus} />
-    </div>}
     <StockTable rows={visible} selected={selection} onSelect={code => select([code], !selection.includes(code))}
       onSelectAll={include => select(pageCodes, include)} sort={sort} sortBy={key => updateInventoryFilters({ order: `${key}-${sort.key === key && !sort.ascending ? "asc" : "desc"}` })}
       settingsOpen={panel === "settings"} closeSettings={close}
       onOpen={row => window.history.pushState(null, "", inventoryHref(params, { inventoryId: row.code }))} />
     {!results.length && <div className="work-empty" role="status">没有符合条件的设备<button onClick={resetInventory}>清除筛选</button></div>}
     <div className="stock-pages">
-      <span>共 {results.length} 台</span>
+      <span>共 {results.length} 台<span className="stock-matched-cost"> · 采购成本 {matchedCost}</span></span>
       <Choice label="每页条数" value={`每页 ${size} 台`} options={sizes.map(value => `每页 ${value} 台`)} onChange={value => updateInventoryFilters({ pageSize: value.split(" ")[1] })} />
       <button className="icon-button" aria-label="上一页" disabled={page <= 1} onClick={() => turnPage(page - 1)}><ChevronLeft size={16} /></button>
       <span>{page} / {pages}</span>
@@ -114,6 +120,10 @@ export function InventoryList() {
       <button className="desk-secondary" onClick={() => { select(selection, false); close(); }}>清空选择</button>
       <button className="button button-primary work-action" onClick={close}>返回清单</button>
     </>}>
+      <div className="stock-selection-actions">
+        <DeviceActions batch items={checked} onExport={() => setPanel("export")}
+          applyStatus={(items, action, data) => { applyStatus(items, action, data); close(); }} />
+      </div>
       {checked.map(row => <div className="stock-selection-line" key={row.code}>
         <span>{row.model}<small>{row.code} · {row.sn}</small></span><span>{row.warehouse}<small>{row.reservation || row.customStatusId || row.destination}</small></span>
         <button className="icon-button" aria-label={`移除 ${row.code}`} onClick={() => { select([row.code], false); if (checked.length === 1) close(); }}><X size={15} /></button>

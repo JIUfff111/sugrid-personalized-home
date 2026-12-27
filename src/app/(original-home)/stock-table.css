@@ -1,15 +1,31 @@
 .ledger-window {
-  --row-height: 52px;
-  --line-height: 18px;
+  --row-height: 56px;
+  --line-height: 19px;
   --row-gap: 6px;
+  --cell-inset: 5px;
+  --ledger-rule: color-mix(in srgb, var(--content-strong) 8%, var(--surface));
+  --header-offset: calc(var(--mast) + var(--stock-bar-height));
   max-width: 100%;
   min-width: 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
 }
-.ledger-window[data-density=compact] { --row-height: 42px; --line-height: 16px; --row-gap: 3px; }
-.ledger-window[data-density=comfortable] { --row-height: 64px; --line-height: 20px; --row-gap: 10px; }
+.ledger-window[data-density=compact] { --row-height: 44px; --line-height: 17px; --row-gap: 3px; }
+.ledger-window[data-density=comfortable] { --row-height: 66px; --line-height: 21px; --row-gap: 10px; }
+/* Resize measurements must use the new column geometry on the same frame. */
+.ledger-window, .ledger-table, .ledger-table :is(col, th, td, tr) { transition-property: none; }
+/* Keep ordinary lists in the page scroll. Wider custom layouts scroll under their own header. */
+@media (min-width: 741px) {
+  .ledger-window[data-overflow=true] {
+    max-height: max(240px, 100dvh - var(--header-offset) - 20px);
+    overflow: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-top: 42px;
+    scrollbar-width: thin;
+  }
+  .ledger-window[data-overflow=true] thead { top: 0; }
+  .ledger-table tbody :is(button, input) { scroll-margin-block: 94px 12px; }
+  .ledger-table [data-pinned=left]:not(:has(+ [data-pinned=left])) { box-shadow: 1px 0 var(--ledger-rule), 8px 0 12px -10px var(--control-line); }
+  .ledger-table [data-pinned=right]:not([data-pinned=right] + *) { box-shadow: -1px 0 var(--ledger-rule), -8px 0 12px -10px var(--control-line); }
+}
 .ledger-table {
   border-collapse: separate;
   border-spacing: 0;
@@ -19,25 +35,41 @@
   font-variant-numeric: tabular-nums;
   color: var(--content-text);
 }
-.ledger-table :is(th,td) { padding-inline: 6px; text-align: left; vertical-align: middle; }
+.ledger-table :is(th,td) { padding-inline: var(--cell-inset); text-align: left; vertical-align: middle; }
+.ledger-table thead {
+  position: sticky;
+  top: var(--header-offset);
+  z-index: 3;
+}
 .ledger-table th {
   position: relative;
-  height: 38px;
-  background: color-mix(in srgb, var(--mist) 62%, var(--surface));
+  height: 40px;
+  background: linear-gradient(color-mix(in srgb, var(--mist) 80%, white), color-mix(in srgb, var(--mist) 52%, white));
   color: var(--content-muted);
+  font-size: 12px;
   font-weight: 500;
-  border-top: 1px solid var(--content-rule);
+  border-block: 1px solid var(--ledger-rule);
   white-space: nowrap;
 }
 .ledger-table td {
   height: var(--row-height);
   line-height: var(--line-height);
-  border-top: 1px solid var(--content-rule);
-  background: var(--surface);
+  padding-block: 3px;
+  border-bottom: 1px solid var(--ledger-rule);
+  background-color: var(--row-surface, var(--surface));
 }
+.ledger-table tbody tr:last-child td { border-bottom-color: transparent; }
 .ledger-table tbody tr { cursor: pointer; }
-.ledger-table tbody tr:is(:hover,:focus-within) td { background: color-mix(in srgb, var(--content-hover), var(--surface)); }
-.ledger-table tbody tr[data-checked=true] td { background: color-mix(in srgb, var(--action-to) 6%, var(--surface)); }
+.ledger-table tbody tr:is(:hover,:focus-within) { --row-surface: color-mix(in srgb, var(--mist) 70%, var(--surface)); }
+.ledger-table tbody tr[data-checked=true] { --row-surface: color-mix(in srgb, var(--action-to) 6%, var(--surface)); }
+.ledger-table tbody tr[data-checked=true]:is(:hover,:focus-within) { --row-surface: color-mix(in srgb, var(--action-to) 9%, var(--surface)); }
+.ledger-table tr[data-checked=true] .ledger-select { box-shadow: inset 3px 0 var(--action-to); }
+.ledger-table tbody tr:is(:hover,:focus-within) .ledger-open button { color: var(--action-to); }
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-table td, .ledger-table tbody tr { transition: background-color 120ms ease; }
+  .ledger-open svg { transition: transform 140ms ease; }
+  .ledger-table tbody tr:is(:hover,:focus-within) .ledger-open svg { transform: translateX(2px); }
+}
 .ledger-table :is(td > span,td > small,.ledger-label,.ledger-sort > span) {
   display: block;
   white-space: nowrap;
@@ -45,12 +77,33 @@
   text-overflow: ellipsis;
 }
 .ledger-table td small { color: var(--content-muted); font-size: 12px; }
+.ledger-kind { float: left; height: calc(2 * var(--line-height)); margin-right: 7px; color: var(--content-muted); }
+.ledger-table td[data-column=machine] > span { letter-spacing: -.015em; }
 .ledger-table td:is([data-column=machine],[data-column=model],[data-column=purchasePrice]) > span {
   color: var(--content-strong);
   font-weight: 600;
 }
-.ledger-table td:is([data-column=sn],[data-column=serial]) > span { font-size: 12px; }
-.ledger-table [data-column=purchasePrice] { text-align: right; padding-right: 10px; }
+.ledger-table td:is([data-column=sn],[data-column=serial],[data-column=itemNumber]) > span { font-size: 12px; font-weight: 500; }
+.ledger-table td:is([data-column=sn],[data-column=serial],[data-column=itemNumber],[data-column=status],[data-column=statusOnly],[data-column=purchasePrice]) > :is(span,small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.ledger-table td:is([data-column=status],[data-column=statusOnly]) > span { font-weight: 500; }
+.ledger-table td:is([data-column=status],[data-column=statusOnly]) > span::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 0 6px 2px 0;
+  background: var(--control-line);
+}
+.ledger-table [data-restricted=true] td:is([data-column=status],[data-column=statusOnly]) > span { color: #915019; font-weight: 600; }
+.ledger-table [data-restricted=true] td:is([data-column=status],[data-column=statusOnly]) > span::before { background: #c77d2b; }
+.ledger-table [data-column=purchasePrice] { text-align: right; padding-right: calc(var(--cell-inset) + 6px); }
+.ledger-table td[data-column=purchasePrice] > span { font-size: 14px; }
+.ledger-table td[data-column=purchasePrice] > span::first-letter { font-size: .86em; color: var(--content-muted); }
 .ledger-table td:is([data-column=remarks],[data-column=machineRemark],[data-column=skuRemark]) > span {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -60,6 +113,7 @@
   color: var(--content-muted);
   font-size: 12px;
 }
+.ledger-table td[data-empty] > span { color: var(--control-line); }
 .ledger-table .ledger-sort {
   display: inline-flex;
   align-items: center;
@@ -69,24 +123,27 @@
   border-radius: 4px;
 }
 .ledger-sort svg { flex: none; }
-.ledger-table [aria-sort] .ledger-sort { color: var(--content-strong); }
+.ledger-table .ledger-sort[data-active=true] { color: var(--content-strong); font-weight: 600; }
+.ledger-sort[data-active=true] svg { color: var(--action-to); }
 .ledger-table .ledger-sort:hover, .ledger-table .ledger-open button:hover { color: var(--action-to); }
 .ledger-resize {
   display: grid;
   place-items: center;
   position: absolute;
-  inset: 0 -2px 0 auto;
+  inset: 0 0 0 auto;
   width: 9px;
   touch-action: none;
   cursor: col-resize;
   user-select: none;
 }
 .ledger-resize::before { content: ""; height: 14px; width: 1px; background: var(--content-rule); }
+.ledger-resize:focus-visible { outline-offset: -2px; }
 .ledger-resize:is(:hover,:focus-visible,:active)::before { background: var(--control-line); width: 2px; height: 24px; }
-.ledger-table [data-pinned=true] { position: sticky; z-index: 1; box-shadow: 0 0 0 1px var(--content-rule); }
+.ledger-table [data-pinned] { position: sticky; z-index: 1; }
 .ledger-table :is(.ledger-select,.ledger-open) { padding: 0; position: sticky; z-index: 2; }
 .ledger-table .ledger-select { left: 0; }
 .ledger-table .ledger-open { right: 0; }
+.ledger-table .ledger-open button:focus-visible { outline-offset: -3px; border-radius: 8px; }
 .ledger-select label, .ledger-table td.ledger-open button {
   display: flex;
   align-items: center;
@@ -141,19 +198,24 @@
 .ledger-pref-row > span > button:enabled:hover { background: var(--content-hover); }
 .ledger-pref-row button:disabled { cursor: default; opacity: .35; }
 
+@media (min-width: 990px) {
+  .ledger-window { --cell-inset: 8px; }
+  .ledger-kind { width: 21px; margin-right: 10px; }
+  .ledger-table th { font-size: 13px; }
+  .ledger-table td:is([data-column=sn],[data-column=serial],[data-column=itemNumber]) > span { font-size: 13px; }
+}
 @media (min-width: 1150px) {
+  .ledger-window { --cell-inset: 11px; }
   .ledger-table td { font-size: 14px; }
-  .ledger-table td:is([data-column=sn],[data-column=serial]) > span { font-size: 13px; }
-  .ledger-table :is(th, td):not(.ledger-open,.ledger-select) { padding-inline: 10px; }
+  .ledger-table td:is([data-column=machine],[data-column=purchasePrice]) > span { font-size: 15px; }
 }
 
 @media (max-width: 740px) {
-  .ledger-window { overflow: visible; }
   .ledger-window .ledger-table { display: block; width: 100% !important; }
   .ledger-table :is(tbody,thead) { display: block; }
   .ledger-table colgroup, .ledger-table thead [data-column] { display: none; }
-  .ledger-table thead tr { display: flex; justify-content: space-between; background: var(--content-hover); padding-inline: 8px; }
-  .ledger-table :is(.ledger-select,.ledger-open,[data-pinned=true]) { position: static; box-shadow: none; z-index: auto; }
+  .ledger-table thead tr { display: flex; justify-content: space-between; background: var(--mist); padding-inline: 12px; border-block: 1px solid var(--ledger-rule); }
+  .ledger-table :is(.ledger-select,.ledger-open,[data-pinned]) { position: static; z-index: auto; }
   .ledger-table th { height: auto; background: transparent; border: 0; font-size: 12px; }
   .ledger-table th.ledger-open > div, .ledger-select label > span { display: flex; gap: 12px; }
   .ledger-select label { gap: 7px; color: var(--content-muted); }
@@ -161,33 +223,70 @@
     position: relative;
     display: grid;
     grid-template-columns: repeat(2,minmax(0,1fr));
-    padding: calc(var(--row-gap) * 1.5) 29px calc(var(--row-gap) * 1.5) 35px;
-    gap: var(--row-gap) 0;
-    border-top: 1px solid var(--content-rule);
+    padding: calc(var(--row-gap) + 7px) 31px calc(var(--row-gap) + 7px) 41px;
+    gap: var(--row-gap) 10px;
+    border-bottom: 1px solid var(--ledger-rule);
     align-items: start;
-    background: var(--surface);
+    background-color: var(--row-surface, var(--surface));
   }
-  .ledger-table tbody tr:is(:hover,:focus-within) { background: var(--content-hover); }
-  .ledger-table tbody tr[data-checked=true] { background: var(--content-selected); }
-  .ledger-table tbody tr td, .ledger-table tbody tr:is(:hover,:focus-within,[data-checked=true]) td {
+  .ledger-table tbody tr[data-checked=true] { box-shadow: inset 3px 0 var(--action-to); }
+  .ledger-table tbody tr[data-checked=true] .ledger-select { box-shadow: none; }
+  .ledger-table tbody tr td {
     height: auto;
     border: 0;
     background: transparent;
     font-size: 13px;
-    padding-inline: 3px;
+    padding: 0;
     text-align: left;
+    min-width: 0;
   }
-  .ledger-table tbody td:is(.ledger-select,.ledger-open) { position: absolute; top: var(--row-gap); width: 34px; }
+  .ledger-table tbody td[data-column=purchasePrice] { padding-right: 0; }
+  .ledger-table tbody td:is(.ledger-select,.ledger-open) { position: absolute; top: calc(var(--row-gap) - 3px); width: 41px; }
+  .ledger-table tbody td.ledger-open { width: 32px; }
+  .ledger-select label, .ledger-table td.ledger-open button { min-height: 40px; }
+  .ledger-kind { display: none; }
   .ledger-table td[data-column] > :is(span,small) { white-space: normal; overflow-wrap: anywhere; }
   .ledger-table td[data-column]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--content-icon); }
-  .ledger-table td:is([data-column=machine],[data-column=serial],[data-column=configuration])::before { display: none; }
-  .ledger-table td[data-column=machine] > span { font-size: 14px; }
+  .ledger-table td[data-column=machine] > span { font-size: 15px; }
   .ledger-table td[data-column=remarks] > span { display: block; }
-  .ledger-table tbody tr[data-summary=true] td[data-column]::before { display: none; }
-  .ledger-table tbody tr[data-summary=true] td[data-column=machine] small { display: none; }
-  .ledger-table tbody tr[data-summary=true] td:is([data-column=warehouse],[data-column=status]) > :is(span,small) { display: inline; }
-  .ledger-table tbody tr[data-summary=true] td:is([data-column=warehouse],[data-column=status]) small::before { content: " · "; }
-  .ledger-table tbody tr[data-summary=true] td[data-column=purchasePrice] > span::before { content: "采购价 "; font-weight: 400; color: var(--content-muted); }
+  .ledger-table tr[data-summary=true] {
+    grid-template-columns: minmax(78px, 1fr) minmax(0, .75fr) minmax(98px, 1fr);
+    grid-template-areas: "model model cost" "config config config" "serial serial serial" "place status status" "date date date";
+    gap: var(--row-gap) 5px;
+  }
+  .ledger-table tr[data-summary=true] td[data-column]::before,
+  .ledger-table tr[data-summary=true] td[data-column=machine] small,
+  .ledger-table tr[data-summary=true] td[data-column=remarks][data-empty] { display: none; }
+  .ledger-table tr[data-summary=true] [data-column=machine] { grid-area: model; }
+  .ledger-table tr[data-summary=true] [data-column=purchasePrice] { grid-area: cost; text-align: right; }
+  .ledger-table tr[data-summary=true] [data-column=purchasePrice] > span::before,
+  .ledger-table tr[data-summary=true] [data-column=inbound] > span::before,
+  .ledger-table tr[data-summary=true] [data-column=serial] > :is(span,small)::before {
+    font-size: 11px;
+    color: var(--content-muted);
+    font-weight: 400;
+    margin-right: 4px;
+  }
+  .ledger-table tr[data-summary=true] [data-column=purchasePrice] > span::before { content: "采购价"; display: inline-block; white-space: nowrap; }
+  .ledger-table tr[data-summary=true] [data-column=configuration] { grid-area: config; }
+  .ledger-table tr[data-summary=true] [data-column=serial] { grid-area: serial; }
+  .ledger-table tr[data-summary=true] [data-column=serial] > span::before { content: "SN"; }
+  .ledger-table tr[data-summary=true] [data-column=serial] > small::before { content: "编号"; }
+  .ledger-table tr[data-summary=true] [data-column=serial] small { color: var(--content-text); }
+  .ledger-table tr[data-summary=true] [data-column=warehouse] { grid-area: place; justify-self: start; }
+  .ledger-table tr[data-summary=true] [data-column=status] { grid-area: status; justify-self: end; text-align: right; }
+  .ledger-table tr[data-summary=true] td:is([data-column=warehouse],[data-column=status],[data-column=configuration]) > :is(span,small) { display: inline; }
+  .ledger-table tr[data-summary=true] td[data-column=status] small { display: inline-block; margin-left: 5px; max-width: 100%; vertical-align: top; }
+  .ledger-table tr[data-summary=true] td:is([data-column=warehouse],[data-column=configuration]) small::before { content: " · "; }
+  .ledger-table tr[data-summary=true] [data-column=inbound] { grid-area: date; color: var(--content-muted); font-size: 12px; }
+  .ledger-table tr[data-summary=true] [data-column=inbound] > span::before { content: "首次入库"; }
+  .ledger-table tr[data-summary=true] td:is([data-column=serial],[data-column=inbound]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    justify-content: space-between;
+  }
+  .ledger-table tr[data-summary=true] [data-column=remarks] { grid-column: 1 / -1; }
   .ledger-config { grid-template-columns: minmax(0,1fr); gap: 18px; }
   .ledger-fields > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
   .ledger-fields > div > div { padding-left: 0; }
@@ -195,4 +294,10 @@
   .ledger-pref-row { grid-template-columns: minmax(0,1fr) 46px 82px 60px; gap: 4px; }
   .ledger-pref-row .desk-choice > button { padding-inline: 6px; gap: 3px; }
   .ledger-pref-row input { padding: 5px 3px; font-size: 16px; }
+}
+@media (max-width: 359px) {
+  .ledger-table tbody tr { padding-inline: 36px 25px; }
+  .ledger-table tbody td.ledger-select { width: 36px; }
+  .ledger-table tbody td.ledger-open { width: 25px; }
+  .ledger-table td[data-column=machine] > span { font-size: 14px; }
 }

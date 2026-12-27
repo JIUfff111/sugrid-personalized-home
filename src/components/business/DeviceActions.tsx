@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, Printer } from "lucide-react";
+import { ArrowUpRight, FileDown, Printer } from "lucide-react";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
 import { archives, inbound, snapshotDate, type Device } from "../original-home/inventory-totals";
@@ -153,7 +153,12 @@ export function StatusDirectory({ close }: { close: () => void }) {
 
 type ApplyStatus = (items: Device[], action: string, data: FormData) => void;
 
-export function DeviceActions({ items, batch = false, applyStatus }: { items: Device[]; batch?: boolean; applyStatus?: ApplyStatus }) {
+export function DeviceActions({ items, batch = false, applyStatus, onExport }: {
+  items: Device[];
+  batch?: boolean;
+  applyStatus?: ApplyStatus;
+  onExport?: () => void;
+}) {
   const [action, setAction] = useState("");
   const [reviewed, setReviewed] = useState(false);
   const item = items[0];
@@ -186,8 +191,9 @@ export function DeviceActions({ items, batch = false, applyStatus }: { items: De
     {!batch && ["已售", "售后暂存"].includes(item.destination) && <IntentLink href={entryHref("records", { sn: item.sn })}>销售记录</IntentLink>}
     {!batch && allowed("supplierReturns") && <IntentLink href={entryHref("returns", { inventoryId: item.code })}>申请退供</IntentLink>}
     <IntentLink href={`/settings/print/preview?ids=${encodeURIComponent(codes)}`}><Printer size={15} />打印标签</IntentLink>
+    {onExport && <button type="button" onClick={onExport}><FileDown size={15} />导出所选</button>}
     {statusAction && !reviewed && (blocked.length > 0 || items.length > 100) ? <ActionDialog title="核对可处理设备" onClose={close} footer={<>
-        <button className="desk-secondary" onClick={close}>返回清单</button>
+        <button className="desk-secondary" onClick={close}>取消</button>
         {!!eligible.length && items.length <= 100 && <button className="button button-primary work-action" onClick={() => setReviewed(true)}>仅处理 {eligible.length} 台</button>}
       </>}>
         <p className="trade-scope">已选 {items.length} 台 · 可处理 {eligible.length} 台 · 受限 {blocked.length} 台</p>
