@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Plus, Printer } from "lucide-react";
 import { entryHref } from "../original-home/home-entries";
 import { archives, type Device } from "../original-home/inventory-totals";
+import { useInventoryPreview } from "./use-inventory-preview";
 import { inbound } from "./DeviceActions";
 import { Choice } from "./WorkControls";
 import { ActionReview, Preview } from "./settings-actions";
@@ -34,7 +35,8 @@ function LabelPaper({ device, fields, size, portrait = false }: {
 }
 
 function PrintPreview({ ids, template, templateId }: { ids: string[]; template?: Template; templateId: string }) {
-  const list = ids.map(code => archives.find(item => item.code === code));
+  const inventory = useInventoryPreview();
+  const list = ids.map(code => inventory.find(item => item.code === code));
   const missing = ids.filter((_, index) => !list[index]);
   return <>
     <div className="work-toolbar settings-bar">
@@ -47,7 +49,7 @@ function PrintPreview({ ids, template, templateId }: { ids: string[]; template?:
     {!template && <p className="work-count" role="status">未找到模板 {templateId}，请返回设计选择可用模板。</p>}
     {!ids.length && <p className="work-count" role="status">尚未选择设备，请从在库清单选择设备。</p>}
     {!!missing.length && <p className="work-count settings-missing" role="status">未找到设备 {missing.join("、")}，请核对编号。</p>}
-    {template && list.some(Boolean) && <div className="settings-print-run">
+    {template && !missing.length && list.some(Boolean) && <div className="settings-print-run">
       {list.map(device => device && <figure key={device.code}>
         <LabelPaper device={device} fields={template.fields} size={template.size} />
         <figcaption>{device.code}　{device.warehouse}</figcaption>

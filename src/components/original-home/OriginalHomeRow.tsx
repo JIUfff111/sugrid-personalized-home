@@ -31,8 +31,19 @@ function BusinessNav() {
   const path = usePathname();
   const params = useSearchParams();
   const page = resolveEntry(path, params);
-  const current = path === "/orders" ? "orders" : page === "devices" || page === "analysis" ? "inventory" : page;
-  return <NavLinks current={current} warehouse={params.get("warehouseId") || ""} />;
+  const routes = [
+    { key: "inventory", label: "在库清单", related: ["devices", "analysis", "transfer"] },
+    { key: "orders", label: "采购入库", related: ["purchase", "pending", "returns"] },
+    { key: "sale", label: "销售出库", related: ["records", "channels"] },
+    { key: "rental", label: "租赁管理", related: [] },
+    { key: "service", label: "售后处理", related: ["serviceStock"] },
+    { key: "history", label: "库存流转", related: [] },
+  ] as const;
+  return routes.map(({ key, label, related }) => {
+    const active = key === page || related.some(entry => entry === page);
+    return <Link key={key} href={warehouseHref(key, params.get("warehouseId") || "")} prefetch={false}
+      className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
+  });
 }
 
 function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehouse }: {

@@ -1,0 +1,198 @@
+.ledger-window {
+  --row-height: 52px;
+  --line-height: 18px;
+  --row-gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.ledger-window[data-density=compact] { --row-height: 42px; --line-height: 16px; --row-gap: 3px; }
+.ledger-window[data-density=comfortable] { --row-height: 64px; --line-height: 20px; --row-gap: 10px; }
+.ledger-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--content-text);
+}
+.ledger-table :is(th,td) { padding-inline: 6px; text-align: left; vertical-align: middle; }
+.ledger-table th {
+  position: relative;
+  height: 38px;
+  background: color-mix(in srgb, var(--mist) 62%, var(--surface));
+  color: var(--content-muted);
+  font-weight: 500;
+  border-top: 1px solid var(--content-rule);
+  white-space: nowrap;
+}
+.ledger-table td {
+  height: var(--row-height);
+  line-height: var(--line-height);
+  border-top: 1px solid var(--content-rule);
+  background: var(--surface);
+}
+.ledger-table tbody tr { cursor: pointer; }
+.ledger-table tbody tr:is(:hover,:focus-within) td { background: color-mix(in srgb, var(--content-hover), var(--surface)); }
+.ledger-table tbody tr[data-checked=true] td { background: color-mix(in srgb, var(--action-to) 6%, var(--surface)); }
+.ledger-table :is(td > span,td > small,.ledger-label,.ledger-sort > span) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ledger-table td small { color: var(--content-muted); font-size: 12px; }
+.ledger-table td:is([data-column=machine],[data-column=model],[data-column=purchasePrice]) > span {
+  color: var(--content-strong);
+  font-weight: 600;
+}
+.ledger-table td:is([data-column=sn],[data-column=serial]) > span { font-size: 12px; }
+.ledger-table [data-column=purchasePrice] { text-align: right; padding-right: 10px; }
+.ledger-table td:is([data-column=remarks],[data-column=machineRemark],[data-column=skuRemark]) > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--content-muted);
+  font-size: 12px;
+}
+.ledger-table .ledger-sort {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 3px;
+  min-height: 36px;
+  border-radius: 4px;
+}
+.ledger-sort svg { flex: none; }
+.ledger-table [aria-sort] .ledger-sort { color: var(--content-strong); }
+.ledger-table .ledger-sort:hover, .ledger-table .ledger-open button:hover { color: var(--action-to); }
+.ledger-resize {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0 -2px 0 auto;
+  width: 9px;
+  touch-action: none;
+  cursor: col-resize;
+  user-select: none;
+}
+.ledger-resize::before { content: ""; height: 14px; width: 1px; background: var(--content-rule); }
+.ledger-resize:is(:hover,:focus-visible,:active)::before { background: var(--control-line); width: 2px; height: 24px; }
+.ledger-table [data-pinned=true] { position: sticky; z-index: 1; box-shadow: 0 0 0 1px var(--content-rule); }
+.ledger-table :is(.ledger-select,.ledger-open) { padding: 0; position: sticky; z-index: 2; }
+.ledger-table .ledger-select { left: 0; }
+.ledger-table .ledger-open { right: 0; }
+.ledger-select label, .ledger-table td.ledger-open button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 36px;
+  cursor: pointer;
+  color: var(--content-icon);
+}
+.ledger-select label > span, .ledger-table th.ledger-open > div { display: none; }
+.ledger-select input.desk-check:indeterminate { background: var(--action-to); border-color: var(--action-to); }
+.ledger-select input.desk-check:indeterminate::after { content: ""; height: 2px; width: 9px; background: var(--surface); }
+
+.ledger-reset { margin-right: auto; font-size: 13px; color: var(--content-muted); }
+.ledger-density { display: flex; align-items: center; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--content-rule); }
+.ledger-density strong, .ledger-config h3 { font-weight: 600; color: var(--content-strong); font-size: 15px; }
+.ledger-density strong { margin-right: 14px; }
+.ledger-density button { font-size: 13px; color: var(--content-muted); min-height: 32px; padding: 4px 12px; border-radius: 18px; }
+.ledger-density button:hover { background: var(--content-hover); }
+.ledger-density button[aria-pressed=true] { background: var(--content-selected); color: var(--action-to); font-weight: 500; }
+.ledger-config { display: grid; grid-template-columns: 42% 1fr; gap: 22px; margin-top: 17px; font-size: 13px; }
+.ledger-config section { min-width: 0; }
+.ledger-config h3 small { font-size: 12px; font-weight: 400; color: var(--content-muted); padding-left: 6px; }
+.ledger-config .desk-note { margin: 5px 0 12px; font-size: 12px; }
+.ledger-fields > div { padding: 4px 0; border-top: 1px solid var(--content-rule); }
+.ledger-fields > div > div { display: flex; flex-wrap: wrap; column-gap: 13px; padding-left: 23px; }
+.ledger-fields label { display: inline-flex; gap: 6px; align-items: center; min-height: 30px; cursor: pointer; }
+.ledger-fields > div > label { color: var(--content-strong); font-weight: 500; }
+.ledger-fields label:has(:disabled) { cursor: default; }
+.ledger-pref-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 52px 92px 62px;
+  gap: 7px;
+  align-items: center;
+  padding-block: 6px;
+  border-top: 1px solid var(--content-rule);
+}
+.ledger-pref-head { font-size: 12px; color: var(--content-muted); }
+.ledger-pref-row > span:not(:first-child) { display: flex; align-items: center; justify-content: center; }
+.ledger-pref-row input, .ledger-pref-row .desk-choice > button {
+  min-height: 34px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--content-rule);
+  background: var(--sheet-edge);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--content-strong);
+}
+.ledger-pref-row input { text-align: center; font-variant-numeric: tabular-nums; }
+.ledger-pref-row > span > button { display: grid; place-items: center; width: 31px; height: 34px; border-radius: 8px; }
+.ledger-pref-row > span > button:enabled:hover { background: var(--content-hover); }
+.ledger-pref-row button:disabled { cursor: default; opacity: .35; }
+
+@media (min-width: 1150px) {
+  .ledger-table td { font-size: 14px; }
+  .ledger-table td:is([data-column=sn],[data-column=serial]) > span { font-size: 13px; }
+  .ledger-table :is(th, td):not(.ledger-open,.ledger-select) { padding-inline: 10px; }
+}
+
+@media (max-width: 740px) {
+  .ledger-window { overflow: visible; }
+  .ledger-window .ledger-table { display: block; width: 100% !important; }
+  .ledger-table :is(tbody,thead) { display: block; }
+  .ledger-table colgroup, .ledger-table thead [data-column] { display: none; }
+  .ledger-table thead tr { display: flex; justify-content: space-between; background: var(--content-hover); padding-inline: 8px; }
+  .ledger-table :is(.ledger-select,.ledger-open,[data-pinned=true]) { position: static; box-shadow: none; z-index: auto; }
+  .ledger-table th { height: auto; background: transparent; border: 0; font-size: 12px; }
+  .ledger-table th.ledger-open > div, .ledger-select label > span { display: flex; gap: 12px; }
+  .ledger-select label { gap: 7px; color: var(--content-muted); }
+  .ledger-table tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding: calc(var(--row-gap) * 1.5) 29px calc(var(--row-gap) * 1.5) 35px;
+    gap: var(--row-gap) 0;
+    border-top: 1px solid var(--content-rule);
+    align-items: start;
+    background: var(--surface);
+  }
+  .ledger-table tbody tr:is(:hover,:focus-within) { background: var(--content-hover); }
+  .ledger-table tbody tr[data-checked=true] { background: var(--content-selected); }
+  .ledger-table tbody tr td, .ledger-table tbody tr:is(:hover,:focus-within,[data-checked=true]) td {
+    height: auto;
+    border: 0;
+    background: transparent;
+    font-size: 13px;
+    padding-inline: 3px;
+    text-align: left;
+  }
+  .ledger-table tbody td:is(.ledger-select,.ledger-open) { position: absolute; top: var(--row-gap); width: 34px; }
+  .ledger-table td[data-column] > :is(span,small) { white-space: normal; overflow-wrap: anywhere; }
+  .ledger-table td[data-column]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--content-icon); }
+  .ledger-table td:is([data-column=machine],[data-column=serial],[data-column=configuration])::before { display: none; }
+  .ledger-table td[data-column=machine] > span { font-size: 14px; }
+  .ledger-table td[data-column=remarks] > span { display: block; }
+  .ledger-table tbody tr[data-summary=true] td[data-column]::before { display: none; }
+  .ledger-table tbody tr[data-summary=true] td[data-column=machine] small { display: none; }
+  .ledger-table tbody tr[data-summary=true] td:is([data-column=warehouse],[data-column=status]) > :is(span,small) { display: inline; }
+  .ledger-table tbody tr[data-summary=true] td:is([data-column=warehouse],[data-column=status]) small::before { content: " · "; }
+  .ledger-table tbody tr[data-summary=true] td[data-column=purchasePrice] > span::before { content: "采购价 "; font-weight: 400; color: var(--content-muted); }
+  .ledger-config { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .ledger-fields > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+  .ledger-fields > div > div { padding-left: 0; }
+  .ledger-fields label { min-height: 36px; }
+  .ledger-pref-row { grid-template-columns: minmax(0,1fr) 46px 82px 60px; gap: 4px; }
+  .ledger-pref-row .desk-choice > button { padding-inline: 6px; gap: 3px; }
+  .ledger-pref-row input { padding: 5px 3px; font-size: 16px; }
+}

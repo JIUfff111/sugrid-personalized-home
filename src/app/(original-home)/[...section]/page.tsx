@@ -4,7 +4,12 @@ import { BusinessPage } from "@/components/business/BusinessPage";
 import "../business.css";
 import "../desk.css";
 import "../stock.css";
+import "../stock-table.css";
+import "../inventory-report.css";
+import "../transfer-review.css";
 import "../trade.css";
+import "../purchase.css";
+import "../sale.css";
 import "../service.css";
 import "../settings.css";
 
@@ -28,5 +33,5 @@ export async function generateMetadata(props: PageProps<"/[...section]">) {
 
 export default async function Page(props: PageProps<"/[...section]">) {
   const entry = await readEntry(props);
-  return <BusinessPage key={entry} entry={entry} />;
+  return <BusinessPage key={entry === "devices" ? "inventory" : entry} entry={entry} />;
 }

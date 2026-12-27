@@ -1,0 +1,253 @@
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Device } from "../original-home/inventory-totals";
+import { capability } from "./DeviceActions";
+import { ActionDialog, Choice } from "./WorkControls";
+import { previewStore } from "./preview-store";
+import {
+  checkWidth, clampWidth, columnDefinitions, columnGroups, columnLayout, defaultSettings, detailWidth,
+  maxFrozen, maxWidth, minWidth, swapColumns, toggleColumn, visibleColumns,
+  type ColumnKey, type StockColumn, type StockTableSettings,
+} from "./stock-columns";
+
+type SortKey = "cost" | "date";
+export type StockTableProps = {
+  rows: Device[];
+  selected: string[];
+  onSelect: (code: string) => void;
+  onSelectAll: (checked: boolean) => void;
+  onOpen: (item: Device) => void;
+  settingsOpen: boolean;
+  closeSettings: () => void;
+  sort: { key: SortKey; ascending: boolean };
+  sortBy: (key: SortKey) => void;
+};
+
+const densityNames = { compact: "紧凑", normal: "常规", comfortable: "宽松" };
+const freezeNames = { none: "不冻结", left: "左侧", right: "右侧" };
+const sortKeys: Partial<Record<ColumnKey, SortKey>> = { purchasePrice: "cost", inbound: "date", inboundDate: "date" };
+const summaryKeys = visibleColumns(defaultSettings.columns).map(column => column.key);
+const tableSettings = previewStore(defaultSettings);
+
+function ColumnDialog({ settings, onClose, onApply }: {
+  settings: StockTableSettings;
+  onClose: () => void;
+  onApply: (draft: StockTableSettings) => void;
+}) {
+  const [draft, setDraft] = useState(settings);
+  const visible = visibleColumns(draft.columns);
+  const frozen = visible.filter(column => column.freeze !== "none").length;
+
+  function update(key: ColumnKey, patch: Partial<Pick<StockColumn, "freeze" | "width">>) {
+    setDraft(current => ({ ...current, columns: current.columns.map(column => column.key === key ? { ...column, ...patch } : column) }));
+  }
+
+  function field(key: ColumnKey) {
+    const checked = visible.some(column => column.key === key);
+    return <label key={key}>
+      <input type="checkbox" className="desk-check" checked={checked} disabled={checked && visible.length === 1}
+        onChange={() => setDraft({ ...draft, columns: toggleColumn(draft.columns, key) })} />
+      {columnDefinitions[key].label}
+    </label>;
+  }
+
+  return <ActionDialog title="表格设置" wide onClose={onClose} footer={<>
+    <button type="button" className="work-tool ledger-reset" onClick={() => setDraft(defaultSettings)}>恢复默认</button>
+    <button type="button" className="desk-secondary" onClick={onClose}>取消</button>
+    <button type="button" className="button button-primary work-action" onClick={() => onApply(draft)}>应用设置</button>
+  </>}>
+    <div className="ledger-density" role="group" aria-label="行高">
+      <strong>行高</strong>
+      {(Object.keys(densityNames) as StockTableSettings["density"][]).map(density =>
+        <button key={density} type="button" aria-pressed={draft.density === density}
+          onClick={() => setDraft({ ...draft, density })}>{densityNames[density]}</button>)}
+    </div>
+    <div className="ledger-config">
+      <section className="ledger-fields">
+        <h3>显示字段</h3>
+        <p className="desk-note">选明细可替换同组汇总，至少保留一列。</p>
+        {columnGroups.map(({ summary, details }) => <div key={summary}>
+          {field(summary)}
+          {details.length > 0 && <div>{details.map(field)}</div>}
+        </div>)}
+      </section>
+      <section className="ledger-order">
+        <h3>列顺序与冻结 <small>已选 {visible.length} 列</small></h3>
+        <p className="desk-note">列宽 {minWidth}–{maxWidth} px，左右共可冻结 {maxFrozen} 列，已冻结 {frozen} 列。</p>
+        <div className="ledger-pref-row ledger-pref-head"><span>字段</span><span>宽度</span><span>冻结位置</span><span>顺序</span></div>
+        {visible.map(({ key, width, freeze }, index) => {
+          const label = columnDefinitions[key].label;
+          function moveButton(step: number) {
+            const target = visible[index + step];
+            const Icon = step < 0 ? ChevronUp : ChevronDown;
+            return <button type="button" aria-label={`${step < 0 ? "上移" : "下移"}${label}`} disabled={target?.freeze !== freeze}
+              onClick={() => setDraft({ ...draft, columns: swapColumns(draft.columns, key, target.key) })}>
+              <Icon size={16} aria-hidden />
+            </button>;
+          }
+          return <div key={key} className="ledger-pref-row">
+            <span>{label}</span>
+            <input aria-label={`${label}列宽`} type="text" inputMode="numeric" maxLength={3} value={width || ""}
+              onChange={event => update(key, { width: Number(event.target.value.replace(/\D/g, "")) })}
+              onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+              onBlur={() => update(key, { width: clampWidth(width || columnDefinitions[key].width) })} />
+            <Choice label={`${label}冻结位置`} value={freezeNames[freeze]} options={Object.values(freezeNames)}
+              disabled={freeze === "none" && frozen >= maxFrozen}
+              onChange={value => update(key, { freeze: value === "左侧" ? "left" : value === "右侧" ? "right" : "none" })} />
+            <span>{moveButton(-1)}{moveButton(1)}</span>
+          </div>;
+        })}
+      </section>
+    </div>
+  </ActionDialog>;
+}
+
+function cellText(item: Device, key: ColumnKey): [string, string?, string?] {
+  switch (key) {
+    case "machine": return [item.model, [item.brand, item.year, item.type].filter(Boolean).join(" · ")];
+    case "productType": return [item.type];
+    case "serial": return [item.sn, item.code];
+    case "itemNumber": return [item.code];
+    case "configuration": {
+      const [primary, ...specifications] = item.spec.split(" · ");
+      return [primary, specifications.join(" · "), item.spec];
+    }
+    case "touchScreen": return [item.touchScreen === "" ? "未记录" : item.touchScreen === "1" ? "是" : "否"];
+    case "warehouse": {
+      const [city, warehouse] = item.warehouse.split(" · ");
+      return [warehouse || city, warehouse && city, item.warehouse];
+    }
+    case "status":
+    case "statusOnly": {
+      const allowed = capability(item);
+      const status = item.customStatusId || item.destination;
+      const place = key === "status" && item.customStatusId ? `${item.destination} · ` : "";
+      return [status, place + (item.business.length === 4 ? "4 项可办" : allowed), `${status} · ${place}${allowed}`];
+    }
+    case "purchasePrice": return [`¥${item.cost.toLocaleString("zh-CN")}`];
+    case "inboundDate": return [item.inbound.date];
+    case "inboundDays":
+    case "inbound": {
+      const elapsed = item.inboundDays;
+      const age = item.days === null ? `入库 ${elapsed} 天` : `在仓 ${item.days} 天`;
+      if (item.days === null && key === "inboundDays") return [age];
+      return [age, key === "inbound" ? item.inbound.date : `入库 ${elapsed} 天`, `${age} · 首次入库 ${item.inbound.date} · 已入库 ${elapsed} 天`];
+    }
+    case "machineRemark": return [item.remarks];
+    case "skuRemark": return [item.skuNote || ""];
+    case "source": return [item.inbound.supplier, item.inbound.purchaseNo];
+    case "supplier": return [item.inbound.supplier];
+    case "purchaseNo": return [item.inbound.purchaseNo];
+    default: return [item[key]];
+  }
+}
+
+function ResizeHandle({ column, resize }: { column: StockColumn; resize: (width: number) => void }) {
+  const drag = useRef<{ start: number; width: number } | null>(null);
+  return <span role="separator" aria-orientation="vertical" tabIndex={0} className="ledger-resize"
+    aria-label={`调整${columnDefinitions[column.key].label}列宽`} aria-valuenow={column.width} aria-valuemin={minWidth} aria-valuemax={maxWidth}
+    onKeyDown={event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      resize(column.width + (event.key === "ArrowLeft" ? -10 : 10));
+    }}
+    onPointerDown={event => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      drag.current = { start: event.clientX, width: column.width };
+    }}
+    onPointerMove={event => {
+      if (drag.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
+        resize(drag.current.width + event.clientX - drag.current.start);
+      }
+    }}
+    onLostPointerCapture={() => { drag.current = null; }} />;
+}
+
+export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, settingsOpen, closeSettings, sort, sortBy }: StockTableProps) {
+  const settings = tableSettings.useSnapshot();
+  const [viewport, setViewport] = useState(0);
+  const region = useRef<HTMLDivElement>(null);
+  const checkbox = useRef<HTMLInputElement>(null);
+  const pageChecked = rows.filter(item => selected.includes(item.code)).length;
+  const layout = columnLayout(settings.columns, viewport);
+  const summary = layout.columns.length === summaryKeys.length && layout.columns.every((column, index) => column.key === summaryKeys[index]);
+
+  useLayoutEffect(() => {
+    const element = region.current!;
+    const measure = () => setViewport(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (checkbox.current) checkbox.current.indeterminate = pageChecked > 0 && pageChecked < rows.length;
+  }, [pageChecked, rows.length]);
+
+  function resize(key: ColumnKey, width: number) {
+    const current = tableSettings.read();
+    tableSettings.publish({ ...current, columns: current.columns.map(column =>
+      column.key === key ? { ...column, width: clampWidth(width) } : column) });
+  }
+
+  function sortButton(key: SortKey, label: string) {
+    const Icon = sort.key !== key ? ArrowUpDown : sort.ascending ? ArrowUp : ArrowDown;
+    return <button type="button" className="ledger-sort" onClick={() => sortBy(key)}>
+      <span>{label}</span><Icon size={13} aria-hidden />
+    </button>;
+  }
+
+  return <>
+    <div ref={region} className="ledger-window" data-density={settings.density}>
+      {rows.length > 0 && <table className="ledger-table" aria-label="库存设备清单" style={{ width: layout.total }}>
+        <colgroup>
+          <col style={{ width: checkWidth }} />
+          {layout.columns.map(column => <col key={column.key} style={{ width: column.size }} />)}
+          <col style={{ width: detailWidth }} />
+        </colgroup>
+        <thead><tr>
+          <th className="ledger-select" scope="col"><label>
+            <input ref={checkbox} type="checkbox" className="desk-check" aria-label="全选当前页" checked={pageChecked === rows.length}
+              onChange={event => onSelectAll(event.target.checked)} /><span>全选当前页</span>
+          </label></th>
+          {layout.columns.map(column => {
+            const key = column.key;
+            const sortKey = sortKeys[key];
+            const label = columnDefinitions[key].label;
+            return <th key={key} scope="col" data-column={key} data-pinned={!!column.offset} style={column.offset}
+              aria-sort={sortKey === sort.key ? sort.ascending ? "ascending" : "descending" : undefined}>
+              {sortKey ? sortButton(sortKey, label) : <span className="ledger-label" title={label}>{label}</span>}
+              <ResizeHandle column={column} resize={width => resize(key, width)} />
+            </th>;
+          })}
+          <th scope="col" className="ledger-open">
+            <span className="sr-only">查看详情</span>
+            <div>{sortButton("date", "首次入库")}{sortButton("cost", "采购价")}</div>
+          </th>
+        </tr></thead>
+        <tbody>{rows.map(item => {
+          const checked = selected.includes(item.code);
+          return <tr key={item.code} data-checked={checked} data-summary={summary} onClick={() => {
+            if (!window.getSelection()?.toString()) onOpen(item);
+          }}>
+            <td className="ledger-select" onClick={event => event.stopPropagation()}><label>
+              <input type="checkbox" className="desk-check" aria-label={`选择 ${item.code}`} checked={checked} onChange={() => onSelect(item.code)} />
+            </label></td>
+            {layout.columns.map(({ key, offset }) => {
+              const [primary, secondary, title] = cellText(item, key);
+              return <td key={key} data-column={key} data-label={columnDefinitions[key].label} data-pinned={!!offset} style={offset}
+                title={title || [primary, secondary].filter(Boolean).join(" · ")}>
+                <span>{primary || "—"}</span>{secondary && <small>{secondary}</small>}
+              </td>;
+            })}
+            <td className="ledger-open"><button type="button" aria-label={`查看 ${item.code} 详情`}
+              onClick={event => { event.stopPropagation(); onOpen(item); }}><ChevronRight size={16} aria-hidden /></button></td>
+          </tr>;
+        })}</tbody>
+      </table>}
+    </div>
+    {settingsOpen && <ColumnDialog settings={settings} onClose={closeSettings} onApply={draft => { tableSettings.publish(draft); closeSettings(); }} />}
+  </>;
+}

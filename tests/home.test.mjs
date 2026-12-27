@@ -2,6 +2,45 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts } from "../src/components/original-home/home-entries.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
+import { inventoryHref, inventoryScope, lookupBatch, matchDevices } from "../src/components/business/inventory-view.ts";
+import { clampWidth, defaultSettings, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
+
+test("batch lookup uses the active warehouse and counts scans before removing duplicates", () => {
+  const result = lookupBatch(archives, "mb14cn0826,SC-1028；sc-1028\tSC-1125\nunknown", warehouseOptions[0]);
+  assert.deepEqual(result, { count: 5, serials: ["MB14CN0826"], missing: ["SC-1125", "UNKNOWN"], duplicates: 1 });
+  assert.deepEqual(lookupBatch(archives, "sc-1028\n".repeat(100), "").serials, ["MB14CN0826"]);
+  assert.deepEqual(lookupBatch(archives, "sc-1028\n".repeat(101), "").serials, []);
+});
+
+test("analysis preserves exact selections, paging and the intersection of state, destination and configuration", () => {
+  const params = new URLSearchParams("status=all&page=2&customStatusId=检测中&customStatusId=外借测试&sn=SC-1082&sn=SC-1139");
+  const report = new URL(inventoryHref(params, { analysis: true }), "http://localhost");
+  report.searchParams.set("group", "联想");
+  assert.equal(inventoryHref(report.searchParams), `/inventory?${params}`);
+  const scope = inventoryScope(params);
+  assert.equal(matchDevices(archives, scope).length, 2);
+  assert.deepEqual(matchDevices(archives, { ...scope, status: "current_stock" }).map(item => item.code), ["SC-1139"]);
+  assert.deepEqual(matchDevices(archives, { ...scope, config: "联想 32GB 恒信" }).map(item => item.code), ["SC-1082"]);
+  assert.equal(matchDevices(archives, { ...scope, status: "sold" }).length, 0);
+});
+
+test("a rental return resets only continuous days, and a reservation is physically present but unavailable", () => {
+  const returned = archives.find(item => item.code === "SC-1251");
+  assert.deepEqual([returned.inboundDays, returned.days, returned.inbound.supplier], [14, 4, "远景数码"]);
+  const held = archives.find(item => item.code === "SC-1252");
+  assert.deepEqual([held.destination, held.reservation, held.business], ["在库", "SH-0321", []]);
+  assert.deepEqual(archives.find(item => item.code === "SC-1082").business, ["paused"]);
+});
+
+test("stock columns keep detail and summary mutually exclusive and constrain widths", () => {
+  const columns = defaultSettings.columns;
+  assert.equal(columns.length, 29);
+  assert.equal(visibleColumns(columns).length, 8);
+  assert.deepEqual([clampWidth(20), clampWidth(1200)], [75, 600]);
+  const expanded = toggleColumn(toggleColumn(columns, "sn"), "itemNumber");
+  assert.equal(visibleColumns(expanded).some(column => column.key === "serial"), false);
+  assert.deepEqual(visibleColumns(toggleColumn(expanded, "serial")), visibleColumns(columns));
+});
 
 test("the approved warehouse totals and scoped search agree with the selected demo warehouse", () => {
   assert.equal(inventoryTotal(""), 1286);

@@ -2,23 +2,28 @@ import Link from "next/link";
 import { Plus, Search, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { entryHref } from "../original-home/home-entries";
+import { inventoryScope, type InventoryChange } from "./inventory-view";
 
 // A second input event can arrive before the router has rendered the last change.
-type InventoryFilter = "warehouseId" | "productType" | "search" | "destination" | "dimension" | "metric" | "group";
-
-export function updateInventoryFilters(changes: Partial<Record<InventoryFilter, string>>) {
+export function updateInventoryFilters(changes: InventoryChange) {
   const url = new URL(window.location.href);
+  if (url.pathname === "/inventory" && !url.searchParams.has("status")) {
+    url.searchParams.set("status", inventoryScope(url.searchParams).status);
+  }
   url.searchParams.delete("inventoryId");
   if ("warehouseId" in changes || "dimension" in changes) url.searchParams.delete("group");
+  if ("warehouseId" in changes || "brand" in changes) url.searchParams.delete("model");
+  if (!("page" in changes || "dimension" in changes || "metric" in changes || "group" in changes)) url.searchParams.delete("page");
   for (const [name, value] of Object.entries(changes)) {
-    if (value) url.searchParams.set(name, value);
-    else url.searchParams.delete(name);
+    url.searchParams.delete(name);
+    if (Array.isArray(value)) value.forEach(option => url.searchParams.append(name, option));
+    else if (value) url.searchParams.set(name, value);
   }
   if (url.href !== window.location.href) window.history.replaceState(null, "", url);
 }
 
-export function ListSearch({ value, placeholder, change }: {
-  value: string; placeholder: string; change: (text: string) => void;
+export function ListSearch({ value, placeholder, change, pasteBatch }: {
+  value: string; placeholder: string; change: (text: string) => void; pasteBatch?: (text: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(value);
@@ -36,6 +41,12 @@ export function ListSearch({ value, placeholder, change }: {
     <div role="search" className="lookup-field list-search">
       <Search size={17} aria-hidden="true" />
       <input ref={input} value={displayed} placeholder={placeholder} aria-label={placeholder}
+        onPaste={event => {
+          const text = event.clipboardData.getData("text/plain");
+          if (!pasteBatch || !/[\n\r\t,，;；、]/.test(text.trim())) return;
+          event.preventDefault();
+          pasteBatch(text);
+        }}
         onCompositionStart={event => {
           setDraft(event.currentTarget.value);
           setComposing(true);

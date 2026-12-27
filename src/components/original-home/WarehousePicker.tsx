@@ -4,7 +4,9 @@ import { inventoryTotal, warehouseOptions } from "./inventory-totals";
 
 const options = ["", ...warehouseOptions];
 
-export function WarehousePicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+export function WarehousePicker({ value, onChange, count = inventoryTotal }: {
+  value: string; onChange: (name: string) => void; count?: (name: string) => number;
+}) {
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -61,7 +63,7 @@ export function WarehousePicker({ value, onChange }: { value: string; onChange: 
             data-active={active === index} onPointerMove={() => setActive(index)} onClick={() => choose(name)}>
             {name === value && <Check size={17} aria-hidden="true" />}
             <span>{name || "全部仓库"}</span>
-            <span className="scope-count">{inventoryTotal(name).toLocaleString("zh-CN")} <small>台</small></span>
+            <span className="scope-count">{count(name).toLocaleString("zh-CN")} <small>台</small></span>
           </li>
         ))}
       </ul>

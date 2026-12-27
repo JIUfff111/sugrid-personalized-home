@@ -68,7 +68,9 @@ export function resolveEntry(path: string, query: Pick<URLSearchParams, "get">):
   if (path === "/inventory") {
     if (query.get("view") === "transfers") return "transfer";
     if (query.get("tab") === "history") return "history";
-    return query.get("status") === "all" || (!query.get("status") && query.get("inventoryId")) ? "devices" : "inventory";
+    const status = query.get("status");
+    if (status === "current_stock") return "inventory";
+    return status || query.get("inventoryId") || query.get("sn") ? "devices" : "inventory";
   }
   if (path === "/orders") {
     if (query.get("action") === "new") return "purchase";

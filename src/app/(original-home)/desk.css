@@ -109,6 +109,27 @@ input.desk-check:disabled { opacity: .5; cursor: not-allowed; }
 .desk-item:is(:hover,:focus-visible) { color: var(--action-to); }
 .desk-bottom { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px var(--gutter); border-top: 1px solid var(--content-rule); }
 .desk-bottom .desk-note { margin-right: auto; }
+.date-field { display: block; position: relative; min-width: 0; }
+.work-page .date-field > input:not([type=hidden]) { width: 100%; padding-right: 30px; font-variant-numeric: tabular-nums; }
+.work-page .date-field > button {
+  position: absolute; top: 0; right: 0; width: 31px; height: 100%; min-height: 0;
+  display: grid; place-items: center; color: var(--content-muted); border-radius: 9px;
+}
+.work-page .date-field > button:is(:hover,[aria-expanded=true]) { color: var(--action-to); }
+.date-field .date-popup {
+  position: fixed; inset: auto; margin: 0; z-index: 60; width: min(281px, 100vw - 16px); max-height: calc(100dvh - 16px);
+  padding: 12px; border-radius: 18px; border: 1px solid var(--sheet-edge); background: linear-gradient(162deg,var(--mist),var(--surface) 38%);
+  box-shadow: var(--sheet-shadow); color: var(--content-strong); font-size: 14px; overflow: auto; text-align: center;
+}
+.date-popup :is(.date-head,.date-foot) { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.date-head strong { font-weight: 600; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: 26px repeat(6,32px); gap: 2px; margin-block: 6px; }
+.date-grid small { color: var(--content-muted); align-self: center; }
+.work-page .date-popup button { display: grid; place-items: center; min-height: 30px; min-width: 30px; padding: 0 4px; font-size: 13px; font-weight: 400; border: none; border-radius: 9px; color: inherit; }
+.work-page .date-popup button:hover { background: var(--content-hover); }
+.work-page .date-popup [aria-current=date] { color: var(--action-to); font-weight: 600; }
+.work-page .date-popup [aria-pressed=true] { background: var(--action-to); color: white; }
+.date-foot { padding-top: 6px; border-top: 1px solid var(--content-rule); }
 @media (max-width: 700px) {
   .desk-fields :is(input:not([type=checkbox],[type=radio],[type=hidden]),textarea) { font-size: 16px; }
   .desk-dialog-foot { gap: 8px; padding-block: 12px; }

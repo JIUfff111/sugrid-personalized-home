@@ -137,26 +137,41 @@ export function ActionDialog({ title, onClose, children, footer, wide }: DialogP
 }
 
 // Keep the live inputs mounted during review so corrections retain every draft field.
-export function ReviewDialog({ title, children, onClose, wide, summary }: DialogProps & { summary?: ReactNode }) {
+export function ReviewDialog({ title, children, onClose, wide, summary, onConfirm }: DialogProps & {
+  summary?: ReactNode; onConfirm?: (data: FormData) => void;
+}) {
   const formId = useId();
-  const [preview, setPreview] = useState<[string, FormDataEntryValue][]>();
+  const [preview, setPreview] = useState<FormData>();
+  const [error, setError] = useState("");
   return <ActionDialog title={preview ? `核对信息 · ${title}` : title} onClose={onClose} wide={wide} footer={preview ? <>
     <button className="desk-secondary" onClick={() => setPreview(undefined)}>继续编辑</button>
-    <button className="button button-primary work-action" onClick={onClose}>结束预览</button>
+    <button className="button button-primary work-action" onClick={() => {
+      onConfirm?.(preview);
+      onClose();
+    }}>{onConfirm ? "确认演示" : "结束预览"}</button>
   </> : <>
+    {error && <span className="stock-warning" role="alert">{error}</span>}
     <button type="button" className="desk-secondary" onClick={onClose}>取消</button>
     <button className="button button-primary work-action" type="submit" form={formId}>核对信息</button>
   </>}>
     {summary}
-    <form autoComplete="off" id={formId} hidden={!!preview} onSubmit={event => {
+    <form autoComplete="off" noValidate id={formId} hidden={!!preview} onSubmit={event => {
       event.preventDefault();
-      setPreview(Array.from(new FormData(event.currentTarget)));
+      const controls = event.currentTarget.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input,textarea");
+      const invalid = Array.from(controls).find(field => !field.validity.valid || field.required && !field.value.trim());
+      if (invalid) {
+        invalid.focus();
+        setError(`请检查${invalid.name || "必填项"}`);
+        return;
+      }
+      setError("");
+      setPreview(new FormData(event.currentTarget));
     }}>{children}</form>
     {preview && <>
-      <dl className="desk-summary">{preview.map(([label, value], index) => <div key={`${label}-${index}`}>
+      <dl className="desk-summary">{Array.from(preview).map(([label, value], index) => <div key={`${label}-${index}`}>
         <dt>{label}</dt><dd>{String(value).trim() || "未填写"}</dd>
       </div>)}</dl>
-      <p className="desk-note" role="status">仅供核对，结束预览后将清除本次填写内容。</p>
+      <p className="desk-note" role="status">{onConfirm ? "本次操作仅在预览中生效。" : "仅供核对，结束预览后将清除本次填写内容。"}</p>
     </>}
   </ActionDialog>;
 }

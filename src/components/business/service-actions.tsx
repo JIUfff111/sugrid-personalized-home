@@ -1,93 +1,138 @@
-import { useState } from "react";
-import { archives, devices, warehouseOptions } from "../original-home/inventory-totals";
-import { Choice, ReviewDialog } from "./WorkControls";
-import { serviceTypes, type RentalMachine } from "./service-samples";
+import { useId, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { Plus, RotateCcw } from "lucide-react";
+import { entryHref } from "../original-home/home-entries";
+import { IntentLink } from "../original-home/IntentLink";
+import { ActionDialog, Choice } from "./WorkControls";
+import { DateField } from "./DateField";
+import { ListSearch } from "./ListTools";
 
-const fields = {
-  新增租赁: ["客户姓名", "联系电话", "客户地址", "业务员", "经手账号", "订单来源", "起租日", "到期日", "计费方式", "收款约定", "约定收款日"],
-  登记续租: ["新到期日", "本次约定租金", "押金调整额", "续租说明"],
-  确认归还: ["归还日期", "归还方式", "实际接收仓库", "归还备注"],
-  租赁转买断: ["买断方", "买断来源", "买断日期", "买断金额", "押金退还", "押金抵扣", "押金留存", "结算说明"],
-  异常跟进: ["跟进内容"],
-  登记收款: ["发生日期", "本次实收", "备注"],
-  登记租金调整: ["发生日期", "租金调整额", "调整说明"],
-  编辑收款约定: ["收款约定", "约定收款日", "备注"],
-  新增售后: ["已售机器 SN", "售后类型", "寄回快递单号", "售后原因", "问题描述"],
-  确认收件: ["机器状况", "签收备注"],
-  补充机器状况: ["机器状况", "补充说明"],
-  开始维修: ["交接备注"],
-  记录维修进展: ["处理进展"],
-  确认已归还客户: ["维修结果", "归还备注"],
-  选择替换机: ["替换机 SN", "备注"],
-  登记替换机发货: ["核对替换机 SN", "寄出运单号"],
-  检查原机: ["检查结果", "原机去向"],
-  确认退款并恢复库存: ["原渠道退款金额", "处理说明"],
-  取消售后: ["取消原因"],
-} as const;
+type DeskEntry = "rental" | "service" | "serviceStock";
+type Values = Record<string, string>;
 
-export type ServiceOperation = keyof typeof fields;
+export function useDesk(entry: DeskEntry) {
+  const params = useSearchParams();
+  const search = params.get("search") || "";
+  const detail = entry === "rental" ? "orderKey" : "recordId";
+  const selected = params.get(detail)?.replace(/^(order|legacy):/, "");
 
-const choices: Record<string, readonly string[]> = {
-  订单来源: ["线下", "线上平台"],
-  计费方式: ["按日计费", "按月计费", "固定租金"],
-  收款约定: ["预付", "后结"],
-  归还方式: ["正常归还", "维修归还", "其他"],
-  实际接收仓库: warehouseOptions,
-  售后类型: serviceTypes,
-  "已售机器 SN": archives.filter(item => item.destination === "已售").map(item => item.sn),
-  "替换机 SN": devices.map(item => item.sn),
-  原机去向: ["继续暂存", "检查合格，转入正式库存"],
-};
+  function update(changes: Values, push = false) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    if (url.href === window.location.href) return;
+    if (push) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }
 
-function Field({ label, initial = "" }: { label: string; initial?: string }) {
-  const money = /租金|押金|金额|实收/.test(label);
-  const date = /日$|日期$/.test(label);
-  return <label>{label}{money && "（元）"}
-    {choices[label] ? <Choice name={label} label={label} options={choices[label]}
-      defaultValue={choices[label].includes(initial) ? initial : label.endsWith(" SN") ? "" : choices[label][0]} placeholder="选择设备" />
-      : <input name={label} defaultValue={initial} inputMode={money ? "decimal" : undefined}
-          placeholder={date ? "YYYY-MM-DD" : money ? "0.00" : `填写${label}`} />}
-  </label>;
+  function href(number: string, extra: Values = {}) {
+    const options = Object.fromEntries(params);
+    const key = entry === "rental" ? `order:${number}` : number;
+    return entryHref(entry, { ...options, [detail]: key, ...extra });
+  }
+
+  const close = () => update({ [detail]: "", sn: "", inventoryId: "", action: "", panel: "" });
+  const matches = (...values: (string | undefined)[]) => findText(search, ...values);
+  return { entry, params, search, selected, update, href, close, matches };
 }
 
-function NewMachines() {
-  const [machines, setMachines] = useState([1]);
-  return <fieldset className="desk-wide service-machines">
-    <legend>租赁设备</legend>
-    {machines.map((id, index) => <div key={id} className="service-line">
-      <label>设备 {index + 1} SN<Choice name={`设备 ${index + 1} SN`} label={`设备 ${index + 1} SN`}
-        options={devices.map(item => `${item.sn} · ${item.model}`)} placeholder="选择在库设备" /></label>
-      <Field label={`租金 ${index + 1}`} /><Field label={`押金 ${index + 1}`} />
-      {machines.length > 1 && <button type="button" className="desk-secondary" aria-label={`移除设备 ${index + 1}`}
-        onClick={() => setMachines(machines.filter(machine => machine !== id))}>移除</button>}
-    </div>)}
-    <button type="button" className="desk-secondary" onClick={() => setMachines([...machines, Math.max(...machines) + 1])}>添加设备</button>
-  </fieldset>;
+export function findText(query: string, ...values: (string | undefined)[]) {
+  const term = query.trim().toLowerCase();
+  return values.some(value => value?.toLowerCase().includes(term));
 }
 
-export type ServiceAction = { name: ServiceOperation; subject?: string; machines?: RentalMachine[]; sn?: string };
+export function Filter({ label, value, options, change }: {
+  label: string; value: string; options: Values; change: (value: string) => void;
+}) {
+  const labels = Object.values(options);
+  return <Choice label={label} value={options[value] || labels[0]} options={labels}
+    onChange={choice => change(Object.keys(options)[labels.indexOf(choice)])} />;
+}
 
-export function ServiceActionDialog({ action, onClose }: { action: ServiceAction; onClose: () => void }) {
-  const { name, subject, machines, sn } = action;
-  const [source, setSource] = useState("线下");
-  return <ReviewDialog title={name} onClose={onClose} wide={fields[name].length > 4} summary={<>
-    {subject && <p className="service-subject">{subject}</p>}
-    {name === "检查原机" && <p className="desk-note">替换机已发货。原机检查合格并记录结果后，方可转入正式库存。</p>}
-    {name === "登记替换机发货" && <p className="desk-note">发货时核对替换机和寄出运单号，原机继续留在售后暂存。</p>}
-    {name === "确认退款并恢复库存" && <p className="desk-note">请先核对原机 SN、验收实物，并确认原销售渠道已完成退款。</p>}
-  </>}>
-      <div className="desk-fields">
-        {machines && (name === "租赁转买断"
-          ? <label className="desk-wide">买断设备<Choice name="买断设备" label="买断设备" options={machines.map(item => item.sn)} defaultValue={machines[0].sn} /></label>
-          : <fieldset className="desk-wide service-scope"><legend>本次设备</legend>
-            {machines.map(item => <label key={item.sn}><input type="checkbox" className="desk-check" name="设备 SN" value={item.sn} defaultChecked />
-              {item.model} · {item.sn}</label>)}
-          </fieldset>)}
-        {fields[name].map(label => label === "订单来源"
-          ? <label key={label}>{label}<Choice name={label} label={label} value={source} onChange={setSource} options={choices[label]} /></label>
-          : <Field key={label} label={label} initial={label === "已售机器 SN" ? sn : undefined} />)}
-        {source === "线上平台" && <><Field label="线上平台" /><Field label="平台订单号" /></>}
-        {name === "新增租赁" && <NewMachines />}
+export function Toolbar({ desk, tabs, current, change, placeholder, create, children, clear }: {
+  desk: ReturnType<typeof useDesk>; tabs: Values; current: string; change: (tab: string) => void;
+  placeholder: string; create?: () => void; children: ReactNode; clear: () => void;
+}) {
+  const rental = desk.entry === "rental";
+  return <div className="svc-toolbar">
+    <div className="svc-tools">
+      <div className="work-tabs" role="group" aria-label={rental ? "显示方式" : "工单范围"}>
+        {Object.entries(tabs).map(([key, label]) => <button key={key} type="button" aria-pressed={current === key}
+          onClick={() => change(key)}>{label}</button>)}
       </div>
-  </ReviewDialog>;
+      <ListSearch value={desk.search} change={search => desk.update({ search })} placeholder={placeholder} />
+      {create && <button type="button" className="button button-primary work-action" onClick={create}><Plus size={16} />{rental ? "新增租赁" : "新增售后"}</button>}
+    </div>
+    <div className="svc-filters">{children}<button type="button" className="svc-link" onClick={clear}><RotateCcw size={14} />重置</button></div>
+  </div>;
+}
+
+export function Results({ count, unit, clear }: { count: number; unit: string; clear: () => void }) {
+  if (count) return <p className="work-count" aria-live="polite">共 {count} {unit}</p>;
+  return <div className="work-empty" role="status">没有符合条件的记录<button type="button" onClick={clear}>清空筛选</button></div>;
+}
+
+export function MissingRecord({ entry }: { entry: DeskEntry }) {
+  return <div className="work-empty" role="status">未找到关联单据。 <IntentLink className="svc-link" href={entryHref(entry)}>返回清单</IntentLink></div>;
+}
+
+export function Field({ label, name = label, value, kind = "text", wide = false, placeholder }: {
+  label: string; name?: string; value?: string; kind?: "money" | "date" | "text" | "note" | "fixed"; wide?: boolean; placeholder?: string;
+}) {
+  let control: ReactNode;
+  if (kind === "date") control = <DateField name={name} label={name} defaultValue={value} />;
+  else if (kind === "note") control = <textarea rows={2} name={name} defaultValue={value} placeholder={placeholder} />;
+  else control = <input name={name} aria-label={name} defaultValue={value} readOnly={kind === "fixed"}
+    inputMode={kind === "money" ? "decimal" : undefined} placeholder={placeholder || (kind === "money" ? "0.00" : "")} />;
+  return <label className={wide || kind === "note" ? "desk-wide" : undefined}>{label}{kind === "money" && "（元）"}{control}</label>;
+}
+
+export function Pick({ label, options, value, change }: {
+  label: string; options: readonly string[]; value?: string; change?: (value: string) => void;
+}) {
+  return <label>{label}<Choice name={label} label={label} options={options} defaultValue={value ?? options[0]} onChange={change} /></label>;
+}
+
+export function useSelection(initial: string[]) {
+  const [selected, setSelected] = useState(initial);
+  function toggle(id: string) {
+    setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
+  }
+  return { selected, toggle, setSelected };
+}
+
+export function ServiceReview({ title, summary, wide, onClose, children, check, result, onFinish }: {
+  title: string; summary: ReactNode; wide?: boolean; onClose: () => void; children: ReactNode;
+  check?: (data: FormData) => string; result?: (data: FormData) => ReactNode;
+  onFinish?: (data: FormData) => void;
+}) {
+  const id = useId();
+  const [error, setError] = useState("");
+  const [review, setReview] = useState<FormData>();
+  return <ActionDialog title={review ? `核对信息 · ${title}` : title} onClose={onClose} wide={wide} footer={review ? <>
+    <button type="button" className="desk-secondary" onClick={() => setReview(undefined)}>继续编辑</button>
+    <button type="button" className="button button-primary work-action" onClick={() => onFinish ? onFinish(review) : onClose()}>{onFinish ? "确认演示" : "结束预览"}</button>
+  </> : <>
+    {error && <p role="alert" className="svc-error">{error}</p>}
+    <button type="button" className="desk-secondary" onClick={onClose}>取消</button>
+    <button type="submit" form={id} className="button button-primary work-action">核对信息</button>
+  </>}>
+    {summary}
+    <form id={id} hidden={!!review} autoComplete="off" onSubmit={event => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget);
+      const message = check?.(data) || "";
+      setError(message);
+      if (!message) setReview(data);
+    }}>
+      {children}
+    </form>
+    {review && <>
+      {result?.(review)}
+      <dl className="desk-summary">{Array.from(review).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{String(value).trim() || "未填写"}</dd></div>)}</dl>
+      <p className="desk-note" role="status">{onFinish ? "演示结果保留到刷新页面。" : "仅供核对，结束预览后返回。"}</p>
+    </>}
+  </ActionDialog>;
 }

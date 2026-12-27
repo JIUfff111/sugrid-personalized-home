@@ -1,0 +1,107 @@
+.report-tools .work-tabs { column-gap: clamp(14px, 2vw, 28px); }
+.report-dimension { display: none; }
+.report-scope { padding-block: 18px; }
+.report-scope > div { min-width: 0; overflow-wrap: anywhere; }
+.report-scope dl { flex-shrink: 0; }
+.report-attention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px clamp(18px, 3vw, 46px);
+  padding: 4px var(--gutter);
+  border-bottom: 1px solid var(--content-rule);
+}
+.report-attention button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  border-radius: 5px;
+  color: var(--content-text);
+  font-size: 14px;
+}
+.report-attention strong { color: var(--content-strong); font-weight: 500; font-size: 16px; }
+.report-attention button:disabled, .report-attention button:disabled strong { color: var(--content-muted); }
+.report-attention button:is(:enabled:hover,[aria-pressed=true]),
+.report-attention button:is(:enabled:hover,[aria-pressed=true]) strong { color: var(--action-to); }
+.report-body { margin-block: 16px; }
+.report-body section:first-child > h2 { line-height: 40px; }
+.report-body .desk-caption { align-items: center; gap: 0 14px; margin-bottom: 4px; }
+.report-body .desk-caption button { margin: 0; color: var(--content-text); }
+.report-body .desk-caption button:first-of-type { margin-left: auto; }
+.report-body .desk-caption button:hover { color: var(--action-to); }
+.report-body .analysis-bar { margin-top: 9px; gap: 8px; }
+.report-body .analysis-device { text-align: left; width: 100%; padding-block: 10px; font-size: 15px; }
+.report-body .analysis-device span { min-width: 0; overflow-wrap: anywhere; }
+.report-body .analysis-device strong { text-align: right; font-variant-numeric: tabular-nums; }
+.report-body .analysis-device small { margin-top: 3px; }
+
+.movement-tools { gap: 10px; padding-bottom: 8px; }
+.movement-tools .list-search { width: clamp(256px, 30vw, 408px); margin: 0; }
+.movement-tools .desk-choice { width: 150px; }
+.movement-tools .work-tool { margin-left: auto; }
+.movement-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 0 var(--gutter) 11px;
+  font-size: 13px;
+  color: var(--content-muted);
+}
+.movement-range .date-field { width: 146px; }
+.movement-range .work-tool { min-height: 35px; margin-inline: 6px; }
+.movement-range .desk-note { margin-left: auto; }
+.movement-range .date-field > input:not([type=hidden]) { min-height: 35px; padding-block: 6px; font-size: 13px; }
+.movement-table .movement-compact { display: none; }
+.movement-table .movement-open { color: var(--content-icon); width: 36px; padding-left: 0; }
+.movement-table .movement-time { white-space: nowrap; }
+.movement-table .movement-actor { width: 11%; }
+.movement-table td { overflow-wrap: anywhere; }
+.movement-table tbody tr:last-child td:first-child { border-bottom-left-radius: 18px; }
+.movement-table tbody tr:last-child td:last-child { border-bottom-right-radius: 18px; }
+
+@media (max-width: 1000px) {
+  .report-tools .work-tabs { gap: 12px; }
+  .report-tools .work-tabs button, .report-tools .work-tool { font-size: 14px; }
+  .report-body .analysis-device { gap: 8px; }
+  .movement-table, .movement-table .desk-item { font-size: 13px; }
+}
+@media (max-width: 840px) {
+  .report-tools .work-tabs { display: none; }
+  .report-dimension { display: block; }
+  .report-tools .desk-choice { margin-left: 0; }
+  .report-tools .work-tool { margin-left: auto; }
+  .movement-tools .desk-choice { width: 138px; }
+}
+@media (max-width: 760px) {
+  .report-body .analysis-bar { padding-block: 7px; margin-top: 5px; }
+  .report-body section + section { scroll-margin-top: calc(var(--mast) + 8px); }
+  .movement-tools { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  .movement-tools .list-search { width: 100%; order: 0; grid-column: 1 / -1; }
+  .movement-tools .desk-choice { width: 100%; }
+  .movement-table .movement-compact { display: block; }
+  .movement-table :is(.movement-path,.movement-actor,.movement-time) { display: none; }
+  .movement-table td:first-child { width: 51%; }
+  .movement-table small { line-height: 1.45; }
+}
+@media (max-width: 540px) {
+  .report-tools { gap: 8px; }
+  .report-tools .desk-choice > button, .movement-tools .desk-choice > button { padding-inline: 9px; font-size: 13px; }
+  .report-tools .work-tool { font-size: 13px; }
+  .report-tools .work-tool svg { display: none; }
+  .report-scope { padding-block: 12px; gap: 10px; }
+  .report-scope dd { font-size: 16px; }
+  .report-attention { justify-content: space-between; gap: 6px; }
+  .report-attention button { font-size: 13px; gap: 4px; }
+  .report-attention strong { font-size: 14px; }
+  .report-body .desk-caption { gap: 0 10px; }
+  .report-body .desk-lead { font-size: 15px; }
+  .report-body .analysis-device, .report-body .analysis-device strong { font-size: 14px; }
+  .movement-range { gap: 3px 6px; }
+  .movement-range .date-field { flex: 1; }
+  .movement-range .date-field > input:not([type=hidden]) { padding-left: 6px; }
+  .movement-range .work-tool { margin: 0; }
+  .movement-range .desk-note { width: 100%; text-align: right; }
+  .movement-table .movement-open { width: 24px; }
+}

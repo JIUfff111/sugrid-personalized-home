@@ -4,6 +4,7 @@ import { entryHref, purchaseOrders } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
 import { inventoryTotal, warehouseOptions } from "../original-home/inventory-totals";
 import { channels } from "./directory-data";
+import { purchaseCatalog } from "./use-purchase-preview";
 import { ListSearch } from "./ListTools";
 import { ActionDialog, Choice, ReviewDialog } from "./WorkControls";
 
@@ -105,7 +106,13 @@ function EditProfile({ entry, item, close }: { entry: DirectoryKey; item?: Profi
 }
 
 export function Directory({ entry }: { entry: DirectoryKey }) {
-  const { title, identity, columns, rows } = directories[entry];
+  const { title, identity, columns, rows: samples } = directories[entry];
+  const library = purchaseCatalog.useSnapshot();
+  const rows: Profile[] = entry === "sku" ? [...samples, ...Object.entries(library).filter(([key]) => key.startsWith("manual-"))
+    .map(([manualSkuId, item]) => ({ name: item.model,
+      fields: { 产品类型: item.type, 品牌: item.brand || "", 年份: item.year || "", 内存: item.attributes.内存 || "—",
+        存储: item.attributes.硬盘 || item.attributes.容量 || "—" },
+      link: { href: entryHref("purchase", { manualSkuId }), label: "用于采购" } }))] : samples;
   const [filter, setFilter] = useState("全部");
   const [search, setSearch] = useState("");
   const [panel, setPanel] = useState<{ action: "edit" | "inspect" | "confirm"; item?: Profile }>();
@@ -128,7 +135,7 @@ export function Directory({ entry }: { entry: DirectoryKey }) {
     </div>
     <table className="work-table directory-table">
       <thead><tr><th>{identity}</th>{columns.map(name => <th key={name}>{name}</th>)}<th>状态</th><th>操作</th></tr></thead>
-      <tbody>{results.map(row => <tr key={row.name}>
+      <tbody>{results.map(row => <tr key={row.link?.href || row.name}>
         <td><button className="desk-item" onClick={() => setPanel({ action: "inspect", item: row })}>
           {row.name}{row.main && <small>默认总仓</small>}<small className="narrow-value">{row.fields[columns[0]]}</small>
         </button></td>

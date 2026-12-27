@@ -1,165 +1,194 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
+import { useInventoryPreview } from "./use-inventory-preview";
+import { BatchLabels } from "./BatchLabels";
+import { DateField } from "./DateField";
 import { DocumentForm } from "./DocumentForm";
 import { ListSearch, NewOrder } from "./ListTools";
+import { PurchaseForm } from "./PurchaseForm";
+import { SalesRecords } from "./SalesRecords";
 import { ActionDialog, Choice } from "./WorkControls";
-import { channels } from "./directory-data";
-import { TradeConfirmation, TradeEmpty } from "./trade-controls";
-import { purchaseLedger, salesLedger, type Purchase } from "./trade-samples";
+import { suppliers } from "./directory-data";
+import { money, received, type PurchaseOrder as Purchase } from "./purchase-model";
+import { TradeEmpty } from "./trade-controls";
 import { SupplierReturns } from "./trade-returns";
+import { deletePurchaseDraft, usePurchaseOrders } from "./use-purchase-preview";
 
 type TradeEntry = "orders" | "pending" | "purchase" | "sale" | "records" | "returns";
 
 export function TradeDesk({ entry }: { entry: TradeEntry }) {
   const params = useSearchParams();
-  if (entry === "purchase" || entry === "sale") return <DocumentForm key={params.toString()} entry={entry} />;
+  if (entry === "purchase") return <PurchaseForm key={params.toString()} />;
+  if (entry === "sale") return <DocumentForm key={params.toString()} />;
   if (entry === "records") return <SalesRecords />;
   if (entry === "returns") return <SupplierReturns />;
   return <PurchaseOrders entry={entry} />;
 }
 
+function amount(row: Purchase) {
+  return Number(row.amount.replaceAll(",", ""));
+}
+
+function matchesMachine(item: Purchase["items"][number], term: string) {
+  return [item.model, item.sn, item.code, item.spec, item.type].some(value => value.toLowerCase().includes(term));
+}
+
 function PurchaseOrders({ entry }: { entry: "orders" | "pending" }) {
   const params = useSearchParams();
-  const [search, setSearch] = useState(params.get("search") || params.get("supplier") || "");
+  const orders = usePurchaseOrders();
+  const [deleted, setDeleted] = useState("");
+  const [search, setSearch] = useState(params.get("search") || params.get("sn") || "");
+  const [supplier, setSupplier] = useState(params.get("supplier") || "");
+  const [from, setFrom] = useState(params.get("purchaseDateFrom") || "");
+  const [to, setTo] = useState(params.get("purchaseDateTo") || "");
+  const [minimum, setMinimum] = useState(params.get("amountMin") || "");
+  const [maximum, setMaximum] = useState(params.get("amountMax") || "");
+  const [filters, setFilters] = useState(!!(supplier || from || to || minimum || maximum));
+  const [sort, setSort] = useState({ field: "date", ascending: false });
   const term = search.trim().toLowerCase();
   const number = params.get("orderNumber") || params.get("recordId");
-  const selected = purchaseLedger.find(row => row.number === number);
-  const rows = purchaseLedger.filter(row => (entry === "orders" || row.draft) && (
-    [row.supplier, row.number, row.external, row.warehouse].some(value => value.toLowerCase().includes(term))
-    || row.items.some(item => [item.model, item.sn, item.code].some(value => value.toLowerCase().includes(term)))
-  ));
+  const selected = orders.find(row => row.number === number);
+  const receivedOnly = entry === "orders" && params.get("status") === "received";
+  const rows = orders.filter(row => {
+    if (entry === "pending" && !row.draft || receivedOnly && row.draft) return false;
+    if (supplier && row.supplier !== supplier) return false;
+    if (from && row.date < from || to && row.date > to) return false;
+    if (minimum && amount(row) < Number(minimum) || maximum && amount(row) > Number(maximum)) return false;
+    return [row.supplier, row.number, row.external, row.warehouse, row.buyer].some(value => value.toLowerCase().includes(term))
+      || row.items.some(item => matchesMachine(item, term));
+  }).sort((a, b) => {
+    const difference = sort.field === "date" ? a.date.localeCompare(b.date) : amount(a) - amount(b);
+    return sort.ascending ? difference : -difference;
+  });
+  const query = { search, supplier, purchaseDateFrom: from, purchaseDateTo: to, amountMin: minimum, amountMax: maximum };
+  const scoped = { ...query, status: receivedOnly ? "received" : "" };
+  const filterCount = [supplier, from, to, minimum, maximum].filter(Boolean).length;
 
   function close() {
-    window.history.replaceState(null, "", entryHref(entry, { search }));
+    window.history.replaceState(null, "", entryHref(entry, scoped));
+  }
+
+  function reset() {
+    setSearch(""); setSupplier(""); setFrom(""); setTo(""); setMinimum(""); setMaximum("");
+    window.history.replaceState(null, "", entryHref(entry));
+  }
+
+  function sortable(field: string, label: string) {
+    const active = sort.field === field;
+    const Icon = !active ? ArrowUpDown : sort.ascending ? ArrowUp : ArrowDown;
+    return <th className={field === "date" ? "trade-date" : "trade-money"} aria-sort={active ? (sort.ascending ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => setSort({ field, ascending: active && !sort.ascending })}>
+        {label}<Icon size={14} aria-hidden />
+      </button>
+    </th>;
   }
 
   return <>
-    <div className="work-toolbar trade-toolbar">
+    <div className="work-toolbar trade-toolbar purchase-order-tools">
       <nav className="work-tabs" aria-label="采购状态">
-        <IntentLink href={entryHref("orders", { search })} aria-current={entry === "orders" ? "page" : undefined}>全部订单</IntentLink>
-        <IntentLink href={entryHref("pending", { search })} aria-current={entry === "pending" ? "page" : undefined}>待入库</IntentLink>
+        <IntentLink href={entryHref("orders", query)} aria-current={entry === "orders" && !receivedOnly ? "page" : undefined}>全部订单</IntentLink>
+        <IntentLink href={entryHref("pending", query)} aria-current={entry === "pending" ? "page" : undefined}>待入库</IntentLink>
+        <IntentLink href={entryHref("orders", { ...query, status: "received" })} aria-current={receivedOnly ? "page" : undefined}>已入库</IntentLink>
       </nav>
       <ListSearch value={search} change={setSearch} placeholder="供应商、单号、型号、编号或 SN" />
+      <button type="button" className="work-tool" aria-expanded={filters} onClick={() => setFilters(!filters)}>
+        <SlidersHorizontal size={16} />筛选{filterCount > 0 && ` · ${filterCount}`}
+      </button>
       <NewOrder />
+    </div>
+    {filters && <div className="desk-fields purchase-filters">
+      <label>供应商<Choice label="供应商" options={["", ...suppliers]} placeholder="全部供应商" value={supplier} onChange={setSupplier} /></label>
+      <label>采购日期从<DateField label="采购日期从" value={from} onChange={setFrom} /></label>
+      <label>采购日期至<DateField label="采购日期至" value={to} onChange={setTo} /></label>
+      <label>最低金额<input inputMode="decimal" value={minimum} onChange={event => setMinimum(event.target.value)} placeholder="不限" /></label>
+      <label>最高金额<input inputMode="decimal" value={maximum} onChange={event => setMaximum(event.target.value)} placeholder="不限" /></label>
+      <button type="button" onClick={reset}>重置</button>
+    </div>}
+    <div className="purchase-result" aria-live="polite">
+      <span>{rows.length} 张采购单</span><span>{rows.reduce((total, order) => total + order.quantity, 0)} 台</span>
+      <strong>¥{money(rows.reduce((total, order) => total + Math.round(amount(order) * 100), 0) / 100)}</strong>
+      {deleted && <span role="status">已从本次预览移除草稿 {deleted}</span>}
     </div>
     <table className="work-table trade-ledger">
       <thead><tr>
-        <th>供应商 / 采购单号</th><th className="trade-extra">入库仓库</th><th className="trade-date">采购日期</th>
-        <th className="trade-quantity">采购数量</th><th className="trade-money">采购金额</th><th>入库状态</th>
+        <th>供应商 / 采购单号</th><th className="trade-extra">设备型号</th>{sortable("date", "采购日期")}
+        <th className="trade-quantity">数量</th>{sortable("amount", "采购金额")}<th>入库状态</th>
       </tr></thead>
       <tbody>{rows.map(row => {
-        const href = entryHref(entry, entry === "pending" ? { orderNumber: row.number, search } : { recordId: row.number, search });
+        const match = term ? row.items.find(item => matchesMachine(item, term)) : undefined;
+        const href = entryHref(entry, entry === "pending" ? { ...scoped, orderNumber: row.number } : { ...scoped, recordId: row.number });
         return <tr key={row.number}>
           <td>
             <IntentLink href={href} scroll={false}><strong>{row.supplier}</strong><small>{row.number}</small></IntentLink>
             <small className="trade-mobile">{row.quantity} 台 · ¥{row.amount}</small>
           </td>
-          <td className="trade-extra">{row.warehouse}</td><td className="trade-date">{row.date}</td>
-          <td className="trade-quantity">{row.quantity} 台</td><td className="trade-money">¥{row.amount}</td>
-          <td>{row.draft ? "待入库" : "已入库"}<ChevronRight size={15} aria-hidden="true" /></td>
+          <td className="trade-extra">{match?.model || row.items[0].model}<small>{match ? [match.sn, match.code].filter(Boolean).join(" · ") || "待补 SN" : row.warehouse}</small></td>
+          <td className="trade-date">{row.date}</td><td className="trade-quantity">{row.quantity} 台</td>
+          <td className="trade-money">¥{row.amount}</td><td>{row.draft ? "待入库" : "已入库"}<ChevronRight size={15} aria-hidden="true" /></td>
         </tr>;
       })}</tbody>
     </table>
-    {!rows.length && <TradeEmpty reset={() => setSearch("")} />}
-    <p className="work-count" aria-live="polite">共 {rows.length} 张采购单</p>
-    {number && (selected ? <PurchaseDetail key={number} order={selected} close={close} />
+    {!rows.length && <TradeEmpty reset={reset} />}
+    {number && (selected ? <PurchaseDetail key={number} order={selected} term={term} close={close} remove={() => {
+      deletePurchaseDraft(selected);
+      setDeleted(selected.number);
+      close();
+    }} />
       : <ActionDialog title="采购单详情" onClose={close}><p role="status">未找到这张采购单，请检查单号。</p></ActionDialog>)}
   </>;
 }
 
-function PurchaseDetail({ order, close }: { order: Purchase; close: () => void }) {
-  const [search, setSearch] = useState("");
-  const [action, setAction] = useState("");
-  const term = search.trim().toLowerCase();
-  const items = order.items.filter(item => [item.model, item.spec, item.sn, item.code].some(value => value.toLowerCase().includes(term)));
-  if (action) return <TradeConfirmation action={action} close={() => setAction("")} print={action === "整单入库"}
-    scope={`${order.number} · ${order.supplier} · ${order.warehouse}，整单 ${order.quantity} 台，采购金额 ¥${order.amount}。`} />;
+function PurchaseDetail({ order, term, close, remove }: { order: Purchase; term: string; close: () => void; remove: () => void }) {
+  const [search, setSearch] = useState(order.items.some(item => matchesMachine(item, term)) ? term : "");
+  const [action, setAction] = useState<"delete" | "labels">();
+  const items = order.items.filter(item => matchesMachine(item, search.trim().toLowerCase()));
+  const linked = received.some(item => item.number === order.number);
+  const stock = useInventoryPreview();
+  const canReturn = linked && stock.some(item => item.code === order.items[0].code && item.business.includes("supplierReturns"));
+  const back = () => setAction(undefined);
+  if (action === "labels") return <BatchLabels items={order.items} onClose={back} />;
+  if (action === "delete" && order.draft) return <ActionDialog title="删除采购草稿" onClose={back} footer={<>
+    <button className="desk-secondary" onClick={back}>取消</button>
+    <button className="desk-secondary trade-delete" onClick={remove}>确认删除</button>
+  </>}>
+    <p className="trade-scope">{order.number} · {order.supplier} · {order.warehouse}，整单 {order.quantity} 台，采购金额 ¥{order.amount}。</p>
+    <p className="desk-note">确认后将从本次预览的采购订单与待入库清单中移除整张草稿。</p>
+  </ActionDialog>;
   return (
     <ActionDialog wide title={`采购单 ${order.number}`} onClose={close} footer={order.draft ? <>
-      <button type="button" className="trade-delete" onClick={() => setAction("删除草稿")}>删除草稿</button>
+      <button type="button" className="trade-delete" onClick={() => setAction("delete")}>删除草稿</button>
       <IntentLink className="desk-secondary" href={entryHref("purchase", { orderNumber: order.number })}>继续编辑草稿</IntentLink>
-      <button type="button" className="button button-primary work-action" onClick={() => setAction("整单入库")}>核对入库</button>
+      <IntentLink className="button button-primary work-action" href={entryHref("purchase", { orderNumber: order.number, review: "1" })}>核对入库</IntentLink>
+    </> : order.preview ? <>
+      <IntentLink className="desk-secondary" href={entryHref("devices", { configSearch: order.number })}>查看本单设备</IntentLink>
+      <button type="button" className="button button-primary work-action" onClick={() => setAction("labels")}>预览本单标签</button>
+    </> : linked ? <>
+      {canReturn && <IntentLink className="desk-secondary" href={entryHref("returns", { inventoryId: order.items[0].code })}>申请退货</IntentLink>}
+      <IntentLink className="desk-secondary" href={`/settings/print/preview?ids=${order.items[0].code}`}>标签预览</IntentLink>
     </> : <IntentLink className="desk-secondary" href={entryHref("print")}>查看标签模板</IntentLink>}>
       <dl className="trade-summary">
         <div><dt>供应商</dt><dd>{order.supplier}</dd></div>
-        <div><dt>供应商订单号</dt><dd>{order.external}</dd></div>
+        <div><dt>供应商订单号</dt><dd>{order.external || "未填写"}</dd></div>
         <div><dt>采购日期</dt><dd>{order.date}</dd></div>
         <div><dt>采购人</dt><dd>{order.buyer}</dd></div>
         <div><dt>入库仓库</dt><dd>{order.warehouse}</dd></div>
         <div><dt>采购金额</dt><dd>¥{order.amount}</dd></div>
       </dl>
+      {order.note && <p className="trade-scope">整单备注　{order.note}</p>}
       <div className="trade-detail-bar">
         <h3>{order.draft ? "待入库" : "已入库"} · {order.quantity} 台</h3>
         <ListSearch value={search} change={setSearch} placeholder="查找型号、配置、编号或 SN" />
       </div>
-      {items.map(item => <div className="trade-line" key={item.sn}>
-        <span>{item.model}<small>{item.spec}</small></span><span>{item.sn}<small>{item.code}</small></span><span>¥{item.price}</span>
+      {items.map((item, index) => <div className="trade-line" key={item.code || item.sn || index}>
+        <span>{item.model}<small>{item.spec}</small>{item.note && <small>{item.note}</small>}</span>
+        <span>{item.sn || "待补 SN"}<small>{item.code}</small></span>
+        <span>{item.price.trim() ? `¥${item.price}` : order.draft ? "待补价" : "¥0.00"}</span>
+        {(linked || order.preview && !order.draft) && <IntentLink href={entryHref("history", { inventoryId: item.code })}>查看流转</IntentLink>}
       </div>)}
       {!items.length && <TradeEmpty reset={() => setSearch("")} />}
     </ActionDialog>
   );
-}
-
-function SalesRecords() {
-  const params = useSearchParams();
-  const [search, setSearch] = useState(params.get("search") || params.get("sn") || "");
-  const [channel, setChannel] = useState(params.get("channel") || "全部渠道");
-  const [machines, setMachines] = useState(false);
-  const [selected, setSelected] = useState<typeof salesLedger[number]>();
-  const term = search.trim().toLowerCase();
-  const rows = salesLedger.filter(order => channel === "全部渠道" || channel === order.channel).flatMap(order => {
-    const matched = [order.number, order.warehouse, order.channel, order.status, order.tracking].some(value => value.toLowerCase().includes(term));
-    const items = order.items.filter(item => matched || [item.code, item.model, item.sn].some(value => value.toLowerCase().includes(term)));
-    return (machines ? items : items.slice(0, 1)).map(item => ({ order, item }));
-  });
-
-  return <>
-    <div className="work-toolbar trade-toolbar">
-      <div className="work-tabs" role="group" aria-label="销售记录视图">
-        <button type="button" aria-pressed={!machines} onClick={() => setMachines(false)}>销售订单</button>
-        <button type="button" aria-pressed={machines} onClick={() => setMachines(true)}>机器明细</button>
-      </div>
-      <div className="trade-channel"><Choice label="销售渠道" options={["全部渠道", ...channels]} value={channel} onChange={setChannel} /></div>
-      <ListSearch value={search} change={setSearch} placeholder="订单号、型号或 SN" />
-      <IntentLink href={entryHref("sale")} className="button button-primary work-action"><Plus size={17} />销售出库</IntentLink>
-    </div>
-    <table className="work-table trade-ledger">
-      <thead><tr>
-        <th>{machines ? "设备 / SN" : "销售订单 / 日期"}</th><th className="trade-extra">销售渠道</th>
-        <th className="trade-date">出库仓库</th><th className="trade-quantity">{machines ? "销售单号" : "出库数量"}</th>
-        <th className="trade-money">成交金额</th><th>订单状态</th>
-      </tr></thead>
-      <tbody>{rows.map(({ order, item }) => <tr key={order.number + item.sn}>
-        <td><button type="button" className="trade-open" onClick={() => setSelected(order)}>
-          <strong>{machines ? item.model : order.number}</strong><small>{machines ? item.sn : order.date}</small>
-          <small className="trade-mobile">{order.channel} · ¥{machines ? item.price : order.amount}</small>
-        </button></td>
-        <td className="trade-extra">{order.channel}</td><td className="trade-date">{order.warehouse}</td>
-        <td className="trade-quantity">{machines ? order.number : `${order.items.length} 台`}</td>
-        <td className="trade-money">¥{machines ? item.price : order.amount}</td>
-        <td>{order.status}<ChevronRight size={15} aria-hidden="true" /></td>
-      </tr>)}</tbody>
-    </table>
-    {!rows.length && <TradeEmpty reset={() => { setSearch(""); setChannel("全部渠道"); }} />}
-    <p className="work-count" aria-live="polite">共 {rows.length} {machines ? "条设备明细" : "张销售单"}</p>
-    {selected && <ActionDialog wide title={`销售单 ${selected.number}`} onClose={() => setSelected(undefined)}>
-      <dl className="trade-summary">
-        <div><dt>销售渠道</dt><dd>{selected.channel}</dd></div>
-        <div><dt>出库日期</dt><dd>{selected.date}</dd></div>
-        <div><dt>运单号 / 交付</dt><dd>{selected.tracking}</dd></div>
-        <div><dt>原成交金额</dt><dd>¥{selected.amount}</dd></div>
-        <div><dt>原出库成本</dt><dd>¥{selected.cost}</dd></div>
-        <div><dt>原出库毛利</dt><dd>¥{selected.margin}</dd></div>
-      </dl>
-      <h3 className="trade-scope">{selected.warehouse} · {selected.status}</h3>
-      {selected.items.map(item => <div className="trade-line" key={item.code}>
-        <span>{item.model} · ¥{item.price}<small>{item.spec}</small><small>{item.code} · {item.sn}</small></span>
-        {item.service && <IntentLink href={entryHref("service", { recordId: item.service })}>售后单 {item.service}</IntentLink>}
-        <IntentLink href={entryHref("history", { inventoryId: item.code })}>查看流转</IntentLink>
-      </div>)}
-    </ActionDialog>}
-  </>;
 }

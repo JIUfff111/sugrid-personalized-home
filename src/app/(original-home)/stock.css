@@ -166,3 +166,89 @@
   .stock-tools .work-tabs { width: 100%; }
   .analysis-scope dd { font-size: 16px; }
 }
+
+.inventory-list { scroll-margin-top: 6px; min-width: 0; }
+.inventory-top.work-toolbar { gap: 2px 14px; padding-block: 8px 6px; }
+.inventory-tools, .inventory-chips, .stock-result, .stock-pages, .stock-picked, .stock-append, .inventory-checks,
+.inventory-checks label, .stock-selection-line, .stock-definition { display: flex; align-items: center; }
+.inventory-top .stock-places { gap: 2px clamp(12px, 1.6vw, 26px); }
+.stock-places > button { white-space: nowrap; font-size: 14px; }
+.stock-places small { font-size: 12px; font-weight: 400; color: var(--content-muted); margin-left: 5px; }
+.stock-places .desk-choice > button { padding-inline: 0; background: none; border: none; color: var(--content-text); font-size: 13px; }
+.inventory-tools { margin-left: auto; gap: 16px; flex-wrap: wrap; }
+.inventory-tools .work-tool { font-size: 13px; font-weight: 400; gap: 5px; }
+.inventory-lookup { display: grid; grid-template-columns: minmax(185px, .9fr) minmax(200px, 1.3fr) minmax(112px, .46fr) auto; gap: 10px; padding: 0 var(--gutter); }
+.inventory-lookup .list-search { width: 100%; min-width: 0; background: var(--sheet-edge); border: 1px solid var(--content-rule); border-radius: var(--radius); }
+.inventory-lookup .list-search:focus-within { border-color: var(--focus); }
+.inventory-lookup .desk-secondary { border-radius: var(--radius); }
+.serial-search { position: relative; min-width: 0; }
+.serial-search .list-search { padding-right: 40px; }
+.serial-search > button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 32px; display: grid; place-items: center; color: var(--content-muted); border-radius: 9px; }
+.serial-search > button:hover { background: var(--content-hover); color: var(--action-to); }
+.inventory-chips { gap: 5px; flex-wrap: wrap; padding: 9px var(--gutter) 0; }
+.inventory-chips button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; font-size: 12px; border-radius: 8px; background: var(--content-hover); overflow-wrap: anywhere; }
+.inventory-chips button:last-child { background: none; color: var(--content-muted); }
+.inventory-chips button:hover, .stock-pages button:hover, .stock-facts a, .stock-picked, .stock-definition:hover { color: var(--action-to); }
+.stock-result, .stock-pages { flex-wrap: wrap; padding: 10px var(--gutter); gap: 6px 18px; font-size: 13px; color: var(--content-muted); font-variant-numeric: tabular-nums; }
+.stock-result strong { color: var(--content-strong); font-weight: 500; font-size: 15px; margin-left: 4px; }
+.stock-result [role=status] { margin-left: auto; }
+.stock-pages { border-top: 1px solid var(--content-rule); gap: 8px; }
+.stock-pages > span:first-child { margin-right: auto; }
+.stock-pages .desk-choice > button { min-height: 32px; padding-block: 5px; font-size: 13px; }
+.stock-pages .icon-button { height: 32px; width: 32px; }
+.stock-pages button:disabled { color: var(--content-icon); opacity: .55; }
+.stock-warning { color: #995020; font-size: 13px; overflow-wrap: anywhere; }
+.stock-append { margin: 10px 0; font-size: 13px; gap: 8px; }
+.stock-picked { font-weight: 500; min-height: 32px; gap: 3px; }
+.stock-selection-line, .stock-definition { width: 100%; gap: 12px; border-top: 1px solid var(--content-rule); padding: 12px 0; font-size: 14px; text-align: left; }
+.stock-selection-line small { display: block; color: var(--content-muted); overflow-wrap: anywhere; }
+.stock-selection-line > span:nth-child(2), .stock-definition span { margin-left: auto; color: var(--content-muted); }
+.stock-selection-line .icon-button { flex: none; }
+.stock-definition strong { font-weight: 500; }
+.desk-fields.inventory-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.inventory-checks { flex-wrap: wrap; border: none; gap: 6px 20px; font-size: 14px; }
+.inventory-filters + .inventory-checks { margin-top: 16px; }
+.inventory-checks legend { font-size: 13px; color: var(--content-muted); padding-bottom: 4px; }
+.inventory-checks label { min-height: 32px; gap: 7px; cursor: pointer; }
+.inventory-checks button { font-size: 13px; color: var(--action-to); margin-left: auto; }
+.stock-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 0; }
+.stock-facts a { display: inline-flex; align-items: center; gap: 4px; }
+.stock-facts + .device-actions { border-block: 1px solid var(--content-rule); margin-bottom: 18px; padding-block: 8px; }
+.desk-dialog .device-timeline { margin-top: 8px; }
+.desk-dialog .device-timeline li { overflow-wrap: anywhere; }
+.desk-dialog .desk-caption { overflow-wrap: anywhere; }
+@media (max-width: 970px) {
+  .inventory-tools { gap: 12px; }
+  .inventory-top.work-toolbar .stock-places { gap: 12px; }
+}
+@media (max-width: 860px) {
+  .inventory-tools { width: 100%; gap: 14px; }
+  .inventory-tools .work-tool { min-height: 32px; }
+}
+@media (max-width: 760px) {
+  .inventory-lookup { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .desk-fields.inventory-filters, .stock-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inventory-tools { justify-content: space-between; gap: 4px; }
+  .stock-places .desk-choice > button { min-height: 34px; }
+  .inventory-tools .work-tool { font-size: 12px; }
+  .stock-places > button { min-height: 36px; }
+  .stock-selection-line { gap: 5px; font-size: 13px; }
+}
+@media (max-width: 570px) {
+  .inventory-lookup { grid-template-columns: minmax(0,1fr) auto; }
+  .inventory-lookup > .list-search { grid-area: 2 / 1; }
+  .inventory-lookup .list-search { padding-left: 8px; gap: 4px; }
+  .inventory-lookup .desk-choice > button, .inventory-lookup .desk-secondary { padding-inline: 9px; font-size: 13px; }
+  .inventory-lookup .list-search input { font-size: 13px; }
+  .inventory-top.work-toolbar .stock-places { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; width: 100%; }
+  .stock-places .desk-choice { flex: none; }
+  .stock-places small { display: none; }
+  .stock-places > button { font-size: 13px; }
+  .stock-places .desk-choice > button { font-size: 13px; gap: 2px; }
+  .inventory-tools .work-tool svg { display: none; }
+  .inventory-checks { gap: 4px 12px; }
+  .stock-pages { gap: 4px; }
+  .stock-result { gap: 5px 14px; }
+  .desk-fields.inventory-filters { gap: 12px 8px; }
+  .inventory-filters .date-field > input:not([type=hidden]) { font-size: 13px; padding-left: 7px; }
+}
