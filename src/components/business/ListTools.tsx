@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus, Search, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
-import { entryHref } from "../original-home/home-entries";
+import { useWorkPages } from "../original-home/WorkPages";
 import { inventoryScope, type InventoryChange } from "./inventory-view";
 
 // A second input event can arrive before the router has rendered the last change.
@@ -70,7 +70,8 @@ export function ListSearch({ value, placeholder, change, pasteBatch, clearLabel 
 }
 
 export function NewOrder() {
-  return <Link className="button button-primary work-action" href={entryHref("purchase")}>
+  const { resume } = useWorkPages();
+  return <Link className="button button-primary work-action" href={resume("purchase")} scroll={false}>
     <Plus size={17} aria-hidden="true" />新增采购单
   </Link>;
 }

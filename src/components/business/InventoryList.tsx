@@ -1,6 +1,6 @@
-import { useSearchParams } from "next/navigation";
 import { ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, FileDown, Settings2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
+import { PageRoute } from "../original-home/WorkPages";
 import { IntentLink } from "../original-home/IntentLink";
 import type { Device } from "../original-home/inventory-totals";
 import { updateInventoryFilters } from "./ListTools";
@@ -10,12 +10,10 @@ import { InventoryFilters, resetInventory } from "./InventoryFilters";
 import { hasInventoryFilters, inventoryHref, inventoryScope, matchDevices, placeKeys, places, type Place } from "./inventory-view";
 import { StockTable } from "./StockTable";
 import { updateInventory, useInventoryPreview } from "./use-inventory-preview";
-import { previewStore } from "./preview-store";
 
 const primary: Place[] = ["current_stock", "all", "renting", "sold"];
 const other = placeKeys.filter(key => !primary.includes(key));
 const sizes = [20, 50, 100];
-const pickedDevices = previewStore<string[]>([]);
 function money(items: Device[]) {
   const cents = items.reduce((sum, item) => sum + Math.round(item.cost * 100), 0);
   return `¥${(cents / 100).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
@@ -35,11 +33,11 @@ function Places({ status, rows, select }: { status: Place; rows: Device[]; selec
 }
 
 export function InventoryList() {
-  const params = new URLSearchParams(useSearchParams());
+  const params = new URLSearchParams(useContext(PageRoute)!.params);
   const scope = inventoryScope(params);
   if (!params.has("status")) params.set("status", scope.status);
   const [panel, setPanel] = useState<"selection" | "export" | "status" | "settings">();
-  const selection = pickedDevices.useSnapshot();
+  const [selection, setSelection] = useState<string[]>([]);
   const [feedback, setFeedback] = useState("");
   const table = useRef<HTMLDivElement>(null);
   const close = () => setPanel(undefined);
@@ -68,8 +66,7 @@ export function InventoryList() {
   }
   function select(codes: string[], include: boolean) {
     setFeedback("");
-    const current = pickedDevices.read();
-    pickedDevices.publish(include ? Array.from(new Set([...current, ...codes])) : current.filter(code => !codes.includes(code)));
+    setSelection(current => include ? Array.from(new Set([...current, ...codes])) : current.filter(code => !codes.includes(code)));
   }
   function turnPage(next: number) {
     updateInventoryFilters({ page: String(next) });

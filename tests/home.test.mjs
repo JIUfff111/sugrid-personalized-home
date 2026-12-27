@@ -1,9 +1,67 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entries, entryHref, resolveEntry, groups, shortcuts, alerts } from "../src/components/original-home/home-entries.ts";
+import { entries, entryHref, resolveEntry, groups, shortcuts, alerts, workTarget } from "../src/components/original-home/home-entries.ts";
+import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visitPage } from "../src/components/original-home/work-pages.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
 import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
+
+test("one list keeps all inventory conditions and the purchase list stays separate from each editor", () => {
+  const inventory = workTarget("/inventory?status=all&sn=SC-1028&sn=SC-1251&page=2");
+  let state = visitPage(restorePages([]), workTarget("/orders"));
+  state = visitPage(state, workTarget("/orders?status=pending&orderNumber=CG-1221-08"));
+  state = visitPage(state, workTarget("/orders?action=new&orderNumber=CG-1221-08&review=1"));
+  state = visitPage(state, workTarget("/orders?action=new"));
+  state = visitPage(state, workTarget("/inventory?status=current_stock"));
+  state = visitPage(state, inventory);
+  assert.deepEqual(state.pages.map(page => page.id), ["inventory", "purchase", "draft:CG-1221-08", "orders"]);
+  assert.deepEqual(state.pages.map(page => page.href), [inventory.href, "/orders?action=new", "/orders?action=new&orderNumber=CG-1221-08", "/orders?status=pending"]);
+  assert.equal(visitPage(state, inventory), state);
+  state = visitPage(state, workTarget("/original-home"));
+  assert.equal(state.current, undefined);
+  assert.equal(state.pages[0].href, inventory.href);
+  assert.equal(workTarget("/inventory?view=transfers"), undefined);
+  assert.equal(workTarget("/inventory?tab=history"), undefined);
+  assert.equal(workTarget("//example.com/orders"), undefined);
+});
+
+test("first save binds the same mounted editor to its number and closing clean pages protects changes", () => {
+  const blank = workTarget("/orders?action=new");
+  const draft = workTarget("/orders?action=new&orderNumber=CG-1221-08");
+  const list = workTarget("/orders");
+  let state = visitPage(restorePages([list, list]), blank);
+  const editor = state.pages[0];
+  editor.dirty = true;
+  state = bindDraft(state, draft);
+  assert.equal(state.pages[0].position, editor.position);
+  assert.equal(state.pages[0].dirty, false);
+  assert.equal(state.current, draft.id);
+  state = visitPage(state, blank);
+  state.pages[0].dirty = true;
+  state = visitPage(state, list);
+  assert.deepEqual(state.pages.map(page => page.id), [list.id, blank.id, draft.id]);
+  const addresses = pageAddresses(state.pages);
+  assert.deepEqual(addresses.hrefs, [list.href, draft.href, blank.href]);
+  const restored = restorePages(addresses.hrefs.map(workTarget), addresses.recent);
+  assert.ok(restored.pages.every(page => !page.mounted && !page.dirty));
+  assert.deepEqual(restored.pages.map(page => page.id), [list.id, blank.id, draft.id]);
+  state = removePages(state, state.pages.filter(page => !page.dirty).map(page => page.id));
+  assert.deepEqual(state.pages.map(page => page.id), [blank.id]);
+  assert.equal(state.pages[0].dirty, true);
+});
+
+test("explicit supplier, SKU and warehouse shortcuts keep distinct order inputs and respect a warehouse change", () => {
+  const targets = [{ supplier: "恒信科技" }, { supplier: "远景数码" }, { manualSkuId: "x1" }, { manualSkuId: "elite" },
+    { warehouseId: warehouseOptions[0] }, {}].map(query => workTarget(entryHref("purchase", query)));
+  assert.equal(restorePages(targets).pages.length, targets.length);
+  const draft = workTarget(entryHref("purchase", { orderNumber: "CG-1227-01" }));
+  const state = bindDraft(visitPage(restorePages([]), targets[0]), draft);
+  assert.equal(state.current, draft.id);
+  const inventory = "/inventory?status=all&model=iPad&page=2&sn=A&sn=B";
+  assert.equal(scopeInventory(inventory, ""), inventory);
+  const scoped = scopeInventory(inventory, warehouseOptions[1]);
+  assert.equal(scopeInventory(scoped, ""), "/inventory?status=all&sn=A&sn=B");
+});
 
 test("batch lookup uses the active warehouse and counts scans before removing duplicates", () => {
   const result = lookupBatch(archives, "mb14cn0826,SC-1028；sc-1028\tSC-1125\nunknown", warehouseOptions[0]);

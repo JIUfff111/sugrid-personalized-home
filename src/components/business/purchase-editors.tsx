@@ -87,10 +87,11 @@ function ProductFields({ product, change }: { product: Product; change: (updated
   </>;
 }
 
-export function EditProduct({ line, count, close, apply }: {
+export function EditProduct({ line, count, close, changed, apply }: {
   line?: PurchaseLine;
   count: number;
   close: () => void;
+  changed: () => void;
   apply: (product: Product, note?: string) => void;
 }) {
   const [product, setProduct] = useState(() => productFor(line));
@@ -100,17 +101,18 @@ export function EditProduct({ line, count, close, apply }: {
     <button type="button" className="button button-primary work-action" disabled={!product.model.trim()}
       onClick={() => apply(product, count === 1 ? note : undefined)}>{count ? "应用配置" : "加入本单"}</button>
   </>}>
-    <ProductFields product={product} change={setProduct} />
+    <ProductFields product={product} change={value => { setProduct(value); changed(); }} />
     {count === 1 && <div className="desk-fields purchase-note"><label className="desk-wide">设备备注
       <input value={note} onChange={event => setNote(event.target.value)} placeholder="选填" />
     </label></div>}
   </ActionDialog>;
 }
 
-export function PasteDevices({ preset, input, close, add }: {
+export function PasteDevices({ preset, input, close, changed, add }: {
   preset?: PurchaseLine;
   input: string;
   close: () => void;
+  changed: () => void;
   add: (rows: Omit<PurchaseLine, "id">[]) => void;
 }) {
   const [product, setProduct] = useState(() => productFor(preset));
@@ -126,7 +128,7 @@ export function PasteDevices({ preset, input, close, add }: {
     <button type="button" className="button button-primary work-action" disabled={!rows.length} onClick={() => add(rows)}>加入本单 · {rows.length} 台</button>
   </>}>
     <div className="purchase-paste">
-      <div><ProductFields product={product} change={setProduct} /></div>
+      <div><ProductFields product={product} change={value => { setProduct(value); changed(); }} /></div>
       <div className="desk-fields">
         <label className="desk-wide">默认采购单价（元）<input value={price} onChange={event => setPrice(event.target.value)} inputMode="decimal" placeholder="0.00" /></label>
         <label className="desk-wide">统一设备备注<input value={note} onChange={event => setNote(event.target.value)} placeholder="选填" /></label>

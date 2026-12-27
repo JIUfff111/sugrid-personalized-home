@@ -1,7 +1,7 @@
 import { ArrowLeft, ClipboardPaste, Plus, ScanLine, Tags, Trash2, Undo2, X } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState, type ClipboardEvent } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
 import { entryHref } from "../original-home/home-entries";
+import { PageRoute, useWorkPages } from "../original-home/WorkPages";
 import { IntentLink } from "../original-home/IntentLink";
 import { warehouseOptions } from "../original-home/inventory-totals";
 import { DateField } from "./DateField";
@@ -31,11 +31,11 @@ function reviewHeader(header: Header) {
 }
 
 export function PurchaseForm() {
-  const router = useRouter();
-  const params = useSearchParams();
+  const { params, page } = useContext(PageRoute)!;
+  const { change, saved: bindDraft, finish, resume } = useWorkPages();
   const ledger = usePurchaseOrders();
   const modelLibrary = purchaseCatalog.useSnapshot();
-  const [number, setNumber] = useState(params.get("orderNumber"));
+  const number = params.get("orderNumber");
   const order = ledger.find(row => row.number === number);
   const [header, setHeader] = useState<Header>(() => ({
     supplier: order?.supplier || suppliers.find(value => value === params.get("supplier")) || "",
@@ -54,23 +54,38 @@ export function PurchaseForm() {
   const next = useRef(rows.length);
   const desk = useRef<HTMLDivElement>(null);
   const scan = useRef<HTMLInputElement>(null);
+  const [scanned, setScanned] = useState("");
   const headerIssues = reviewHeader(header);
-  const [panel, setPanel] = useState<Panel | undefined>(() => {
-    if (!order?.draft || params.get("review") !== "1") return;
-    return headerIssues.length || reviewLines(rows, order.number, "inbound", ledger).some(issue => Object.keys(issue).length) ? "issues" : "review";
-  });
+  const [panel, setPanel] = useState<Panel>();
+  const [editingDialog, setEditingDialog] = useState(false);
   const [showNote, setShowNote] = useState(!!header.note);
   const [pasted, setPasted] = useState("");
   const [checked, setChecked] = useState<number[]>([]);
   const [editing, setEditing] = useState<number[]>([]);
   const [saved, setSaved] = useState<Draft | undefined>(() => order?.preview ? { header, rows } : undefined);
+  const [original] = useState<Draft>(() => ({ header, rows }));
   const [undo, setUndo] = useState<PurchaseLine[]>();
   const [inspected, setInspected] = useState(!!order);
-  const justSaved = saved?.rows === rows && saved.header === header;
+  const baseline = saved ?? original;
+  const dirty = editingDialog || !!scanned || (header !== baseline.header && JSON.stringify(header) !== JSON.stringify(baseline.header))
+    || (rows !== baseline.rows && JSON.stringify(rows) !== JSON.stringify(baseline.rows));
+  const justSaved = !!saved && !dirty;
+  useLayoutEffect(() => change(page.id, dirty), [change, page.id, dirty]);
   const issues = reviewLines(rows, order?.number, panel === "draftIssues" ? "draft" : "inbound", ledger);
   const flagged = rows.filter((_, index) => Object.keys(issues[index]).length > 0);
   const total = purchaseTotal(rows);
-  const close = () => setPanel(undefined);
+  const reviewRequested = params.get("review") === "1" && !!order?.draft;
+  const [requested, setRequested] = useState(false);
+  if (reviewRequested !== requested) {
+    setRequested(reviewRequested);
+    if (!reviewRequested) setPanel(undefined);
+    else if (!editingDialog) setPanel(flagged.length || headerIssues.length ? "issues" : "review");
+  }
+  const close = () => {
+    setPanel(undefined);
+    setEditingDialog(false);
+    if (reviewRequested && number) window.history.replaceState(null, "", entryHref("purchase", { orderNumber: number }));
+  };
   const pristine = rows.length === 1 && ![rows[0].model, rows[0].sn, rows[0].price, rows[0].code, rows[0].note].some(Boolean);
   const count = pristine ? 0 : rows.length;
 
@@ -101,6 +116,7 @@ export function PurchaseForm() {
 
   function openPaste(text = "") {
     setPasted(text);
+    setEditingDialog(!!text);
     setPanel("paste");
   }
 
@@ -118,7 +134,7 @@ export function PurchaseForm() {
     if (available) edit(available.id, { sn });
     else replace([...rows, { ...blankLine(target, rows.at(-1)), sn }]);
     requestAnimationFrame(() => desk.current?.querySelector(`[data-line="${target}"]`)?.scrollIntoView({ block: "nearest" }));
-    if (scan.current) scan.current.value = "";
+    setScanned("");
   }
 
   function save(mode: "draft" | "inbound") {
@@ -128,12 +144,11 @@ export function PurchaseForm() {
       setPanel(mode === "draft" ? "draftIssues" : "issues");
       return;
     }
-    setNumber(record.number);
     if (record.draft) {
       setSaved({ header, rows });
-      if (!number) window.history.replaceState(null, "", entryHref("purchase", { orderNumber: record.number }));
+      if (!number) bindDraft(entryHref("purchase", { orderNumber: record.number }));
     } else {
-      router.replace(entryHref("orders", { status: "received", recordId: record.number }));
+      finish(page.id, entryHref("orders", { status: "received", recordId: record.number }));
     }
   }
 
@@ -149,7 +164,10 @@ export function PurchaseForm() {
     {order.number} 已入库。<IntentLink href={entryHref("orders", { status: "received", recordId: order.number })}>查看采购单</IntentLink>
   </div>;
 
-  return <div className="purchase-form" ref={desk}>
+  return <div className="purchase-form" ref={desk}
+    onInputCapture={event => {
+      if ((event.target as HTMLElement).closest("dialog")) setEditingDialog(true);
+    }}>
     <div className="purchase-head desk-fields">
       <label>供应商<Choice label="供应商" options={suppliers} value={header.supplier} onChange={supplier => setHeader({ ...header, supplier })} /></label>
       <label>入库仓库<Choice label="入库仓库" options={warehouseOptions} value={header.warehouse} onChange={warehouse => setHeader({ ...header, warehouse })} /></label>
@@ -169,6 +187,7 @@ export function PurchaseForm() {
         <div className="purchase-scan">
           <ScanLine size={17} aria-hidden />
           <input ref={scan} aria-label="连续扫描 SN" placeholder="扫描 SN，回车连续录入" autoComplete="off" onPaste={paste}
+            value={scanned} onChange={event => setScanned(event.target.value)}
             onKeyDown={event => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) appendScan(event.currentTarget.value.trim());
             }} />
@@ -224,7 +243,7 @@ export function PurchaseForm() {
       })}</tbody>
     </table>
     <div className="purchase-tail">
-      <IntentLink href={entryHref("orders")}><ArrowLeft size={15} />采购订单</IntentLink>
+      <IntentLink href={resume("orders")} scroll={false}><ArrowLeft size={15} />采购订单</IntentLink>
       {order && <IntentLink href={entryHref("pending", { orderNumber: order.number })}>待入库 · {order.number}</IntentLink>}
       {saved && <button type="button" onClick={() => setPanel("restore")}>恢复草稿</button>}
       {justSaved && <span role="status">草稿已保留在本次预览中，刷新后重置</span>}
@@ -235,7 +254,7 @@ export function PurchaseForm() {
       <button type="button" className="desk-secondary" onClick={() => save("draft")} disabled={justSaved}>{justSaved ? "草稿已暂存" : "保存草稿"}</button>
       <button type="button" className="button button-primary work-action" onClick={review}>核对单据</button>
     </footer>
-    {panel === "product" && <EditProduct line={rows.find(row => editing.includes(row.id))} count={editing.length} close={close}
+    {panel === "product" && <EditProduct line={rows.find(row => editing.includes(row.id))} count={editing.length} close={close} changed={() => setEditingDialog(true)}
       apply={(product, note) => {
         if (editing.length) {
           replace(rows.map(row => editing.includes(row.id) ? { ...product, id: row.id, sn: row.sn, code: row.code,
@@ -247,7 +266,7 @@ export function PurchaseForm() {
           focusRow(row.id, "sn");
         }
       }} />}
-    {panel === "paste" && <PasteDevices preset={rows[0]} input={pasted} close={close} add={items => {
+    {panel === "paste" && <PasteDevices preset={rows[0]} input={pasted} close={close} changed={() => setEditingDialog(true)} add={items => {
       const batch = items.map(item => ({ ...item, id: next.current++ }));
       const useFirst = rows.length === 1 && !rows[0].sn && !rows[0].code;
       replace(useFirst ? batch : [...rows, ...batch]);
@@ -261,7 +280,7 @@ export function PurchaseForm() {
     {panel === "restore" && saved && <ActionDialog title="恢复草稿" onClose={close} footer={<>
       <button className="desk-secondary" onClick={close}>取消</button>
       <button className="button button-primary work-action" onClick={() => {
-        setRows(saved.rows); setHeader(saved.header); setUndo(undefined); setChecked([]); setInspected(false); close();
+        setRows(saved.rows); setHeader(saved.header); setScanned(""); setUndo(undefined); setChecked([]); setInspected(false); close();
       }}>恢复草稿</button>
     </>}><p>用上次保存的 {saved.rows.length} 行明细和采购信息替换当前内容。</p></ActionDialog>}
     {(panel === "issues" || panel === "draftIssues") && <ActionDialog title={panel === "draftIssues" ? "保存前请检查草稿" : "检查采购单"}

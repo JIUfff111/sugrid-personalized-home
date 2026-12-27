@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState, type AnimationEvent, type ReactNode } from "react";
+import { Activity, Suspense, useCallback, useEffect, useRef, useState, type AnimationEvent, type ReactNode } from "react";
 import { LayoutGrid, Menu, Plus, Search } from "lucide-react";
 import { CompanyEntry, type EntryPhase } from "../logo-motion/CompanyEntry";
 import { Horizon, useMotionPreference } from "./Horizon";
 import { advanceAfterLogo, advanceAfterMotion, type HorizonTransition } from "./arc-transition-state";
 import { inventoryTotal } from "./inventory-totals";
-import { entryHref, resolveEntry, warehouseHref, type EntryKey, type OverlayKey, type OpenEntry } from "./home-entries";
+import { entryHref, resolveEntry, type EntryKey, type OverlayKey, type OpenEntry } from "./home-entries";
 import { WarehousePicker } from "./WarehousePicker";
 import { HomeWorkspace } from "./HomeWorkspace";
 import { EntryDialog } from "./EntryDialog";
+import { WorkPageMenu, useWorkPages } from "./WorkPages";
+import { PagePosition, WorkPanels } from "./WorkPanels";
 
 const navigation = [
   { key: "inventory", label: "在库清单" },
@@ -20,14 +22,16 @@ const navigation = [
 ] as const;
 
 function NavLinks({ current, warehouse, ready = true }: { current?: EntryKey; warehouse: string; ready?: boolean }) {
+  const { resume } = useWorkPages();
   return navigation.map(({ key, label }) => {
     const active = key === current;
-    return <Link key={key} href={warehouseHref(key, warehouse)} prefetch={ready && !active}
+    return <Link key={key} href={resume(key, warehouse)} prefetch={ready && !active} scroll={false}
       className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
   });
 }
 
 function BusinessNav() {
+  const { resume } = useWorkPages();
   const path = usePathname();
   const params = useSearchParams();
   const page = resolveEntry(path, params);
@@ -41,7 +45,7 @@ function BusinessNav() {
   ] as const;
   return routes.map(({ key, label, related }) => {
     const active = key === page || related.some(entry => entry === page);
-    return <Link key={key} href={warehouseHref(key, params.get("warehouseId") || "")} prefetch={false}
+    return <Link key={key} href={resume(key, params.get("warehouseId") || "")} prefetch={false} scroll={key !== "inventory" && key !== "orders"}
       className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
   });
 }
@@ -85,10 +89,10 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
     <header className="topbar" ref={bar}>
       <div className="topbar-glass" ref={glass} aria-hidden="true" />
       <div className="topbar-inner">
-        <div className="brand">{brand}{business && <Link href="/original-home" aria-label="返回经营总览" />}</div>
+        <div className="brand">{brand}{business && <Link href="/original-home" scroll={false} aria-label="返回经营总览" />}</div>
         <nav className="topnav" aria-label="主导航" inert={!ready}>
           {business ? <>
-            <Link href="/original-home" className="topnav-item">经营总览</Link>
+            <Link href="/original-home" scroll={false} className="topnav-item">经营总览</Link>
             <Suspense fallback={<NavLinks warehouse="" ready={false} />}><BusinessNav /></Suspense>
           </> : <>
             <button type="button" className="topnav-item is-current" aria-current="page"
@@ -113,6 +117,7 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
               {!motion && <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>}
             </svg>
           </button>}
+          <WorkPageMenu overview={!business} />
           <span className="demo-tag">演示数据</span>
           {!business && <span className="mobile-current">经营总览</span>}
           <button className="icon-button mobile-search-button" type="button" aria-label="搜索库存"
@@ -126,6 +131,7 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
 }
 
 export default function OriginalHomeRow({ children }: { children: ReactNode }) {
+  const { resume, selectWarehouse } = useWorkPages();
   const pathname = usePathname();
   const router = useRouter();
   const signIn = pathname === "/" || pathname === "/login" || pathname === "/register";
@@ -162,7 +168,7 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
       setPanel({ key, warehouse: scope || "" });
       return;
     }
-    router.push(orderNumber ? entryHref(key, { orderNumber }) : warehouseHref(key, warehouse));
+    router.push(orderNumber ? entryHref(key, { orderNumber }) : resume(key, warehouse));
   };
   const total = inventoryTotal(warehouse);
 
@@ -202,11 +208,11 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
         </>}
       />
       <main inert={!ready}>
-        {!business && <>
+        <Activity mode={business ? "hidden" : "visible"}><PagePosition>
           <section className="hero" aria-label="库存概况">
             <div className="scope-line">
               <h1 ref={heading} tabIndex={-1}>在库设备</h1>
-              <WarehousePicker value={warehouse} onChange={onWarehouse} />
+              <WarehousePicker value={warehouse} onChange={value => { onWarehouse(value); selectWarehouse(value); }} />
             </div>
             <div className="total" aria-live="polite"><strong>{total.toLocaleString("zh-CN")}</strong><span>台</span></div>
             <button className="button button-primary" type="button" onClick={() => open("purchase")}>
@@ -214,7 +220,8 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
             </button>
           </section>
           <HomeWorkspace open={open} />
-        </>}
+        </PagePosition></Activity>
+        <Suspense fallback={null}><WorkPanels /></Suspense>
         {children}
       </main>
       {panel && <EntryDialog key={panel.key} current={panel.key} warehouse={panel.warehouse} onClose={() => setPanel(null)} />}

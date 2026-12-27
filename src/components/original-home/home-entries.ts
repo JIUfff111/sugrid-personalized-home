@@ -80,6 +80,39 @@ export function resolveEntry(path: string, query: Pick<URLSearchParams, "get">):
   return (Object.keys(entries) as EntryKey[]).find(key => entries[key].path === path);
 }
 
+export function isWorkPage(entry: EntryKey) {
+  return entry === "inventory" || entry === "devices" || entry === "orders" || entry === "pending" || entry === "purchase";
+}
+
+export type WorkTarget = { entry: EntryKey; href: string; id: string; title: string };
+
+// A list's filters change its address, while a draft number identifies a separate editor.
+export function workTarget(href: string): WorkTarget | undefined {
+  const [path, query] = href.split("?");
+  if (path !== "/inventory" && path !== "/inventory/movements" && path !== "/orders") return;
+  const params = new URLSearchParams(query);
+  const entry = resolveEntry(path, params);
+  if (!entry || !isWorkPage(entry)) return;
+  const url = params.size ? `${path}?${params}` : path;
+  if (entry === "purchase") {
+    const number = params.get("orderNumber");
+    if (number) return { entry, href: url, id: `draft:${number}`, title: number };
+    // A supplier or SKU shortcut starts a specific order. Never reuse a form
+    // that was initialized for a different supplier, product or warehouse.
+    const supplier = params.get("supplier");
+    const sku = params.get("manualSkuId");
+    const warehouse = params.get("warehouseId");
+    if (supplier || sku || warehouse) {
+      const id = `purchase:${JSON.stringify([supplier, sku, warehouse])}`;
+      const source = supplier || (sku ? `SKU ${sku}` : warehouse);
+      return { entry, href: url, id, title: `采购 · ${source}` };
+    }
+    return { entry, href: url, id: "purchase", title: entries.purchase.label };
+  }
+  if (entry === "inventory" || entry === "devices") return { entry, href: url, id: "inventory", title: "库存清单" };
+  return { entry, href: url, id: "orders", title: entries.orders.label };
+}
+
 export const shortcuts = ["sale", "transfer", "rental", "service", "apps"] as const;
 export const allApps = { icon: LayoutGrid, label: "全部应用" };
 

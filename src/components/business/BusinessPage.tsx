@@ -2,7 +2,9 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useContext } from "react";
 import { useSearchParams } from "next/navigation";
+import { PageRoute, WorkPageStrip } from "../original-home/WorkPages";
 import { entries, groups, warehouseHref, type EntryKey } from "../original-home/home-entries";
 import { warehouseOptions } from "../original-home/inventory-totals";
 import { useInventoryPreview } from "./use-inventory-preview";
@@ -63,15 +65,20 @@ function WorkContent({ entry, warehouse }: { entry: EntryKey; warehouse: string 
 
 export function BusinessPage({ entry }: { entry: EntryKey }) {
   const params = useSearchParams();
+  return <PageContent entry={entry} params={params} />;
+}
+
+export function PageContent({ entry, params }: { entry: EntryKey; params: Pick<URLSearchParams, "get"> }) {
+  const route = useContext(PageRoute);
   const warehouse = warehouseOptions.find(name => name === params.get("warehouseId")) || "";
   const inventory = entry === "inventory" || entry === "devices" || entry === "history";
-  const title = entry === "inventory" || entry === "devices" ? "库存清单" : entries[entry].label;
+  const title = route?.page.title ?? entries[entry].label;
 
   return (
     <div className="page work-page">
       <header className="work-heading">
         <div className="work-title">
-          <h1>{title}</h1>
+          {route ? <WorkPageStrip title={title} /> : <h1>{title}</h1>}
           {(inventory || entry === "analysis") && <StockWarehousePicker value={warehouse} />}
         </div>
         <SectionLinks entry={entry} warehouse={warehouse} />
@@ -80,7 +87,7 @@ export function BusinessPage({ entry }: { entry: EntryKey }) {
         <WorkContent entry={entry} warehouse={warehouse} />
       </section>
       <footer className="work-footer">
-        <Link href="/original-home">经营总览</Link>
+        <Link href="/original-home" scroll={false}>经营总览</Link>
         <span>演示数据</span>
       </footer>
     </div>

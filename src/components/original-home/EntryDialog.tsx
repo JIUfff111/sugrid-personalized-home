@@ -1,7 +1,8 @@
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Bell, ChevronRight, Search, X } from "lucide-react";
-import { alerts, allApps, entries, entryHref, groups, warehouseHref, type OverlayKey } from "./home-entries";
+import { alerts, allApps, entries, entryHref, groups, type OverlayKey } from "./home-entries";
+import { useWorkPages } from "./WorkPages";
 import { findDevices } from "./inventory-totals";
 import { IntentLink } from "./IntentLink";
 
@@ -46,6 +47,7 @@ export function EntryDialog({ current, warehouse, onClose }: {
   current: OverlayKey; warehouse: string; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const { resume } = useWorkPages();
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
@@ -82,7 +84,7 @@ export function EntryDialog({ current, warehouse, onClose }: {
                 <h3><Icon size={19} aria-hidden="true" />{title}</h3>
                 <div>
                   {items.map(key => (
-                    <IntentLink key={key} href={warehouseHref(key, warehouse)} onNavigate={onClose}>
+                    <IntentLink key={key} href={resume(key, warehouse)} onNavigate={onClose}>
                       {entries[key].label}<ChevronRight size={15} aria-hidden="true" />
                     </IntentLink>
                   ))}

@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { entryHref } from "../original-home/home-entries";
+import { PageRoute, useWorkPages } from "../original-home/WorkPages";
 import { IntentLink } from "../original-home/IntentLink";
 import { useInventoryPreview } from "./use-inventory-preview";
 import { BatchLabels } from "./BatchLabels";
@@ -19,10 +20,14 @@ import { deletePurchaseDraft, usePurchaseOrders } from "./use-purchase-preview";
 
 type TradeEntry = "orders" | "pending" | "purchase" | "sale" | "records" | "returns";
 
-export function TradeDesk({ entry }: { entry: TradeEntry }) {
+function SalePage() {
   const params = useSearchParams();
-  if (entry === "purchase") return <PurchaseForm key={params.toString()} />;
-  if (entry === "sale") return <DocumentForm key={params.toString()} />;
+  return <DocumentForm key={params.toString()} />;
+}
+
+export function TradeDesk({ entry }: { entry: TradeEntry }) {
+  if (entry === "purchase") return <PurchaseForm />;
+  if (entry === "sale") return <SalePage />;
   if (entry === "records") return <SalesRecords />;
   if (entry === "returns") return <SupplierReturns />;
   return <PurchaseOrders entry={entry} />;
@@ -37,7 +42,8 @@ function matchesMachine(item: Purchase["items"][number], term: string) {
 }
 
 function PurchaseOrders({ entry }: { entry: "orders" | "pending" }) {
-  const params = useSearchParams();
+  const { params } = useContext(PageRoute)!;
+  const { state, finish } = useWorkPages();
   const orders = usePurchaseOrders();
   const [deleted, setDeleted] = useState("");
   const [search, setSearch] = useState(params.get("search") || params.get("sn") || "");
@@ -51,6 +57,7 @@ function PurchaseOrders({ entry }: { entry: "orders" | "pending" }) {
   const term = search.trim().toLowerCase();
   const number = params.get("orderNumber") || params.get("recordId");
   const selected = orders.find(row => row.number === number);
+  const editing = state.pages.find(page => page.id === `draft:${number}`);
   const receivedOnly = entry === "orders" && params.get("status") === "received";
   const rows = orders.filter(row => {
     if (entry === "pending" && !row.draft || receivedOnly && row.draft) return false;
@@ -132,7 +139,8 @@ function PurchaseOrders({ entry }: { entry: "orders" | "pending" }) {
       })}</tbody>
     </table>
     {!rows.length && <TradeEmpty reset={reset} />}
-    {number && (selected ? <PurchaseDetail key={number} order={selected} term={term} close={close} remove={() => {
+    {number && (selected ? <PurchaseDetail key={number} order={selected} term={term} close={close} dirty={!!editing?.dirty} remove={() => {
+      if (editing) finish(editing.id);
       deletePurchaseDraft(selected);
       setDeleted(selected.number);
       close();
@@ -141,7 +149,9 @@ function PurchaseOrders({ entry }: { entry: "orders" | "pending" }) {
   </>;
 }
 
-function PurchaseDetail({ order, term, close, remove }: { order: Purchase; term: string; close: () => void; remove: () => void }) {
+function PurchaseDetail({ order, term, close, remove, dirty }: {
+  order: Purchase; term: string; close: () => void; remove: () => void; dirty: boolean;
+}) {
   const [search, setSearch] = useState(order.items.some(item => matchesMachine(item, term)) ? term : "");
   const [action, setAction] = useState<"delete" | "labels">();
   const items = order.items.filter(item => matchesMachine(item, search.trim().toLowerCase()));
@@ -156,6 +166,7 @@ function PurchaseDetail({ order, term, close, remove }: { order: Purchase; term:
   </>}>
     <p className="trade-scope">{order.number} · {order.supplier} · {order.warehouse}，整单 {order.quantity} 台，采购金额 ¥{order.amount}。</p>
     <p className="desk-note">确认后将从本次预览的采购订单与待入库清单中移除整张草稿。</p>
+    {dirty && <p className="desk-note">此单有未保存的修改，删除草稿将同时放弃这些修改并关闭工作页。</p>}
   </ActionDialog>;
   return (
     <ActionDialog wide title={`采购单 ${order.number}`} onClose={close} footer={order.draft ? <>

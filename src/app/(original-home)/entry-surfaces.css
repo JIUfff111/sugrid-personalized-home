@@ -1,5 +1,5 @@
 /* The two floating surfaces share the pale edge and reflected sky of the home rail. */
-.scope-options, .home-dialog {
+.scope-options, .home-dialog, .work-menu {
   color: var(--content-text);
   border: 1px solid var(--sheet-edge);
   background: linear-gradient(165deg, var(--sheet-tint), var(--sheet-base) 180px);

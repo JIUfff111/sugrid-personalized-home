@@ -1,0 +1,56 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Activity, memo, useLayoutEffect, useRef, type ReactNode } from "react";
+import { workTarget } from "./home-entries";
+import { PageRoute, useWorkPages } from "./WorkPages";
+import { visitPage, type WorkPage } from "./work-pages";
+
+const BusinessPage = dynamic(() => import("../business/BusinessPage").then(module => module.PageContent));
+
+// Activity keeps DOM inputs and table scrolling intact. The window scroll and
+// focus are shared by the entire document, so restore them on reactivation.
+export function PagePosition({ children }: { children: ReactNode }) {
+  const top = useRef(0);
+  const field = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const position = top.current;
+    function restore() {
+      window.scrollTo({ top: position, behavior: "instant" });
+      if (!document.querySelector("dialog[open]")) field.current?.focus({ preventScroll: true });
+    }
+    restore();
+    const frame = requestAnimationFrame(restore);
+    const remember = () => { top.current = window.scrollY; };
+    window.addEventListener("scroll", remember, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", remember);
+    };
+  }, []);
+
+  return <div onFocusCapture={event => {
+    if (event.target.matches("input:not([type=checkbox]), textarea") && !event.target.closest("dialog")) field.current = event.target;
+  }}>{children}</div>;
+}
+
+const Panel = memo(function Panel({ page }: { page: WorkPage }) {
+  const params = new URLSearchParams(page.href.split("?")[1]);
+  return <PageRoute value={{ page, params }}>
+    <PagePosition><BusinessPage entry={page.entry} params={params} /></PagePosition>
+  </PageRoute>;
+});
+
+export function WorkPanels() {
+  const path = usePathname();
+  const query = useSearchParams().toString();
+  const href = query ? `${path}?${query}` : path;
+  const { state, navigate } = useWorkPages();
+  const { pages, current } = visitPage(state, workTarget(href));
+  useLayoutEffect(() => navigate(href), [href, navigate]);
+
+  return pages.map(page => page.mounted && <Activity key={page.position} mode={page.id === current ? "visible" : "hidden"}>
+    <Panel page={page} />
+  </Activity>);
+}

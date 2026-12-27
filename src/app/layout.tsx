@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import OriginalHomeRow from "@/components/original-home/OriginalHomeRow";
+import { WorkPagesProvider } from "@/components/original-home/WorkPages";
 import "@fontsource/dm-sans/400.css";
 import "@fontsource/dm-sans/500.css";
 import "@fontsource/dm-sans/600.css";
@@ -12,6 +13,7 @@ import "./(original-home)/original-home-theme.css";
 import "./(original-home)/v2-globals.css";
 import "./(original-home)/workspace.css";
 import "./(original-home)/entry-surfaces.css";
+import "./(original-home)/work-pages.css";
 import "./(logo-motion)/entry.css";
 import "./arc-transition.css";
 
@@ -25,7 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="zh-CN">
       <body>
-        <OriginalHomeRow>{children}</OriginalHomeRow>
+        <WorkPagesProvider><OriginalHomeRow>{children}</OriginalHomeRow></WorkPagesProvider>
       </body>
     </html>
   );
