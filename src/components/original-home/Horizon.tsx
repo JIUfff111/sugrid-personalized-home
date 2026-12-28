@@ -13,8 +13,7 @@ export function useMotionPreference() {
 }
 
 /** A single specular reflection rotates about the centre of the glass sphere. */
-export function Horizon({ compact, motion, transition }: {
-  compact: boolean;
+export function Horizon({ motion, transition }: {
   motion: boolean;
   transition: HorizonTransition;
 }) {
@@ -25,7 +24,7 @@ export function Horizon({ compact, motion, transition }: {
 
   useEffect(() => {
     const glow = afterglow.current;
-    if (compact || !settled || !glow) return;
+    if (!settled || !glow) return;
     let previous = -1;
     const updateGlow = () => {
       const opacity = Math.min(1, Math.max(0, window.scrollY / 280));
@@ -36,12 +35,12 @@ export function Horizon({ compact, motion, transition }: {
     updateGlow();
     window.addEventListener("scroll", updateGlow, { passive: true });
     return () => window.removeEventListener("scroll", updateGlow);
-  }, [compact, settled]);
+  }, [settled]);
 
   useEffect(() => {
     const el = stage.current;
     const spot = reflection.current;
-    if (!motion || compact || !el || !spot) return;
+    if (!motion || !el || !spot) return;
     let height = el.offsetHeight;
     const resize = () => { height = el.offsetHeight; };
     const centre = () => { spot.style.removeProperty("--glint"); };
@@ -58,9 +57,9 @@ export function Horizon({ compact, motion, transition }: {
       document.documentElement.removeEventListener("pointerleave", centre);
       centre();
     };
-  }, [motion, compact]);
+  }, [motion]);
   return (
-    <div className={compact ? "horizon compact-sky" : "horizon"} ref={stage} data-motion={motion}
+    <div className="horizon" ref={stage} data-motion={motion}
       data-horizon-transition={transition} aria-hidden="true">
       <div className="sky">
         {!settled && <svg className="arc-surface" viewBox="0 0 1440 640" preserveAspectRatio="none">
@@ -78,9 +77,9 @@ export function Horizon({ compact, motion, transition }: {
           <image className="arc-image arc-image-narrow" href="/optics/horizon-narrow.webp" width="1440" height="640"
             preserveAspectRatio="none" mask="url(#arc-surface-mask)" />
         </svg>}
-        {!compact && <div className="glass-light"><div className="reflection" ref={reflection}><i /></div></div>}
+        <div className="glass-light"><div className="reflection" ref={reflection}><i /></div></div>
       </div>
-      {!compact && <div className="afterglow" ref={afterglow} />}
+      <div className="afterglow" ref={afterglow} />
     </div>
   );
 }

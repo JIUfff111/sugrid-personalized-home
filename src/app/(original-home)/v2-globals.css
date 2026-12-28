@@ -79,8 +79,6 @@ main { position: relative; }
 .reflection i::before { top: 50%; width: 92px; height: 17px; background: radial-gradient(ellipse,#fff 10%, #fbe6ddce 28%, #fbc4aa65 45%, transparent 70%); filter: blur(2.5px); transform: translate(-50%, -50%) rotate(1deg); }
 .reflection i::after { top: 50%; width: 82px; height: 7px; background: radial-gradient(ellipse,white 18%,#fff9efb0 38%, transparent 69%); filter: blur(.9px); }
 .afterglow { position: absolute; top: 70%; height: min(610px, 98%); width: 100%; opacity: 0; background: radial-gradient(ellipse 68% 48% at 51% 47%, #1175ea 3%, #399afe 40%, #b4d9fb 72%, transparent 100%); }
-.compact-sky { height: 425px; }
-.compact-sky .sky::before { background-size: 136% 100%; }
 /* The glass follows scroll distance. Foreground colors ease to either readable endpoint. */
 .topbar {
   position: sticky;
@@ -106,6 +104,7 @@ main { position: relative; }
 .topbar::before { content: ""; backdrop-filter: blur(14px); transition: opacity 140ms ease-out; }
 .topbar[data-scrolled]::before { opacity: 1; }
 .topbar-glass {
+  opacity: var(--mast-tint, 0);
   background: color-mix(in srgb, var(--mast-glass) 92%, transparent);
   transition: opacity 260ms ease-out;
 }
@@ -721,7 +720,6 @@ main { position: relative; }
 .qty { white-space:nowrap; }
 .mobile-order { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
-.compact-sky .sky::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 55% 52% at 7% 38%,#102255a8 5%,transparent 72%); }
 .view-head .active-filter { margin-top: 6px; }
 .view-head .button-primary { border-radius: 22px; background: linear-gradient(112deg, #14275e,#1163c9); box-shadow: inset 0 1px 2px #fff3, 0 2px 8px #0c2f6d25; }
 .drawer { background: radial-gradient(ellipse 94% 26% at 42% 0%,#c5e0ff,#f7fbff 90%,transparent),white; }

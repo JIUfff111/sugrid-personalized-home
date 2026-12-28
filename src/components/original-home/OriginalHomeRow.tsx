@@ -6,6 +6,7 @@ import { Activity, Suspense, useCallback, useEffect, useRef, useState, type Anim
 import { LayoutGrid, Menu, Plus, Search } from "lucide-react";
 import { CompanyEntry, type EntryPhase } from "../logo-motion/CompanyEntry";
 import { Horizon, useMotionPreference } from "./Horizon";
+import { mastAppearance } from "./mast-appearance";
 import { advanceAfterLogo, advanceAfterMotion, type HorizonTransition } from "./arc-transition-state";
 import { inventoryTotal } from "./inventory-totals";
 import { entryHref, resolveEntry, type EntryKey, type OverlayKey, type OpenEntry } from "./home-entries";
@@ -69,24 +70,21 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
     const layer = glass.current;
     if (!ready || !header || !layer) return;
 
-    const fadeStart = 12;
-    const fadeEnd = 200;
+    let light = header.hasAttribute("data-mast-light");
     let previous = -1;
     const updateMast = () => {
-      const scroll = Math.min(fadeEnd, Math.max(fadeStart, window.scrollY));
-      if (previous === scroll) return;
-      // Obscure passing text before it reaches the logo. Fade the tint over the longer range.
-      header.toggleAttribute("data-scrolled", scroll > fadeStart);
-      layer.style.opacity = String((scroll - fadeStart) / (fadeEnd - fadeStart));
-      // Keep an overlap so small reversals don't restart the ink transition.
-      if (scroll >= 100) header.toggleAttribute("data-mast-light", true);
-      else if (scroll <= 82) header.toggleAttribute("data-mast-light", false);
-      previous = scroll;
+      const next = mastAppearance(window.scrollY, light, business);
+      if (previous === next.opacity) return;
+      light = next.light;
+      header.toggleAttribute("data-scrolled", next.opacity > 0);
+      header.toggleAttribute("data-mast-light", light);
+      layer.style.setProperty("--mast-tint", String(next.opacity));
+      previous = next.opacity;
     };
     updateMast();
     window.addEventListener("scroll", updateMast, { passive: true });
     return () => window.removeEventListener("scroll", updateMast);
-  }, [ready]);
+  }, [ready, business]);
 
   return (
     <header className="topbar" ref={bar} data-workspace={showPages || undefined}>
@@ -207,7 +205,7 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
     <div className="app" data-entry={phase} data-arc={business ? "direct" : arc} data-business={business || undefined}
       data-force-motion={forceTransitionMotion ? "true" : undefined}
       ref={surface} onAnimationEnd={advanceArc}>
-      <Horizon compact={business} motion={ready && motion} transition={business ? "direct" : arc} />
+      {!business && <Horizon motion={ready && motion} transition={arc} />}
       <span className="arc-reveal-timeline" aria-hidden="true" />
       <TopBar open={open} business={business} warehouse={warehouse} motion={motion} onToggleMotion={() => setMotionOverride(!motion)} ready={ready}
         brand={<>

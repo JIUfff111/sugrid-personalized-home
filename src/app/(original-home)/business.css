@@ -1,17 +1,47 @@
-/* A shallower crop of the same horizon leaves the desk visible above the fold. */
 html:has(.app[data-business]) { scroll-padding-top: 114px; }
-.app[data-business] { --mast: 60px; }
-.app[data-business] main { --mast: 106px; }
-[data-business] .compact-sky { height: 260px; }
+.app[data-business] {
+  --mast: 60px;
+  --sheet-gap: 16px;
+  --work-mast: calc(var(--mast) + 46px);
+  --sheet-top: calc(var(--work-mast) + var(--sheet-gap));
+}
+.app[data-business], [data-business] .topbar-glass {
+  /* The brightest reflections sit at the edge of the sheet, below both rows of type. */
+  background-image:
+    radial-gradient(ellipse 38% 28px at 71% var(--sheet-top), color-mix(in srgb, var(--blue-glow) 45%, transparent), transparent),
+    radial-gradient(ellipse 62% 94px at 27% var(--sheet-top), color-mix(in srgb, var(--blue-bright) 62%, transparent), transparent),
+    radial-gradient(ellipse 52% 125px at 92% -30px, color-mix(in srgb, var(--blue-glow) 17%, transparent), transparent),
+    linear-gradient(var(--sky-deep), var(--navy-bridge) calc(var(--work-mast) - 8px),
+      color-mix(in srgb, var(--navy-bridge) 87%, var(--ice)) var(--sheet-top),
+      var(--ice) calc(var(--sheet-top) + 59px), var(--mist) calc(var(--sheet-top) + 110px));
+  background-size: 100% calc(var(--sheet-top) + 110px);
+  background-repeat: no-repeat;
+}
+.app[data-business] main { --mast: var(--work-mast); }
+/* Mask the sky and its mist together so their lower edges never separate. */
+[data-business] .topbar::before { content: none; }
+[data-business] .topbar-glass {
+  --mast-fade: var(--sheet-gap);
+  mask-image: linear-gradient(#000 calc(100% - var(--mast-fade)), transparent);
+  opacity: 1;
+}
+[data-business] .topbar-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--mast-glass);
+  opacity: var(--mast-tint, 0);
+  transition: opacity 340ms ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-business] .topbar .topbar-glass::before { transition-duration: 260ms !important; }
+}
+[data-business] .topbar:not([data-mast-light]) .work-rail::after {
+  box-shadow: 0 0 5px var(--ice), 0 6px 14px 3px color-mix(in srgb, var(--blue-glow) 52%, transparent);
+}
 [data-business] .topbar-inner { width: min(96%, 1580px); padding: 0 5px; grid-template-columns: auto 1fr auto; gap: 10px; }
 [data-business] .topnav { justify-content: center; gap: clamp(2px, .45vw, 10px); }
 [data-business] .topnav-item { font-size: 14px; padding-inline: clamp(8px, .95vw, 15px); height: 34px; }
-[data-business] .compact-sky .sky::before { background-size: 122% 100%; }
-[data-business] .compact-sky .sky::after {
-  background: linear-gradient(180deg, transparent 45%, var(--mist) 100%),
-    radial-gradient(ellipse 62% 46% at 88% 36%, rgb(11 34 85 / 62%), transparent 90%),
-    radial-gradient(ellipse 52% 42% at 8% 35%, rgb(11 34 85 / 60%), transparent 90%);
-}
 [data-business] .brand { position: relative; width: fit-content; }
 [data-business] .brand > a { position: absolute; inset: 0; border-radius: 9px; }
 [data-business] .business-apps { border-radius: 50%; }
@@ -19,7 +49,7 @@ html:has(.app[data-business]) { scroll-padding-top: 114px; }
   --gutter: clamp(16px, 1.55vw, 26px);
   width: min(96%, 1580px);
   color: var(--content-text);
-  padding: 16px 0 20px;
+  padding: var(--sheet-gap) 0 20px;
 }
 .work-totals, .work-links, .work-footer, .work-toolbar, .work-tabs, .work-tool,
 .work-document header, .work-document footer, .work-document header :is(button, a) {
@@ -192,9 +222,8 @@ td.stock-cost { color: var(--content-strong); font-weight: 500; font-size: 15px;
   .work-totals dt { font-size: 12px; }
 }
 @media (max-width: 700px) {
-  .app[data-business] { --mast: 56px; }
-  .app[data-business] main { --mast: 102px; }
-  .app[data-business] .page.work-page { width: 95%; padding-top: 9px; --gutter: 13px; }
+  .app[data-business] { --mast: 56px; --sheet-gap: 9px; }
+  .app[data-business] .page.work-page { width: 95%; padding-top: var(--sheet-gap); --gutter: 13px; }
   .work-totals { gap: 40px; justify-content: space-between; }
   .work-sheet { border-radius: 16px; }
   .work-toolbar .list-search { width: 100%; order: 3; margin: 0; }

@@ -1,10 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mastAppearance } from "../src/components/original-home/mast-appearance.ts";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts, workTarget } from "../src/components/original-home/home-entries.ts";
 import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
 import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
+
+test("sticky work tabs keep contrasting ink over the sheet in both scroll directions", () => {
+  assert.deepEqual(mastAppearance(0, true, true), { light: false, opacity: 0 });
+  let light = false;
+  for (const scroll of [40, 69, 99, 100, 200, 310, 110, 85, 82, 45, 0]) {
+    const next = mastAppearance(scroll, light, true);
+    assert.ok(next.light ? next.opacity > 0.8 : next.opacity < 0.15);
+    if (scroll === 99 || scroll === 82) assert.equal(next.light, false);
+    if (scroll === 100 || scroll === 85) assert.equal(next.light, true);
+    light = next.light;
+  }
+  assert.deepEqual(mastAppearance(250, false, true), { light: true, opacity: 1 });
+  assert.equal(mastAppearance(106, false, false).opacity, 0.5);
+});
 
 test("one list keeps all inventory conditions and the purchase list stays separate from each editor", () => {
   const inventory = workTarget("/inventory?status=all&sn=SC-1028&sn=SC-1251&page=2");

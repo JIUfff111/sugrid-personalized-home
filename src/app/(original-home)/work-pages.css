@@ -82,7 +82,7 @@
   border-radius: 2px;
   background: var(--mast-foreground);
   box-shadow: 0 0 6px color-mix(in srgb, var(--ice) 70%, transparent);
-  transition: transform .26s cubic-bezier(.22,.74,.26,1), width .22s ease-out, opacity .16s, background-color .22s;
+  transition: transform .26s cubic-bezier(.22,.74,.26,1), width .22s ease-out, opacity .16s, background-color .22s, box-shadow .22s;
 }
 .work-rail:has([data-current])::after { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
