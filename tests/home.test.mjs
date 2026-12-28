@@ -41,6 +41,22 @@ test("all entry points use the shared workspace, preserving the intended list al
   assert.equal(workTarget("/transfers").id, "transfer");
 });
 
+test("rapid tab changes keep the highlighted page visible and reuse mounted panels in opening order", () => {
+  const targets = ["inventory", "analysis", "history"].map(key => workTarget(entryHref(key)));
+  let state = restorePages(targets);
+  for (const index of [0, 1, 2, 0, 2, 1, 0]) {
+    const target = targets[index];
+    state = visitPage(state, target);
+    assert.equal(visiblePages(state.pages, 1)[0].id, target.id);
+    assert.deepEqual(visiblePages(state.pages, 3).map(page => page.position), [0, 1, 2]);
+    assert.equal(visitPage(state, target), state);
+  }
+  assert.ok(state.pages.every(page => page.mounted));
+  const filtered = visitPage(state, workTarget("/inventory?status=renting"));
+  assert.equal(filtered.current, state.current);
+  assert.equal(filtered.pages[0].position, state.pages[0].position);
+});
+
 test("a filtered rental, a paused dialog and a sales draft survive switching and overflow", () => {
   const rental = workTarget("/rental?view=machines&search=TPX1G1110&orderKey=order%3AZL-1062&sn=TPX1G1110");
   let state = visitPage(restorePages([]), rental);

@@ -187,6 +187,24 @@ export function WorkPageStrip({ overview, children }: { overview: boolean; child
     observer.observe(container);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const container = rail.current;
+    const selected = container?.querySelector<HTMLElement>("[data-current]");
+    if (!container || !selected) return;
+    // The active item can move when labels, badges or the warehouse picker resize.
+    const align = () => {
+      const left = selected.offsetLeft;
+      const width = selected.offsetWidth;
+      container.style.setProperty("--tab-left", `${left}px`);
+      container.style.setProperty("--tab-width", `${width}px`);
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    for (const item of container.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [current, pages, capacity]);
+
   return <div className="work-bar">
     <WorkPageMenu overview={overview} />
     <nav className="work-rail" aria-label="打开的工作页" ref={rail}>

@@ -1,3 +1,15 @@
+/* The two sheets dissolve in place. Keep the sticky mast above scrolled rows. */
+::view-transition { pointer-events: none; }
+::view-transition-group(.work-panel) { animation-duration: 220ms; }
+::view-transition-old(.work-panel) { animation: work-leave 155ms ease-out both; }
+::view-transition-new(.work-panel) { animation: work-arrive 220ms cubic-bezier(.22,.65,.32,1) both; }
+@keyframes work-leave { to { opacity: 0; } }
+@keyframes work-arrive { from { opacity: 0; } }
+.topbar[data-workspace] { view-transition-name: work-mast; }
+::view-transition-group(work-mast) { z-index: 1; animation: none; }
+::view-transition-old(work-mast) { display: none; }
+::view-transition-new(work-mast) { animation: none; }
+
 /* The work row follows the same glass and ink transition as the brand. */
 .work-bar, .work-trigger, .work-rail, .work-rail > div, .work-menu-list > div,
 .work-menu-list a, .work-menu footer, .work-find, .work-resume {
@@ -34,8 +46,8 @@
   color: var(--mast-foreground);
 }
 .work-trigger[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
-.work-rail { min-width: 0; flex: 1; gap: 6px; font-size: 15px; line-height: 22px; }
-.work-rail > div { flex: 0 1 auto; position: relative; min-width: 0; height: 44px; gap: 3px; }
+.work-rail { position: relative; min-width: 0; flex: 1; gap: 6px; font-size: 15px; line-height: 22px; --line-start: 10px; }
+.work-rail > div { flex: 0 1 auto; position: relative; min-width: 0; height: 44px; gap: 3px; color: var(--mast-secondary); transition: color .18s; }
 .work-rail > div::before {
   content: "";
   position: absolute;
@@ -56,15 +68,26 @@
 }
 .work-rail :focus-visible { outline-offset: -2px; }
 .work-rail a:hover, .work-rail [data-current] { color: var(--mast-foreground); }
-.work-rail [data-current] { font-weight: 600; transition: color .22s; }
-.work-rail [data-current]::after {
+.work-rail [data-current] { font-weight: 600; }
+.work-rail::after {
   content: "";
   position: absolute;
-  inset: auto 8px 1px 10px;
+  pointer-events: none;
+  left: var(--line-start);
+  bottom: 1px;
+  width: calc(var(--tab-width, 0px) - var(--line-start) - 8px);
+  transform: translateX(var(--tab-left, 0px));
+  opacity: 0;
   height: 2px;
   border-radius: 2px;
-  background: currentColor;
+  background: var(--mast-foreground);
   box-shadow: 0 0 6px color-mix(in srgb, var(--ice) 70%, transparent);
+  transition: transform .26s cubic-bezier(.22,.74,.26,1), width .22s ease-out, opacity .16s, background-color .22s;
+}
+.work-rail:has([data-current])::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .topbar .work-rail > div { transition-duration: 180ms !important; }
+  .topbar .work-rail::after { transition-duration: 210ms !important; }
 }
 .work-unsaved { width: 6px; height: 6px; border-radius: 50%; background: #ffc876; margin-left: 2px; flex: none; }
 [data-mast-light] .work-unsaved { background: #b37210; }
@@ -158,10 +181,9 @@
   .work-bar { gap: 4px; padding-inline: 3px; }
   .work-trigger { gap: 4px; margin-left: -2px; padding-inline: 4px; }
   .work-trigger span, .work-bar .scope::before { display: none; }
-  .work-rail { gap: 4px; }
+  .work-rail { gap: 4px; --line-start: 4px; }
   .work-rail > div { gap: 0; }
   .work-rail a { padding-inline: 5px 2px; }
-  .work-rail [data-current]::after { left: 4px; }
   .work-bar .scope-trigger { margin-inline: 0; font-size: 13px; padding: 5px; gap: 2px; }
   .work-more { padding-inline: 7px; }
   .work-menu { left: 0; }

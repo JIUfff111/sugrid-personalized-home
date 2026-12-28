@@ -58,15 +58,23 @@ html:has(.app[data-business]) { scroll-padding-top: 114px; }
   color: var(--content-muted);
   white-space: nowrap;
   border-radius: 6px;
+  transition: color .16s;
 }
 .work-tabs > :is([aria-current=page],[aria-pressed=true]) { color: var(--content-strong); font-weight: 600; }
-.work-tabs > :is([aria-current=page],[aria-pressed=true])::after {
+.work-tabs > :is(button,a)::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
   height: 2px;
   border-radius: 4px;
   background: linear-gradient(105deg,var(--blue-mid),var(--blue-bright));
+  opacity: 0;
+  transition: opacity .16s;
+}
+.work-tabs > :is([aria-current=page],[aria-pressed=true])::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .work-sheet .work-tabs > :is(button,a),
+  .work-sheet .work-tabs > :is(button,a)::after { transition-duration: 160ms !important; }
 }
 .list-search { margin: 0 0 0 auto; min-height: 40px; width: clamp(200px, 23vw, 310px); gap: 9px; padding-left: 14px; }
 .list-search input { font-size: 13px; }

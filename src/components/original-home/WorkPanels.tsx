@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Activity, memo, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Activity, memo, useLayoutEffect, useRef, ViewTransition, type ReactNode } from "react";
 import { workTarget } from "./home-entries";
 import { PageRoute } from "./page-route";
 import { useWorkPages } from "./WorkPages";
@@ -31,9 +31,12 @@ export function PagePosition({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <div onFocusCapture={event => {
-    if (event.target.matches("input:not([type=checkbox]), textarea") && !event.target.closest("dialog")) field.current = event.target;
-  }}>{children}</div>;
+  // Separate snapshots keep tall and short sheets at their own scroll positions.
+  return <ViewTransition default="none" enter="work-panel" exit="work-panel">
+    <div onFocusCapture={event => {
+      if (event.target.matches("input:not([type=checkbox]), textarea") && !event.target.closest("dialog")) field.current = event.target;
+    }}>{children}</div>
+  </ViewTransition>;
 }
 
 const Panel = memo(function Panel({ page, switchPage }: { page: WorkPage; switchPage: () => void }) {
