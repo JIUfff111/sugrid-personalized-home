@@ -1415,6 +1415,18 @@ function applyVersionedMigrations(db) {
     const result = syncBuiltinSkuCatalog(db, { productType: '手机' });
     console.log(`内置手机 SKU 目录升级：新增 ${result.inserted} 条、补充 ${result.updated} 条、保留 ${result.skipped} 条本地记录`);
   });
+  migrate(45, 'version purchase drafts and record committed operations', () => {
+    add('purchase_orders', 'revision', 'INTEGER NOT NULL DEFAULT 1');
+    add('purchase_items', 'linePosition', 'INTEGER');
+    db.exec(`CREATE TABLE operation_receipts (
+      operationId TEXT PRIMARY KEY NOT NULL,
+      actorId TEXT NOT NULL,
+      action TEXT NOT NULL,
+      requestHash TEXT NOT NULL,
+      result TEXT NOT NULL,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    )`);
+  });
 }
 
 module.exports = { initDatabase };

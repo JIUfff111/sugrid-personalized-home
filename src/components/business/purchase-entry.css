@@ -1,0 +1,49 @@
+.purchase-supplier,
+.purchase-spec label {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 7px;
+  color: var(--content-muted);
+  font-size: 13px;
+}
+
+.purchase-supplier { gap: 5px; font-size: 12px; }
+.purchase-supplier > div,
+.purchase-supplier button[aria-label="新增供应商"],
+.purchase-find,
+.purchase-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.purchase-supplier > div { justify-content: space-between; }
+.purchase-supplier button[aria-label="新增供应商"] { gap: 2px; color: var(--content-text); }
+.purchase-supplier button[aria-label="新增供应商"]:is(:hover,:focus-visible) { color: var(--action-to); }
+.purchase-find { flex-wrap: wrap; gap: 8px 12px; }
+.purchase-find .lookup-field { flex: 1 1 175px; min-width: 0; margin: 0; min-height: 40px; font-size: 14px; }
+.purchase-find .work-tool { white-space: nowrap; }
+.purchase-models.purchase-results {
+  max-height: min(18dvh, 136px);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin: 9px -3px 14px;
+}
+
+.purchase-results button { overflow-wrap: anywhere; text-align: left; }
+.purchase-spec { display: flex; align-items: end; min-width: 0; gap: 5px; }
+.purchase-spec label { flex: 1; }
+.purchase-spec .desk-choice { flex: none; }
+.purchase-spec .desk-choice > button { gap: 3px; font-size: 12px; padding-inline: 7px; }
+.purchase-alert { flex-wrap: wrap; padding: 0 var(--gutter) 12px; color: var(--purchase-error); font-size: 13px; }
+.purchase-progress { color: var(--content-muted); font-size: 13px; }
+.purchase-form .purchase-problem { overflow-wrap: anywhere; }
+.purchase-form .purchase-footer button:disabled { color: var(--content-muted); cursor: default; }
+
+@media (max-width: 740px) {
+  .purchase-spec .desk-choice > button { min-height: 42px; }
+  .purchase-models.purchase-results { max-height: 150px; }
+  .purchase-results button { padding-block: 9px; }
+}

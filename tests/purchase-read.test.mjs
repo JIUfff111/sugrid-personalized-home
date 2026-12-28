@@ -41,7 +41,7 @@ function fixture(t) {
     "@/modules/auth/sessions": { sessionUser: () => identity },
   });
   const route = load("@/app/api/purchase-orders/route");
-  assert.deepEqual(Object.keys(route), ["GET"]);
+  assert.deepEqual(Object.keys(route).sort(), ["DELETE", "GET", "PATCH", "POST"]);
   return async function get(values, expected = 200, role = "admin") {
     identity = role && { role, id: "buyer", status: "active" };
     const request = new Request(`http://localhost/api/purchase-orders?${new URLSearchParams(values)}`);

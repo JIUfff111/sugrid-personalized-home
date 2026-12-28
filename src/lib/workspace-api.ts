@@ -1,5 +1,5 @@
 export class RequestError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly details?: unknown) {
     super(message);
   }
 }
@@ -13,7 +13,7 @@ export async function requestData<T>(path: string, options: RequestInit = {}): P
   }
   if (response.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event("auth-session-invalid"));
   const body = await response.json().catch(() => null);
-  if (!response.ok || !body?.success) throw new RequestError(response.status, body?.error?.message || "服务暂时不可用，请重试");
+  if (!response.ok || !body?.success) throw new RequestError(response.status, body?.error?.message || "服务暂时不可用，请重试", body?.error?.details);
   return body.data as T;
 }
 

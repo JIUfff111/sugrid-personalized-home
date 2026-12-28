@@ -11,6 +11,7 @@ import type { SessionUser } from "@/lib/auth";
 import { allowedAddress, entries, landingPage, warehouseHref, workTarget, type EntryKey } from "./home-entries";
 import { useSession } from "./SessionProvider";
 import { usePageRoute } from "./page-route";
+import { purchasesChanged } from "./use-workspace-data";
 import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
 
 function readSession(sessionKey: string, user: SessionUser) {
@@ -32,8 +33,9 @@ type WorkContext = {
   selectWarehouse: (warehouse: string) => void;
   close: (pages: WorkPage[]) => void;
   change: (id: string, dirty: boolean) => void;
-  saved: (href: string) => void;
-  finish: (id: string, href?: string) => void;
+  saved: (href: string, sourceId: string) => void;
+  finish: (id: string, href?: string, inventoryIds?: string[]) => void;
+  receipt?: { orderId: string; ids: string[] };
 };
 
 const Context = createContext<WorkContext | null>(null);
@@ -56,6 +58,8 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   const { user, sessionKey } = useSession();
   const [workspace, setWorkspace] = useState<Workspace>();
   const [pending, setPending] = useState<WorkPage[]>([]);
+  const [receipt, setReceipt] = useState<WorkContext["receipt"]>();
+  const [completedHref, setCompletedHref] = useState("");
   const [homeScope, selectWarehouse] = useState<string>();
   const initial = useRef<Workspace>(undefined);
   const state = workspace ?? { pages: [] };
@@ -110,26 +114,27 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
 
   function resume(key: EntryKey, warehouse = "") {
     const href = warehouseHref(key, warehouse);
+    // workTarget reuses only the matching new-order form. An unrelated
+    // supplier, model or warehouse tab must never supply the order header.
+    if (key === "purchase") return href;
     const existing = state.pages.find(page => {
       if (page.id === key) return true;
       if (page.entry !== key) return false;
       if (key === "workbook" || page.id === "print-preview") return false;
-      return !page.id.startsWith("draft:");
+      return true;
     });
     if (key === "inventory" && existing && homeScope !== undefined) return scopeInventory(existing.href, homeScope);
-    if (key === "purchase") {
-      if (homeScope !== undefined) return href;
-      return existing?.href ?? href;
-    }
     return existing?.href ?? href;
   }
 
-  function saved(href: string) {
+  function saved(href: string, sourceId: string) {
     const target = workTarget(href);
     if (!target) return;
+    purchasesChanged();
     startTransition(() => {
-      setWorkspace(previous => previous && bindDraft(previous, target));
-      window.history.replaceState(null, "", href);
+      setWorkspace(previous => previous && bindDraft(previous, target, sourceId));
+      const current = workTarget(window.location.pathname + window.location.search);
+      if (current?.id === sourceId) window.history.replaceState(null, "", href);
     });
   }
 
@@ -150,13 +155,27 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
     else discard(pages);
   }
 
-  function finish(id: string, href?: string) {
-    discard(state.pages.filter(page => page.id === id), href);
+  function finish(id: string, href?: string, inventoryIds?: string[]) {
+    const current = workTarget(window.location.pathname + window.location.search);
+    if (href && inventoryIds?.length) {
+      const orderId = new URL(href, window.location.origin).searchParams.get("recordId");
+      if (orderId) setReceipt({ orderId, ids: inventoryIds });
+      setCompletedHref(current?.id === id ? "" : href);
+    }
+    if (inventoryIds || id.startsWith("draft:")) purchasesChanged();
+    startTransition(() => {
+      setWorkspace(previous => previous && removePages(previous, [id]));
+      if (href && current?.id === id) router.replace(href, { scroll: false });
+    });
   }
 
   const unsaved = pending.filter(protectedPage);
-  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, change, finish, pause }}>
+  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, change, finish, pause, receipt }}>
     {children}
+    {completedHref && <div className="session-warning" role="status">采购单已入库
+      <Link href={completedHref} onNavigate={() => setCompletedHref("")}>查看回执</Link>
+      <button type="button" onClick={() => setCompletedHref("")}>关闭</button>
+    </div>}
     {unsaved.length > 0 && <ActionDialog title="关闭未完成的工作页？" onClose={() => setPending([])} footer={<>
       <button className="work-discard" onClick={() => discard(pending)}>放弃修改</button>
       <button className="button button-primary work-action" onClick={() => {

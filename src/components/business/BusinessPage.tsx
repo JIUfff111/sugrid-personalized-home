@@ -32,9 +32,7 @@ function WorkContent({ entry, warehouse }: { entry: EntryKey; warehouse: string 
 export function PageContent() {
   const { user, testMode } = useSession();
   const { page, params } = usePageRoute();
-  const purchasing = page.entry === "orders" || page.entry === "pending";
-  const sampleOrder = !params.has("recordId") && (params.has("orderNumber") || params.get("preview") === "1");
-  const connected = ["account", "inventory", "devices"].includes(page.entry) || (purchasing && !sampleOrder);
+  const connected = ["account", "inventory", "devices", "purchase", "orders", "pending", "suppliers", "sku", "print"].includes(page.entry);
   const preview = !connected && testMode && user?.role === "admin";
   const warehouse = warehouseOptions.find(name => name === params.get("warehouseId")) || "";
   return (

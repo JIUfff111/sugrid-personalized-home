@@ -4,7 +4,7 @@ import { purchaseQuery } from "./query";
 type Order = {
   id: string; purchaseNo: string; supplierOrderNo: string; supplierId: string; supplierName: string;
   purchaseDate: string; warehouseId: string; warehouseName: string | null; purchasedBy: string; purchasedByName: string;
-  isInbounded: number; totalQuantity: number; totalAmount: number;
+  revision: number; isInbounded: number; totalQuantity: number; totalAmount: number;
   remark: string | null; createdAt: string; updatedAt: string;
 };
 type Machine = {
@@ -25,7 +25,7 @@ const orderHeader = `
   SELECT po.id, po.purchaseNo, po.supplierOrderNo, po.supplierId, po.supplierName, po.purchaseDate,
     po.warehouseId, COALESCE(NULLIF(w.name,''), NULLIF(w.warehouseName,''), w.code) AS warehouseName,
     po.purchasedBy, COALESCE(NULLIF(u.realName,''), NULLIF(u.username,''), po.purchasedBy) AS purchasedByName,
-    po.isInbounded, po.totalQuantity, po.totalAmount, po.remark, po.createdAt, po.updatedAt
+    po.revision, po.isInbounded, po.totalQuantity, po.totalAmount, po.remark, po.createdAt, po.updatedAt
   FROM purchase_orders po
     LEFT JOIN warehouses w ON w.id = po.warehouseId
     LEFT JOIN users u ON u.id = po.purchasedBy`;
@@ -51,7 +51,7 @@ export function purchaseDetail(id: string) {
       FROM purchase_items pi
         LEFT JOIN stock i ON i.purchaseItemId = pi.id AND i.position = 1
         LEFT JOIN warehouses w ON w.id = i.warehouseId
-      WHERE pi.deleted = 0 AND pi.purchaseOrderId = @id ORDER BY pi.createdAt, pi.id
+      WHERE pi.deleted = 0 AND pi.purchaseOrderId = @id ORDER BY pi.linePosition, pi.createdAt, pi.id
     `).all({ id });
     const items = rows.map(row => ({ ...row, touchScreen: row.touchScreen == null ? null : Boolean(row.touchScreen) }));
     return { ...order, items };
@@ -76,7 +76,7 @@ function pageSamples(ids: string[], search: string) {
   if (!ids.length) return new Map<string, Sample>();
   const samples = db.prepare<{ ids: string; search: string }, Sample>(`
     WITH candidates AS (
-      SELECT ${machine}, pi.purchaseOrderId, pi.createdAt,
+      SELECT ${machine}, pi.purchaseOrderId, pi.createdAt, pi.linePosition,
         CASE WHEN @search = '' THEN 3
           WHEN lower(${serial}) = lower(@search) OR lower(pi.itemNumber) = lower(@search) THEN 0
           WHEN instr(lower(${serial}), lower(@search)) OR instr(lower(pi.itemNumber), lower(@search)) THEN 1
@@ -84,7 +84,7 @@ function pageSamples(ids: string[], search: string) {
       FROM purchase_items pi WHERE pi.deleted = 0 AND pi.purchaseOrderId IN (SELECT value FROM json_each(@ids))
     ), ranked AS (
       SELECT *, COUNT(*) OVER (PARTITION BY purchaseOrderId) AS itemCount,
-        ROW_NUMBER() OVER (PARTITION BY purchaseOrderId ORDER BY priority, createdAt, id) AS position
+        ROW_NUMBER() OVER (PARTITION BY purchaseOrderId ORDER BY priority, linePosition, createdAt, id) AS position
       FROM candidates
     )
     SELECT id, productType, brand, model, year, color, sn, itemNumber, purchaseOrderId, itemCount, priority < 3 AS matched

@@ -14,13 +14,13 @@ type Item = {
   storage: string; screen: string; touchScreen: string; color: string; remarks: string; skuNote: string;
   place: Destination; customStatusId: string; customStatusName: string; reservation: string;
   reservationType: "after_sale" | "transfer" | "";
-  cost?: number; firstDate: string; firstWarehouse: string; supplier: string; purchaseNo: string; dueDate: string;
+  cost?: number; firstDate: string; firstWarehouse: string; supplier: string; purchaseNo: string; purchaseOrderId?: string; dueDate: string;
   unlocked: number; sales: number; rentals: number; transfers: number; supplierReturns: number; paused: number;
 };
 
 const operations = ["sales", "rentals", "transfers", "supplierReturns"] as const;
 
-function machines(scope: Scope, showCost: boolean) {
+function machines(scope: Scope, role: SessionUser["role"]) {
   return `WITH ${positions}, machines AS (
     SELECT i.id, i.status, i.createdAt, COALESCE(i.warehouseId, '') AS warehouseId,
       COALESCE(NULLIF(w.name,''), w.warehouseName, w.code, '') AS warehouse,
@@ -30,7 +30,8 @@ function machines(scope: Scope, showCost: boolean) {
       COALESCE(i.remark, '') AS remarks, COALESCE(i.skuRemark, '') AS skuNote,
       COALESCE(date(i.inboundDate), '') AS firstDate, COALESCE(origin.name, '') AS firstWarehouse,
       i.supplierName AS supplier, COALESCE(po.purchaseNo, '') AS purchaseNo, i.saleOrderNo,
-      ${showCost ? "i.purchasePrice AS cost," : ""}
+      ${role !== "viewer" ? "i.purchasePrice AS cost," : ""}
+      ${role === "admin" ? "CASE WHEN po.deleted = 0 THEN po.id END AS purchaseOrderId," : ""}
       i.place, COALESCE(i.dueDate, '') AS dueDate, COALESCE(i.definitionId, '') AS customStatusId,
       COALESCE(d.name, '') AS customStatusName, COALESCE(a.afterSaleNo, i.transferNo, '') AS reservation,
       CASE WHEN a.id IS NOT NULL THEN 'after_sale' WHEN i.transferNo IS NOT NULL THEN 'transfer' ELSE '' END AS reservationType,
@@ -71,6 +72,7 @@ function present(row: Item, today: string, history: ReturnType<typeof recentEntr
     destination: destinations[row.place], reservationType: row.reservationType, business, days, dueDate, overdue: !!dueDate && dueDate < today,
     date: date || "", inboundDays: elapsed(today, row.firstDate), source, from: row.supplier,
     inbound: { date: row.firstDate, warehouse: row.firstWarehouse, supplier: row.supplier, purchaseNo: row.purchaseNo },
+    ...(row.purchaseOrderId ? { purchaseOrderId: row.purchaseOrderId } : {}),
     ...(row.cost === undefined ? {} : { cost: row.cost }),
   };
 }
@@ -125,7 +127,7 @@ export function readInventory(user: SessionUser, params: URLSearchParams, now = 
   return db.transaction(() => {
     const all = warehouseScope(user, null, "i");
     const selected = warehouseScope(user, warehouse, "i");
-    const rows = machines(selected, canViewAmount);
+    const rows = machines(selected, user.role);
     // Run potentially expensive filters once. Rank only identifiers and totals,
     // then project the selected page, including when a stale page was requested.
     type Hit = { id: string; total: number; cents?: number };

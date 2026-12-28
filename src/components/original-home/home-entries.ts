@@ -131,12 +131,8 @@ export const workbookPages = {
   service: { id: "service-12", name: "售后工单 · 12 月" },
   followUp: { id: "service-11", name: "售后跟进记录" },
 };
-export const labelPages = {
-  device: { id: "1", name: "设备入库标签" },
-  serial: { id: "2", name: "序列号标签" },
-};
 
-// A list's filters change its address, while a draft number identifies a separate editor.
+// Purchase numbers are display text. Identity follows the persisted order ID.
 export function workTarget(href: string): WorkTarget | undefined {
   const [path, query] = href.split("?");
   const params = new URLSearchParams(query);
@@ -145,16 +141,18 @@ export function workTarget(href: string): WorkTarget | undefined {
   const url = params.size ? `${path}?${params}` : path;
   if (entry === "purchase") {
     const number = params.get("orderNumber");
+    const record = params.get("recordId");
+    if (record) return { entry, href: url, id: `draft:id:${record}`, title: number || "采购草稿" };
     if (number) return { entry, href: url, id: `draft:${number}`, title: number };
     // A supplier or SKU shortcut starts a specific order. Never reuse a form
     // that was initialized for a different supplier, product or warehouse.
-    const supplier = params.get("supplier");
+    const supplier = params.get("supplierId") || params.get("supplier");
     const sku = params.get("manualSkuId");
     const warehouse = params.get("warehouseId");
     if (supplier || sku || warehouse) {
       const id = `purchase:${JSON.stringify([supplier, sku, warehouse])}`;
-      const source = supplier || (sku ? `SKU ${sku}` : warehouse);
-      return { entry, href: url, id, title: `采购 · ${source}` };
+      const source = params.get("supplierName") || params.get("supplier") || params.get("modelName") || params.get("warehouseName");
+      return { entry, href: url, id, title: source ? `采购 · ${source}` : entries.purchase.label };
     }
     return { entry, href: url, id: "purchase", title: entries.purchase.label };
   }
@@ -175,9 +173,9 @@ export function workTarget(href: string): WorkTarget | undefined {
   }
   if (path === "/settings/print/preview") return { entry, href: url, id: "print-preview", title: "标签预览" };
   if (entry === "print") {
-    const template = params.get("templateId") || labelPages.device.id;
-    const id = template === labelPages.device.id ? "print" : `print:${template}`;
-    const title = Object.values(labelPages).find(item => item.id === template)?.name ?? `标签设计 · ${template}`;
+    const template = params.get("templateId");
+    const id = template ? `print:${template}` : "print";
+    const title = params.get("templateName") || entries.print.label;
     return { entry, href: url, id, title };
   }
   return { entry, href: url, id: entry, title: entries[entry].label };

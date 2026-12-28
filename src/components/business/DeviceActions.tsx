@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, FileDown, Printer } from "lucide-react";
+import { ArrowUpRight, FileDown } from "lucide-react";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
 import { archives, inbound, snapshotDate, type Device } from "../original-home/inventory-totals";
@@ -53,7 +53,7 @@ export function DeviceProfile({ item, close, applyStatus }: { item?: Device; clo
       <div><dt>连续在仓</dt><dd>{item.days === null ? "—" : `${item.days} 天`}</dd></div>
       <div><dt>采购成本</dt><dd>¥{item.cost.toLocaleString("zh-CN")}</dd></div>
       <div><dt>供应商</dt><dd>{first.supplier}</dd></div>
-      <div><dt>采购单号</dt><dd><IntentLink href={entryHref("orders", { preview: "1", previewNumber: first.purchaseNo })}>{first.purchaseNo}<ArrowUpRight size={13} /></IntentLink></dd></div>
+      <div><dt>采购单号</dt><dd>{first.purchaseNo}</dd></div>
       {item.remarks && <div><dt>备注</dt><dd>{item.remarks}</dd></div>}
     </dl>
     <DeviceActions items={[item]} applyStatus={applyStatus} />
@@ -190,7 +190,6 @@ export function DeviceActions({ items, batch = false, applyStatus, onExport }: {
     {!batch && transferId && <IntentLink href={entryHref("transfer", { transferId })}>查看调拨单 {transferId}</IntentLink>}
     {!batch && ["已售", "售后暂存"].includes(item.destination) && <IntentLink href={entryHref("records", { sn: item.sn })}>销售记录</IntentLink>}
     {!batch && allowed("supplierReturns") && <IntentLink href={entryHref("returns", { inventoryId: item.code })}>申请退供</IntentLink>}
-    <IntentLink href={`/settings/print/preview?ids=${encodeURIComponent(codes)}`}><Printer size={15} />打印标签</IntentLink>
     {onExport && <button type="button" onClick={onExport}><FileDown size={15} />导出所选</button>}
     {statusAction && !reviewed && (blocked.length > 0 || items.length > 100) ? <ActionDialog title="核对可处理设备" onClose={close} footer={<>
         <button className="desk-secondary" onClick={close}>取消</button>

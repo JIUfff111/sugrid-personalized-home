@@ -1,0 +1,36 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+  color: var(--content-muted);
+  font-size: 13px;
+}
+
+.controls > :first-child {
+  width: min(100%, 250px);
+}
+
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: var(--content-hover);
+}
+
+.tag {
+  display: block;
+  flex-shrink: 0;
+}
+
+.preview .tag {
+  max-width: 100%;
+  height: auto;
+  box-shadow: 0 1px 5px rgb(16 44 74 / 12%), 0 0 0 1px var(--content-rule);
+}

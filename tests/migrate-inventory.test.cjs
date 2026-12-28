@@ -43,10 +43,18 @@ function fixture(source) {
   return db;
 }
 
+function revertPurchaseExtensions(db) {
+  db.exec(`DROP TABLE operation_receipts;
+    ALTER TABLE purchase_orders DROP COLUMN revision;
+    ALTER TABLE purchase_items DROP COLUMN linePosition;
+    DELETE FROM schema_migrations WHERE version=45;`);
+}
+
 test('an open WAL database transfers committed data including binary workbooks, excluding uncommitted writes', async t => {
   const { source, target } = files(t);
   const db = fixture(source);
   try {
+    revertPurchaseExtensions(db);
     db.pragma('journal_mode=WAL');
     db.pragma('wal_autocheckpoint=0');
     db.exec(`INSERT INTO workbooks(id,category,name,createdBy,updatedBy,createdAt,updatedAt,originalFileName,originalFile)
@@ -62,7 +70,7 @@ test('an open WAL database transfers committed data including binary workbooks, 
     assert.deepEqual(fs.readFileSync(source + '-wal'), wal);
     db.exec('ROLLBACK');
     assert.equal(report.sourceVersion, 44);
-    assert.equal(report.targetVersion, 44);
+    assert.equal(report.targetVersion, 45);
     assert.deepEqual(report.before, report.after);
     assert.equal(report.before.inventoryPurchaseCents, 20025);
     assert.deepEqual(report.tables.workbooks, { before: 1, after: 1 });
@@ -73,14 +81,18 @@ test('an open WAL database transfers committed data including binary workbooks, 
       assert.equal(migrated.prepare('SELECT purchasePrice FROM inventory').pluck().get(), 200.25);
       assert.equal(migrated.prepare('SELECT referenceId FROM inventory_movements').pluck().get(), 'order');
       assert.equal(migrated.prepare('SELECT id FROM "本地附表"').pluck().get(), 'record');
+      assert.equal(migrated.prepare('SELECT revision FROM purchase_orders').pluck().get(), 1);
+      assert.equal(migrated.prepare('SELECT linePosition FROM purchase_items').pluck().get(), null);
+      assert.equal(migrated.prepare('SELECT COUNT(*) FROM operation_receipts').pluck().get(), 0);
     } finally { migrated.close(); }
   } finally { db.close(); }
 });
 
-test('the migration CLI upgrades a synthetic v36 copy through v44 and preserves the old file and local catalog', async t => {
+test('the migration CLI upgrades a synthetic v36 copy through v45 and preserves the old file and local catalog', async t => {
   const { source, target } = files(t);
   const db = fixture(source);
   try {
+    revertPurchaseExtensions(db);
     db.exec(`
       DROP TABLE rental_settlement_entries; DROP TABLE rental_order_settlements;
       DROP TABLE workbook_tool_operations; DROP TABLE workbook_collaboration_state;
@@ -118,7 +130,7 @@ test('the migration CLI upgrades a synthetic v36 copy through v44 and preserves 
     '--source', source, '--target', target], { encoding: 'utf8', stdio: 'pipe' }));
   assert.deepEqual(fs.readFileSync(source), oldFile);
   assert.equal(report.sourceVersion, 36);
-  assert.equal(report.targetVersion, 44);
+  assert.equal(report.targetVersion, 45);
   assert.equal(report.foreignKeyViolations, 0);
   assert.equal(report.integrity, 'ok');
   assert.equal(report.after.inventoryMovements, 1);
@@ -155,9 +167,9 @@ test('invalid paths, unknown versions, missing tables, broken links and sidecar 
     await assert.rejects(migrateInventory(source, target), /已存在/);
     assert.equal(fs.readFileSync(target + '-wal', 'utf8'), 'existing');
     fs.unlinkSync(target + '-wal');
-    db.exec(`INSERT INTO schema_migrations(version,name) VALUES(45,'future')`);
+    db.exec(`INSERT INTO schema_migrations(version,name) VALUES(46,'future')`);
     await assert.rejects(migrateInventory(source, target), /版本/);
-    db.exec('DELETE FROM schema_migrations WHERE version=45; PRAGMA foreign_keys=OFF; DELETE FROM inventory;');
+    db.exec('DELETE FROM schema_migrations WHERE version=46; PRAGMA foreign_keys=OFF; DELETE FROM inventory;');
     await assert.rejects(migrateInventory(source, target), /外键/);
     db.exec('DELETE FROM inventory_movements; DROP TRIGGER guard_exchange_reserved_inventory_delete;');
     await assert.rejects(migrateInventory(source, target), /缺少约束/);

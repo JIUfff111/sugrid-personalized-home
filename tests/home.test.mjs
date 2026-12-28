@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mastAppearance } from "../src/components/original-home/mast-appearance.ts";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts, workTarget } from "../src/components/original-home/home-entries.ts";
-import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
+import { bindDraft, detailAddress, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
 import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
@@ -38,6 +38,16 @@ test("one list keeps all inventory conditions and the purchase list stays separa
   assert.equal(workTarget("/inventory?view=transfers").id, "transfer");
   assert.equal(workTarget("/inventory?tab=history").id, "history");
   assert.equal(workTarget("//example.com/orders"), undefined);
+});
+
+test("following inventory and purchase links replaces the detail ID while retaining both lists", () => {
+  const inventory = "/inventory?status=current_stock&warehouseId=east&sn=A&sn=B&page=2";
+  const orders = "/orders?supplierId=s&status=received&sortBy=totalAmount";
+  const pages = restorePages([workTarget(`${inventory}&inventoryId=old`), workTarget(`${orders}&recordId=old&inbound=1`)]).pages;
+  assert.equal(detailAddress(pages, "inventory", "inv/a+b"), `${inventory}&inventoryId=inv%2Fa%2Bb`);
+  assert.equal(detailAddress(pages, "orders", "po/2"), `${orders}&recordId=po%2F2`);
+  assert.equal(detailAddress([], "inventory", "first"), "/inventory?status=all&inventoryId=first");
+  assert.equal(detailAddress([workTarget("/inventory")], "inventory", "first"), "/inventory?status=current_stock&inventoryId=first");
 });
 
 test("all entry points use the shared workspace, preserving the intended list aliases", () => {
@@ -103,7 +113,7 @@ test("each sales context, workbook and print surface retains an independent edit
     "/settings/print?templateId=2", "/settings/print/preview?ids=SC-1028"];
   const state = restorePages(addresses.map(workTarget));
   assert.equal(state.pages.length, addresses.length);
-  assert.equal(workTarget("/settings/print?templateId=1").id, "print");
+  assert.equal(workTarget("/settings/print?templateId=1").id, "print:1");
   assert.equal(workTarget("/sales/out?ids=SC-1028").id, workTarget(addresses[1]).id);
   assert.equal(workTarget("/sales/out?history=XS-1226-03").id, "sale");
 });
@@ -112,8 +122,8 @@ test("workbook and label tabs show their names on first visit and before remount
   const cases = [
     ["/data?workbook=daily-26", "每日工单 · 12 月"],
     ["/data?workbook=service-11", "售后跟进记录"],
-    ["/settings/print", "设备入库标签"],
-    ["/settings/print?templateId=2", "序列号标签"],
+    ["/settings/print", "标签设计"],
+    [entryHref("print", { templateId: "2", templateName: "序列号标签" }), "序列号标签"],
     ["/settings/print/preview?templateId=2", "标签预览"],
   ];
   let state = restorePages([]);
@@ -150,6 +160,27 @@ test("first save binds the same mounted editor to its number and closing clean p
   state = removePages(state, state.pages.filter(page => !page.dirty).map(page => page.id));
   assert.deepEqual(state.pages.map(page => page.id), [blank.id]);
   assert.equal(state.pages[0].dirty, true);
+});
+
+test("a background receipt only binds the submitting page and the persistent ID always wins over display numbers", () => {
+  const blank = workTarget(entryHref("purchase", { supplierId: "a" }));
+  const second = workTarget(entryHref("purchase", { supplierId: "b" }));
+  const draft = workTarget(entryHref("purchase", { recordId: "db/a&b", orderNumber: "CG-1" }));
+  const other = workTarget(entryHref("purchase", { recordId: "other", orderNumber: "CG-1" }));
+  let state = visitPage(visitPage(restorePages([]), blank), second);
+  state.pages[0].dirty = true;
+  state = bindDraft(state, draft, blank.id);
+  assert.equal(state.current, second.id);
+  assert.equal(state.pages[0].dirty, true);
+  assert.equal(state.pages[1].title, "CG-1");
+  assert.equal(state.pages[1].position, 0);
+  assert.equal(state.pages[1].id, "draft:id:db/a&b");
+  assert.equal(bindDraft(state, other, draft.id), state);
+  state = visitPage(state, other);
+  assert.equal(state.pages.length, 3);
+  const list = workTarget("/orders?status=received&recordId=db%2Fa%26b&inbound=1");
+  state = visitPage(visitPage(state, list), second);
+  assert.equal(state.pages.find(page => page.id === "orders").href, "/orders?status=received");
 });
 
 test("explicit supplier, SKU and warehouse shortcuts keep distinct order inputs and respect a warehouse change", () => {

@@ -1,0 +1,73 @@
+.tabs {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-wrap: nowrap;
+}
+
+.tabs a {
+  flex: none;
+  white-space: nowrap;
+}
+
+.tabs small {
+  color: var(--content-muted);
+  font-size: 11px;
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.shape {
+  flex: 1;
+  font-size: 14px;
+}
+
+.add,
+.message {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.add {
+  border-block-start: 1px solid var(--content-rule);
+  padding-top: 8px;
+}
+
+.footer {
+  padding: 14px var(--gutter);
+  border-block-start: 1px solid var(--content-rule);
+  overflow-wrap: anywhere;
+}
+
+.proof {
+  position: sticky;
+  top: 116px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: min(60vh, 510px);
+  overflow-wrap: anywhere;
+}
+
+.paper {
+  overflow: hidden;
+}
+
+.paper svg {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+@media (max-width: 800px) {
+  .proof {
+    min-height: 0;
+    position: static;
+    gap: 8px;
+  }
+
+  .tabs { flex-basis: 100%; }
+}

@@ -15,7 +15,7 @@ export function getDatabase() {
   const db = new Database(file, { fileMustExist: true, timeout: 5000 });
   try {
     const version = db.prepare("SELECT MAX(version) FROM schema_migrations").pluck().get();
-    if (version !== 44) throw new Error("需要版本 44 的库存数据库，请先核对迁移结果");
+    if (version !== 45) throw new Error("需要版本 45 的库存数据库，请先核对迁移结果");
     db.pragma("foreign_keys = ON");
     db.pragma("journal_mode = WAL");
     connection = db;
@@ -26,7 +26,7 @@ export function getDatabase() {
   }
 }
 
-export default {
+const database = {
   get prepare(): Database.Database["prepare"] {
     const db = getDatabase();
     return db.prepare.bind(db);
@@ -36,3 +36,5 @@ export default {
     return db.transaction.bind(db);
   },
 };
+
+export default database;

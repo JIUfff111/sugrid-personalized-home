@@ -4,6 +4,8 @@ import type { InventoryData } from "@/modules/inventory/read";
 import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
 import { useSession } from "../original-home/SessionProvider";
+import { useWorkPages } from "../original-home/WorkPages";
+import { detailAddress } from "../original-home/work-pages";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { updateInventoryFilters } from "./ListTools";
 import { ActionDialog, Choice } from "./WorkControls";
@@ -13,6 +15,7 @@ import {
   placeKeys, places, type Place,
 } from "./inventory-view";
 import { StockTable } from "./StockTable";
+import { InventoryLabels } from "./InventoryLabels";
 
 const primary: Place[] = ["current_stock", "all", "renting", "sold"];
 const other = placeKeys.filter(key => !primary.includes(key));
@@ -38,11 +41,19 @@ function QueryError({ error, retry }: { error: string; retry: () => void }) {
 }
 
 function DeviceDetails({ id, close }: { id: string; close: () => void }) {
+  const { user, canOpen } = useSession();
+  const { state } = useWorkPages();
+  const [printing, setPrinting] = useState(false);
   const query = new URLSearchParams({ status: "all", inventoryId: id });
   const { data, error, retry } = useWorkspaceData<InventoryData>(`/api/inventory?${query}`);
   const item = data?.items.find(row => row.id === id);
   const title = item ? [item.model, item.code].filter(Boolean).join(" · ") : "设备详情";
-  return <ActionDialog title={title} wide onClose={close}>
+  const canPrint = item && user && user.role !== "viewer";
+  if (printing && canPrint) return <InventoryLabels ids={[item.id]} onClose={() => setPrinting(false)} />;
+  return <ActionDialog title={title} wide onClose={close} footer={canPrint && <>
+    <button type="button" className="desk-secondary" onClick={close}>返回清单</button>
+    <button type="button" className="button button-primary work-action" onClick={() => setPrinting(true)}>打印此设备标签</button>
+  </>}>
     {error ? <QueryError error={error} retry={retry} /> : !data ? <p role="status">正在读取设备…</p>
       : !item ? <p role="status">此设备不存在或已超出可查看范围。</p> : <>
         <div className="desk-caption"><strong>{item.sn}</strong><small>{item.spec}</small></div>
@@ -54,7 +65,9 @@ function DeviceDetails({ id, close }: { id: string; close: () => void }) {
           <div><dt>连续在仓</dt><dd>{item.days === null ? "—" : `${item.days} 天`}</dd></div>
           {data.canViewAmount && item.cost !== undefined && <div><dt>采购成本</dt><dd>{money(item.cost)}</dd></div>}
           <div><dt>供应商</dt><dd>{item.inbound.supplier || "—"}</dd></div>
-          <div><dt>采购单号</dt><dd>{item.inbound.purchaseNo || "—"}</dd></div>
+          <div><dt>采购单号</dt><dd>{item.purchaseOrderId && canOpen("orders")
+            ? <IntentLink className="profile-link" href={detailAddress(state.pages, "orders", item.purchaseOrderId)}>{item.inbound.purchaseNo}</IntentLink>
+            : item.inbound.purchaseNo || "—"}</dd></div>
           {item.dueDate && <div><dt>租赁到期</dt><dd>{item.dueDate}{item.overdue && " · 已逾期"}</dd></div>}
           {item.remarks && <div><dt>备注</dt><dd>{item.remarks}</dd></div>}
           {item.skuNote && <div><dt>SKU 备注</dt><dd>{item.skuNote}</dd></div>}
@@ -71,6 +84,7 @@ function DeviceDetails({ id, close }: { id: string; close: () => void }) {
 
 // Re-read selected IDs across all authorized warehouses in bounded batches, including off-page selections.
 function SelectionReview({ ids, remove, close }: { ids: string[]; remove: (ids: string[]) => void; close: () => void }) {
+  const [printing, setPrinting] = useState(false);
   const [page, setPage] = useState(1);
   const size = 25;
   const pages = Math.ceil(ids.length / size);
@@ -80,9 +94,11 @@ function SelectionReview({ ids, remove, close }: { ids: string[]; remove: (ids: 
   for (const id of batch) query.append("ids", id);
   const { data, error, retry } = useWorkspaceData<InventoryData>(`/api/inventory?${query}`);
   const items = new Map(data?.items.map(row => [row.id, row]));
+  if (printing) return <InventoryLabels ids={ids} onClose={() => setPrinting(false)} />;
   return <ActionDialog title={`已选设备 · ${ids.length} 台`} onClose={close} footer={<>
     <button className="desk-secondary" onClick={() => remove(ids)}>清空选择</button>
-    <button className="button button-primary work-action" onClick={close}>返回清单</button>
+    <button className="desk-secondary" onClick={close}>返回清单</button>
+    <button className="button button-primary work-action" onClick={() => setPrinting(true)}>打印标签 · {ids.length} 张</button>
   </>}>
     {error ? <QueryError error={error} retry={retry} /> : !data ? <p role="status">正在核对已选设备…</p>
       : batch.map(id => {
@@ -178,7 +194,7 @@ export function InventoryList() {
       <span>{page} / {pages}</span>
       <button className="icon-button" aria-label="下一页" disabled={page >= pages} onClick={() => turnPage(page + 1)}><ChevronRight size={16} /></button>
     </div>}
-    {detail && <DeviceDetails id={detail} close={() => window.history.replaceState(null, "", inventoryHref(params))} />}
+    {detail && <DeviceDetails key={detail} id={detail} close={() => window.history.replaceState(null, "", inventoryHref(params))} />}
     {panel === "selection" && <SelectionReview ids={selection} close={close} remove={ids => {
       select(ids, false);
       if (ids.length === selection.length) close();

@@ -20,6 +20,24 @@ export function pageAddresses(pages: WorkPage[]) {
   return { hrefs: ordered.map(page => page.href), recent: pages.map(page => ordered.indexOf(page)) };
 }
 
+// Following a document link opens a detail over the user's existing list.
+// Closing that detail should reveal the same filters, page and ordering.
+export function detailAddress(pages: WorkPage[], list: "inventory" | "orders", id: string) {
+  const saved = pages.find(page => page.id === list);
+  const fallback = list === "inventory" ? "/inventory?status=all" : "/orders";
+  const [path, query] = (saved?.href || fallback).split("?");
+  const params = new URLSearchParams(query);
+  if (list === "inventory") {
+    if (!params.has("status")) params.set("status", saved?.entry === "inventory" ? "current_stock" : "all");
+    params.set("inventoryId", id);
+  } else {
+    params.delete("inbound");
+    params.delete("orderNumber");
+    params.set("recordId", id);
+  }
+  return `${path}?${params}`;
+}
+
 // Detail and review dialogs belong to a navigation action. Returning via the
 // tab resumes the list/editor. Browser Back can still replay the original URL.
 function resumePage(page: WorkPage) {
@@ -30,6 +48,7 @@ function resumePage(page: WorkPage) {
     if (params.has("orderNumber")) params.set("status", "pending");
     params.delete("orderNumber");
     params.delete("recordId");
+    params.delete("inbound");
     params.delete("previewNumber");
   } else if (page.id === "inventory") {
     if (params.has("inventoryId") && !params.has("status")) params.set("status", "all");
@@ -56,11 +75,16 @@ export function visitPage(state: Workspace, target?: WorkTarget): Workspace {
   return { pages: [active, ...others], current: target.id };
 }
 
-export function bindDraft(state: Workspace, target: WorkTarget): Workspace {
-  const [editor, ...others] = state.pages;
-  if (!state.current?.startsWith("purchase") || !target.id.startsWith("draft:")) return state;
-  const saved = { ...editor, ...target, dirty: false };
-  return { pages: [saved, ...others.filter(page => page.id !== target.id)], current: target.id };
+export function bindDraft(state: Workspace, target: WorkTarget, source = state.current): Workspace {
+  const editor = state.pages.find(page => page.id === source);
+  if (editor?.entry !== "purchase" || !target.id.startsWith("draft:")) return state;
+  if (source !== target.id && !source?.startsWith("purchase")) return state;
+  if (state.pages.some(page => page !== editor && page.id === target.id)) return removePages(state, [editor.id]);
+  const saved = { ...editor, ...target, dirty: false, paused: false };
+  return {
+    pages: state.pages.map(page => page === editor ? saved : page),
+    current: state.current === source ? target.id : state.current,
+  };
 }
 
 export function scopeInventory(href: string, warehouse: string) {

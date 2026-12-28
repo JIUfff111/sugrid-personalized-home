@@ -5,13 +5,15 @@ const path = require('node:path');
 const Database = require('better-sqlite3');
 const { initDatabase } = require('./database.cjs');
 
-const targetVersion = 44;
+const targetVersion = 45;
 const tableIntroduced = {
+  operation_receipts: 45,
   user_workbook_permissions: 37, workbooks: 37, workbook_versions: 37, workbook_edit_leases: 37,
   workbook_cell_leases: 38, workbook_cell_changes: 38, workbook_collaboration_state: 39,
   workbook_tool_operations: 40, rental_order_settlements: 41, rental_settlement_entries: 41,
 };
 const columnIntroduced = {
+  'purchase_orders.revision': 45, 'purchase_items.linePosition': 45,
   'workbook_cell_changes.operationHash': 39, 'workbook_collaboration_state.snapshotVersion': 40,
   'skus.colorOptions': 42, 'manual_skus.colorOptions': 42, 'purchase_items.color': 42, 'inventory.color': 42,
 };
