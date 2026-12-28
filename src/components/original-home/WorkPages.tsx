@@ -7,18 +7,18 @@ import {
 } from "react";
 import { ChevronDown, House, PanelsTopLeft, Search, X } from "lucide-react";
 import { ActionDialog } from "../business/WorkControls";
-import { entries, warehouseHref, workTarget, type EntryKey } from "./home-entries";
+import type { SessionUser } from "@/lib/auth";
+import { allowedAddress, entries, landingPage, warehouseHref, workTarget, type EntryKey } from "./home-entries";
+import { useSession } from "./SessionProvider";
 import { usePageRoute } from "./page-route";
 import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
 
-const sessionKey = "sugrid.work-pages.v1";
-const home = "/original-home";
-
-function readSession() {
+function readSession(sessionKey: string, user: SessionUser) {
   try {
     const { hrefs, recent } = JSON.parse(sessionStorage.getItem(sessionKey) || "{}");
     if (Array.isArray(hrefs) && Array.isArray(recent)) {
-      return restorePages(hrefs.flatMap(href => typeof href === "string" ? workTarget(href) || [] : []), recent);
+      const saved = restorePages(hrefs.flatMap(href => typeof href === "string" ? workTarget(href) || [] : []), recent);
+      return { pages: saved.pages.filter(page => allowedAddress(user, page.href)) };
     }
   } catch { /* Storage is optional, including in private browsing. */ }
   return restorePages([]);
@@ -53,6 +53,7 @@ function protectedPage(page: WorkPage) {
 
 export function WorkPagesProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { user, sessionKey } = useSession();
   const [workspace, setWorkspace] = useState<Workspace>();
   const [pending, setPending] = useState<WorkPage[]>([]);
   const [homeScope, selectWarehouse] = useState<string>();
@@ -61,20 +62,25 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   const dirty = state.pages.some(protectedPage);
 
   const navigate = useCallback((href: string) => {
-    initial.current ??= readSession();
+    if (!user || !sessionKey) return;
+    initial.current ??= readSession(sessionKey, user);
     const restored = initial.current;
     const target = workTarget(href);
-    setWorkspace(previous => visitPage(previous ?? restored, target));
+    setWorkspace(previous => {
+      const current = previous ?? restored;
+      const denied = current.pages.filter(page => !allowedAddress(user, page.href));
+      return visitPage(denied.length ? removePages(current, denied.map(page => page.id)) : current, target);
+    });
     setPending(previous => previous.length ? [] : previous);
     selectWarehouse(undefined);
-  }, []);
+  }, [sessionKey, user]);
 
   useEffect(() => {
-    if (!workspace) return;
+    if (!workspace || !sessionKey) return;
     try {
       sessionStorage.setItem(sessionKey, JSON.stringify(pageAddresses(workspace.pages)));
     } catch { /* The live work pages still function with storage disabled. */ }
-  }, [workspace]);
+  }, [workspace, sessionKey]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -134,7 +140,7 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
     startTransition(() => {
       setWorkspace(previous => previous && removePages(previous, ids));
       if (destination || (state.current && !remaining.current)) {
-        router.replace(destination || remaining.pages[0]?.href || home, { scroll: false });
+        router.replace(destination || remaining.pages[0]?.href || landingPage(user!), { scroll: false });
       }
     });
   }
@@ -222,6 +228,7 @@ export function WorkPageStrip({ overview, children }: { overview: boolean; child
 }
 
 function WorkPageMenu({ overview }: { overview: boolean }) {
+  const { user } = useSession();
   const { state: { current, pages }, close } = useWorkPages();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -262,7 +269,7 @@ function WorkPageMenu({ overview }: { overview: boolean }) {
       {pages.length > 5 && <label className="work-find"><Search size={16} /><input type="search" value={query}
         onChange={event => setQuery(event.target.value)} placeholder="查找工作页或单号" aria-label="查找工作页或单号" /></label>}
       <div className="work-menu-list">
-        {!term && <div><Link href={home} scroll={false} aria-current={overview ? "page" : undefined} onNavigate={() => setOpen(false)}><House size={16} />经营总览</Link></div>}
+        {!term && user?.role === "admin" && <div><Link href="/" scroll={false} aria-current={overview ? "page" : undefined} onNavigate={() => setOpen(false)}><House size={16} />经营总览</Link></div>}
         {matches.map(page => {
           const Icon = entries[page.entry].icon;
           return <div key={page.id}>

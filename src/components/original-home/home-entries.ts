@@ -1,3 +1,4 @@
+import type { SessionUser } from "@/lib/auth";
 import {
   ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, CalendarClock, ChartColumn,
   ClipboardList, ContactRound, Database, FilePlus2, Headset, History, Laptop, LayoutGrid,
@@ -35,7 +36,7 @@ export const entries = {
 export type EntryKey = keyof typeof entries;
 export type OverlayKey = "apps" | "search" | "alerts";
 export type HomeAction = EntryKey | OverlayKey;
-export type OpenEntry = (key: HomeAction, orderNumber?: string) => void;
+export type OpenEntry = (key: HomeAction, orderId?: string) => void;
 
 // Keep the handoff paths intact. These views share a host route in the product.
 const views: Partial<Record<EntryKey, string>> = {
@@ -78,6 +79,46 @@ export function resolveEntry(path: string, query: Pick<URLSearchParams, "get">):
   }
   if (path === "/after-sales" && query.get("view") === "stock") return "serviceStock";
   return (Object.keys(entries) as EntryKey[]).find(key => entries[key].path === path);
+}
+
+export function landingPage(user: SessionUser) {
+  if (user.role === "admin") return "/";
+  return user.canViewInventory ? "/inventory" : "/settings/account";
+}
+
+export function allowsEntry(user: SessionUser, key: EntryKey, category?: string | null) {
+  if (key === "account") return true;
+  if (key === "data") return user.role === "admin" && user.isSystemAccount;
+  if (key === "workbook" && user.role !== "admin") {
+    if (category === "after-sales" || category === "daily") return user.workbookPermissions[category].access !== "none";
+    return !category && Object.values(user.workbookPermissions).some(permission => permission.access !== "none");
+  }
+  if (key === "inventory" || key === "devices") return user.canViewInventory;
+  if (key === "analysis" || key === "transfer" || key === "history") return user.canViewInventory && user.role !== "viewer";
+  return user.role === "admin";
+}
+
+export function allowedAddress(user: SessionUser, href: string) {
+  if (!href.startsWith("/") || href.startsWith("//") || /[\\\r\n\t]/.test(href)) return false;
+  const url = new URL(href, "https://workspace.invalid");
+  if (url.pathname !== href.split(/[?#]/)[0]) return false;
+  if (url.pathname === "/" || url.pathname === "/original-home") return user.role === "admin";
+  if (url.pathname === "/settings/print/preview") return user.role !== "viewer" && user.canViewInventory;
+  const entry = resolveEntry(url.pathname, url.searchParams);
+  if (!entry || !allowsEntry(user, entry, url.searchParams.get("category"))) return false;
+  const warehouse = url.searchParams.get("warehouseId");
+  return !warehouse || user.role !== "warehouse_manager" || user.warehouses.some(w => w.id === warehouse && w.status === "active");
+}
+
+export function loginDestination(user: SessionUser, params: URLSearchParams) {
+  const target = params.get("returnTo") || params.get("next");
+  return target && allowedAddress(user, target) ? target : landingPage(user);
+}
+
+export function workspaceKey(user: SessionUser, testMode: boolean) {
+  const warehouses = user.warehouses.filter(w => w.status === "active").map(w => w.id).sort();
+  return "sugrid.work-pages.v2." + JSON.stringify([testMode, user.id, user.role, user.isSystemAccount,
+    user.canViewInventory, user.canEditInventory, warehouses]);
 }
 
 export type WorkTarget = { entry: EntryKey; href: string; id: string; title: string };

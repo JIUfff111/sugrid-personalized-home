@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { usePageRoute } from "../original-home/page-route";
 import { useId, useState } from "react";
-import { KeyRound, Laptop, Monitor, Plus, Smartphone } from "lucide-react";
+import { Plus } from "lucide-react";
 import { entryHref } from "../original-home/home-entries";
 import { warehouseOptions } from "../original-home/inventory-totals";
 import { ListSearch } from "./ListTools";
 import { Choice } from "./WorkControls";
-import { ActionReview, Preview } from "./settings-actions";
+import { PersonalAccount } from "./PersonalAccount";
+import { ActionReview } from "./settings-actions";
 import { LabelDesigner } from "./settings-print";
 import { Workbooks } from "./settings-workbooks";
 import { DataManager } from "./settings-data";
@@ -19,60 +20,11 @@ const staff = [
   { name: "系统管理员", id: "admin", role: "管理员", scope: "全部仓库", status: "正常" },
 ];
 
-const sessions = [
-  { icon: Monitor, device: "Windows · Edge", last: "2026-12-26 14:22:08", current: true },
-  { icon: Smartphone, device: "iOS · Safari", last: "2026-12-26 11:06:35", current: false },
-  { icon: Laptop, device: "macOS · Chrome", last: "2026-12-25 17:08:42", current: false },
-];
-
 function PasswordInputs({ labels }: { labels: string[] }) {
   const noteId = useId();
   return <>{labels.map(label => <label className="desk-wide" key={label}>{label}
     <input type="password" placeholder="••••••••" readOnly aria-describedby={noteId} />
   </label>)}<p id={noteId} className="desk-note desk-wide">演示使用密码占位符，实际变更后需重新登录。</p></>;
-}
-
-function PersonalAccount() {
-  const [history, setHistory] = useState(false);
-  const [action, setAction] = useState("");
-  const close = () => setAction("");
-  const me = staff[0];
-  return <>
-    <div className="settings-account work-toolbar">
-      <span className="settings-monogram" aria-hidden="true">陈</span>
-      <div><h2>{me.name}</h2><p>{me.id}</p></div>
-      <div><span>{me.role}</span><p>{me.scope}</p></div>
-      <div className="desk-actions">
-        <button type="button" className="desk-secondary" onClick={() => setAction("修改姓名")}>修改姓名</button>
-        <button type="button" className="desk-secondary" onClick={() => setAction("修改密码")}><KeyRound size={15} />修改密码</button>
-      </div>
-    </div>
-    <div className="work-toolbar settings-bar">
-      <div className="work-tabs">
-        <button type="button" aria-pressed={!history} onClick={() => setHistory(false)}>在线设备</button>
-        <button type="button" aria-pressed={history} onClick={() => setHistory(true)}>登录记录</button>
-      </div>
-      {!history && <button type="button" className="work-tool" onClick={() => setAction("其他 2 台设备")}>退出其他设备</button>}
-    </div>
-    <ul className="settings-list">{sessions.map(({ device, last, current, icon: Icon }) => (
-      <li key={device}>
-        <Icon size={22} aria-hidden="true" />
-        <div><strong>{device}</strong><small>{history ? "登录时间" : "最近活跃"}　{last}</small></div>
-        {history ? <span>登录成功</span> : <div className="desk-actions">
-          {current && <span className="desk-note">当前设备</span>}
-          <button className="work-tool" type="button" aria-label={`退出 ${device}`} onClick={() => setAction(device)}>退出</button>
-        </div>}
-      </li>
-    ))}</ul>
-    {action === "修改姓名" ? <ActionReview title={action} onClose={close}>
-      <label className="desk-wide">姓名<input name="姓名" defaultValue={me.name} /></label>
-    </ActionReview> : action === "修改密码" ? <ActionReview title={action} onClose={close}>
-      <input type="hidden" name="登录账号" value={me.id} />
-      <PasswordInputs labels={["当前密码", "新密码", "确认新密码"]} />
-    </ActionReview> : action && <Preview title="退出登录" onClose={close}>
-      <p>将退出 {action} 上的登录会话，再次使用时需重新登录。</p>
-    </Preview>}
-  </>;
 }
 
 type Member = typeof staff[number];

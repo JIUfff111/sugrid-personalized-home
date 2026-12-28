@@ -1,0 +1,194 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const Database = require('better-sqlite3');
+const { initDatabase } = require('../scripts/database.cjs');
+const { migrateInventory } = require('../scripts/migrate-inventory.cjs');
+
+function files(t) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sugrid-migration-'));
+  t.after(() => {
+    // A leaked staging directory must fail the test instead of disappearing in recursive cleanup.
+    for (const filename of fs.readdirSync(folder)) fs.unlinkSync(path.join(folder, filename));
+    fs.rmdirSync(folder);
+  });
+  return { source: path.join(folder, 'old.db'), target: path.join(folder, 'new.db') };
+}
+
+function fixture(source) {
+  const db = new Database(source);
+  initDatabase(db);
+  db.exec(`
+    INSERT INTO users(id,username,password,role) VALUES ('operator','experience-qa','unused','admin');
+    INSERT INTO suppliers(id,supplierName) VALUES ('supplier','测试供应商');
+    INSERT INTO skus(id,productType,brand,model) VALUES ('local-sku','手机','测试品牌','保留型号');
+    INSERT INTO manual_skus(id,productType,brand,model) VALUES ('manual','笔记本电脑','测试品牌','机器');
+    INSERT INTO purchase_orders(id,purchaseNo,supplierOrderNo,supplierId,supplierName,purchaseDate,
+       purchasedBy,totalAmount,totalQuantity,isInbounded,createdBy)
+      VALUES ('order','PO-1','S1','supplier','测试供应商','2026-12-01','operator',200.25,1,1,'operator');
+    INSERT INTO purchase_items(id,purchaseOrderId,productType,brand,model,cpu,ram,storage,screen,sn,purchasePrice,manualSkuId)
+      VALUES ('line','order','笔记本电脑','测试品牌','机器','i5','16GB','512GB','14','QA-SN-1',200.25,'manual');
+    INSERT INTO inventory(id,purchaseOrderId,purchaseItemId,sn,productType,brand,model,cpu,ram,storage,screen,
+                           purchasePrice,supplierId,supplierName,inboundDate,manualSkuId)
+      SELECT 'machine','order',id,sn,productType,brand,model,cpu,ram,storage,screen,
+             purchasePrice,'supplier','测试供应商','2026-12-01',manualSkuId FROM purchase_items;
+    INSERT INTO inventory_movements(id,inventoryId,warehouseId,movementType,referenceType,referenceId)
+      VALUES ('movement','machine','warehouse_main','purchase_in','purchase_order','order');
+  `);
+  return db;
+}
+
+test('an open WAL database transfers committed data including binary workbooks, excluding uncommitted writes', async t => {
+  const { source, target } = files(t);
+  const db = fixture(source);
+  try {
+    db.pragma('journal_mode=WAL');
+    db.pragma('wal_autocheckpoint=0');
+    db.exec(`INSERT INTO workbooks(id,category,name,createdBy,updatedBy,createdAt,updatedAt,originalFileName,originalFile)
+             VALUES ('book','daily','私有工作簿','operator','operator','2026-12-01','2026-12-01','qa.xlsx',X'73345600ff');
+             CREATE TABLE "本地附表" (id TEXT PRIMARY KEY);
+             INSERT INTO "本地附表" VALUES ('record');
+             BEGIN IMMEDIATE; UPDATE inventory SET purchasePrice=9999;`);
+    const baseline = fs.readFileSync(source);
+    const wal = fs.readFileSync(source + '-wal');
+    assert.ok(wal.length > 0);
+    const report = await migrateInventory(source, target);
+    assert.deepEqual(fs.readFileSync(source), baseline);
+    assert.deepEqual(fs.readFileSync(source + '-wal'), wal);
+    db.exec('ROLLBACK');
+    assert.equal(report.sourceVersion, 44);
+    assert.equal(report.targetVersion, 44);
+    assert.deepEqual(report.before, report.after);
+    assert.equal(report.before.inventoryPurchaseCents, 20025);
+    assert.deepEqual(report.tables.workbooks, { before: 1, after: 1 });
+    assert.doesNotMatch(JSON.stringify(report), /experience-qa|私有工作簿|QA-SN-1|测试供应商|PO-1|本地附表/);
+    const migrated = new Database(target, { readonly: true, fileMustExist: true });
+    try {
+      assert.equal(migrated.prepare('SELECT hex(originalFile) FROM workbooks').pluck().get(), '73345600FF');
+      assert.equal(migrated.prepare('SELECT purchasePrice FROM inventory').pluck().get(), 200.25);
+      assert.equal(migrated.prepare('SELECT referenceId FROM inventory_movements').pluck().get(), 'order');
+      assert.equal(migrated.prepare('SELECT id FROM "本地附表"').pluck().get(), 'record');
+    } finally { migrated.close(); }
+  } finally { db.close(); }
+});
+
+test('the migration CLI upgrades a synthetic v36 copy through v44 and preserves the old file and local catalog', async t => {
+  const { source, target } = files(t);
+  const db = fixture(source);
+  try {
+    db.exec(`
+      DROP TABLE rental_settlement_entries; DROP TABLE rental_order_settlements;
+      DROP TABLE workbook_tool_operations; DROP TABLE workbook_collaboration_state;
+      DROP TABLE workbook_cell_changes; DROP TABLE workbook_cell_leases;
+      DROP TABLE workbook_edit_leases; DROP TABLE workbook_versions;
+      DROP TABLE workbooks; DROP TABLE user_workbook_permissions;
+      ALTER TABLE manual_skus DROP COLUMN colorOptions;
+      ALTER TABLE skus DROP COLUMN colorOptions;
+      ALTER TABLE purchase_items DROP COLUMN color;
+      ALTER TABLE inventory DROP COLUMN color;
+      DELETE FROM schema_migrations WHERE version>36;
+      INSERT INTO purchase_orders(id,purchaseNo,supplierOrderNo,supplierId,supplierName,purchaseDate,
+          purchasedBy,totalAmount,totalQuantity,isInbounded,createdBy) VALUES
+          ('draft','PO-2','S2','supplier','测试供应商','2026-12-02','operator',0,1,0,'operator'),
+          ('historical','PO-3','S3','supplier','测试供应商','2026-11-08','operator',500,2,1,'operator');
+      INSERT INTO purchase_items(id,purchaseOrderId,productType,brand,model,cpu,ram,storage,screen,sn,purchasePrice)
+          VALUES ('draft-line','draft','手机','测试品牌','样机','','','64GB','','DRAFT-TEMP',0),
+                 ('old-line','historical','手机','测试品牌','样机','','','64GB','','QA-SN-1',250),
+                 ('sold-line','historical','手机','测试品牌','样机','','','64GB','','QA-SN-2',250);
+      INSERT INTO inventory(id,purchaseOrderId,purchaseItemId,sn,productType,brand,model,cpu,ram,storage,screen,
+                             purchasePrice,supplierId,supplierName,inboundDate,deleted,status)
+          SELECT 'machine-' || id,purchaseOrderId,id,sn,productType,brand,model,cpu,ram,storage,screen,
+                 purchasePrice,'supplier','测试供应商','2026-11-08',id='old-line',
+                 CASE WHEN id='sold-line' THEN 'after_sale' ELSE 'in_stock' END
+          FROM purchase_items WHERE purchaseOrderId='historical';
+      INSERT INTO sales_records(id,recordNo,saleChannel,saleOrderNo,saleDate,items,totalQuantity,totalCost,totalAmount,totalProfit,createdBy)
+          VALUES ('sale','XS1','自营','S-001','2026-11-09','[]',1,250,350.75,100.75,'operator');
+      INSERT INTO after_sale_records(id,afterSaleNo,inventoryId,sn,salesRecordId,customerName,customerPhone,
+                                     issueType,resolutionType,createdBy,reservedReplacementId,reservedReplacementSn)
+          VALUES ('exchange','SH-1','machine-sold-line','QA-SN-2','sale','客户','0','异常','exchange','operator','machine','QA-SN-1');
+    `);
+  } finally { db.close(); }
+  const oldFile = fs.readFileSync(source);
+  const report = JSON.parse(execFileSync(process.execPath, [require.resolve('../scripts/migrate-inventory.cjs'),
+    '--source', source, '--target', target], { encoding: 'utf8', stdio: 'pipe' }));
+  assert.deepEqual(fs.readFileSync(source), oldFile);
+  assert.equal(report.sourceVersion, 36);
+  assert.equal(report.targetVersion, 44);
+  assert.equal(report.foreignKeyViolations, 0);
+  assert.equal(report.integrity, 'ok');
+  assert.equal(report.after.inventoryMovements, 1);
+  assert.equal(report.after.purchaseAmountCents, 70025);
+  assert.equal(report.after.salesAmountCents, 35075);
+  assert.equal(report.after.deletedInventoryRecords, 1);
+  assert.equal(report.after.purchaseDrafts, 1);
+  assert.ok(report.tables.skus.after > report.tables.skus.before);
+  const migrated = new Database(target, { fileMustExist: true });
+  try {
+    assert.equal(migrated.prepare('SELECT model FROM skus WHERE id=?').pluck().get('local-sku'), '保留型号');
+    assert.deepEqual(JSON.parse(migrated.prepare('SELECT ramOptions FROM manual_skus').pluck().get()), ['16GB']);
+    assert.equal(migrated.prepare('SELECT count(*) FROM rental_settlement_entries').pluck().get(), 0);
+    assert.equal(migrated.prepare('SELECT count(*) FROM inventory WHERE sn=?').pluck().get('QA-SN-1'), 2);
+    assert.equal(migrated.prepare('SELECT reservedReplacementId FROM after_sale_records').pluck().get(), 'machine');
+    assert.throws(() => migrated.prepare('UPDATE inventory SET sn=? WHERE id=?').run('invalid', 'machine'), /换货预留/);
+    initDatabase(migrated);
+    assert.equal(migrated.prepare('SELECT count(*) FROM skus').pluck().get(), report.tables.skus.after);
+  } finally { migrated.close(); }
+  const original = fs.readFileSync(target);
+  await assert.rejects(migrateInventory(source, target), /已存在/);
+  assert.deepEqual(fs.readFileSync(target), original);
+});
+
+test('invalid paths, unknown versions, missing tables, broken links and sidecar collisions do not publish', async t => {
+  const { source, target } = files(t);
+  await assert.rejects(migrateInventory(source, target));
+  assert.equal(fs.existsSync(source), false);
+  await assert.rejects(migrateInventory('relative.db', target), /绝对路径/);
+  const db = fixture(source);
+  try {
+    await assert.rejects(migrateInventory(source, source), /已存在/);
+    fs.writeFileSync(target + '-wal', 'existing');
+    await assert.rejects(migrateInventory(source, target), /已存在/);
+    assert.equal(fs.readFileSync(target + '-wal', 'utf8'), 'existing');
+    fs.unlinkSync(target + '-wal');
+    db.exec(`INSERT INTO schema_migrations(version,name) VALUES(45,'future')`);
+    await assert.rejects(migrateInventory(source, target), /版本/);
+    db.exec('DELETE FROM schema_migrations WHERE version=45; PRAGMA foreign_keys=OFF; DELETE FROM inventory;');
+    await assert.rejects(migrateInventory(source, target), /外键/);
+    db.exec('DELETE FROM inventory_movements; DROP TRIGGER guard_exchange_reserved_inventory_delete;');
+    await assert.rejects(migrateInventory(source, target), /缺少约束/);
+    db.exec('DROP TABLE label_templates;');
+    await assert.rejects(migrateInventory(source, target), /缺少表/);
+    db.exec('DELETE FROM schema_migrations WHERE version=27;');
+    await assert.rejects(migrateInventory(source, target), /迁移历史/);
+    assert.equal(fs.existsSync(target), false);
+  } finally { db.close(); }
+});
+
+test('competing migrations publish one complete database and preserve the winning image', async t => {
+  const { source, target } = files(t);
+  fixture(source).close();
+  const results = await Promise.allSettled([migrateInventory(source, target), migrateInventory(source, target)]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.match(results.find(result => result.status === 'rejected').reason.message, /已存在|EEXIST/);
+  const db = new Database(target, { readonly: true, fileMustExist: true });
+  try {
+    assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
+    assert.equal(db.prepare('SELECT count(*) FROM inventory').pluck().get(), 1);
+  } finally { db.close(); }
+});
+
+test('an unexpected change to an existing row aborts publication even when counts and totals match', async t => {
+  const { source, target } = files(t);
+  const db = fixture(source);
+  try {
+    db.exec(`CREATE TRIGGER alter_business_reference AFTER UPDATE ON warehouses BEGIN
+               UPDATE inventory_movements SET referenceId='wrong'; END;`);
+  } finally { db.close(); }
+  await assert.rejects(migrateInventory(source, target), /关联关系/);
+  assert.equal(fs.existsSync(target), false);
+});

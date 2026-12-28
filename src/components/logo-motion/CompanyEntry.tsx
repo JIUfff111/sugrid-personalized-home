@@ -3,6 +3,8 @@
 import { useLayoutEffect, useRef, useState, type AnimationEvent, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import Link from "next/link";
+import { postData } from "@/lib/workspace-api";
+import { useSession } from "../original-home/SessionProvider";
 import { OrbitField } from "./OrbitField";
 import { SongchengLogo } from "./SongchengLogo";
 
@@ -11,45 +13,75 @@ type EntryProps = { phase: EntryPhase; onPhase: (phase: EntryPhase) => void; for
 
 function RegistrationForm() {
   const [review, setReview] = useState(false);
-  return <form className="login-panel registration" autoComplete="off" onSubmit={event => {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setReview(true);
-  }}>
+    if (busy || review) return;
+    const fields = new FormData(event.currentTarget);
+    const username = String(fields.get("username")).trim();
+    const password = String(fields.get("password"));
+    const realName = String(fields.get("realName")).trim();
+    if (!username || !password) return setError("请输入账号和密码");
+    if (password !== fields.get("confirm")) return setError("两次输入的密码不一致");
+    setBusy(true);
+    try {
+      await postData("/api/auth/register", { username, password, realName });
+      setReview(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "申请提交失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <form className="login-panel registration" onSubmit={submit} onInput={() => setError("")}>
     <div className="login-title"><span className="login-kicker">SUGRID</span><h1>申请工作台账号</h1></div>
-    {review ? <p role="status">待管理员审核 · 申请状态预览</p> : <>
+    {review ? <p role="status">申请已提交，管理员审核通过后即可登录。</p> : <>
       <label htmlFor="new-user">账号</label>
-      <div className="login-input"><UserRound size={18} /><input id="new-user" placeholder="请输入账号" /></div>
+      <div className="login-input"><UserRound size={18} /><input id="new-user" name="username" autoComplete="username" placeholder="请输入账号" /></div>
       <label htmlFor="new-name">姓名</label>
-      <div className="login-input"><UserRound size={18} /><input id="new-name" placeholder="请输入姓名" /></div>
+      <div className="login-input"><UserRound size={18} /><input id="new-name" name="realName" autoComplete="name" placeholder="请输入姓名" /></div>
       <label htmlFor="new-pass">密码</label>
-      <div className="login-input"><LockKeyhole size={18} /><input id="new-pass" type="password" autoComplete="new-password" placeholder="演示密码" /></div>
+      <div className="login-input"><LockKeyhole size={18} /><input id="new-pass" name="password" type="password" autoComplete="new-password" placeholder="至少 8 个字符" /></div>
       <label htmlFor="new-confirm">确认密码</label>
-      <div className="login-input"><LockKeyhole size={18} /><input id="new-confirm" type="password" autoComplete="new-password" placeholder="再次输入演示密码" /></div>
-      <button type="submit" className="login-submit">预览申请<ArrowRight size={18} /></button>
+      <div className="login-input"><LockKeyhole size={18} /><input id="new-confirm" name="confirm" type="password" autoComplete="new-password" placeholder="再次输入密码" /></div>
+      {error && <div className="login-error" role="alert">{error}</div>}
+      <button type="submit" disabled={busy} className="login-submit">{busy ? "正在提交…" : "提交申请"}<ArrowRight size={18} /></button>
     </>}
-    <p className="login-hint"><Link href="/">返回登录</Link></p>
+    <p className="login-hint"><Link href="/login">返回登录</Link></p>
   </form>;
 }
 
 function LoginForm({ onEnter }: { onEnter: () => void }) {
+  const { login } = useSession();
+  const [busy, setBusy] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState("");
   const account = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     if (!account.current?.value.trim()) {
       setError("请输入账号");
       account.current?.focus();
-    } else if (!password.current?.value.trim()) {
+    } else if (!password.current?.value) {
       setError("请输入密码");
       password.current?.focus();
     } else {
-      onEnter();
+      setBusy(true);
+      try {
+        await login(account.current.value.trim(), password.current.value);
+        onEnter();
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "登录失败，请重试");
+        setBusy(false);
+        password.current?.focus();
+      }
     }
   };
   return (
-    <form className="login-panel" onSubmit={submit} autoComplete="off" onInput={() => setError("")}>
+    <form className="login-panel" onSubmit={submit} onInput={() => setError("")}>
       <div className="login-title">
         <span className="login-kicker">SUGRID</span>
         <h1>溯格库存工作台</h1>
@@ -57,19 +89,19 @@ function LoginForm({ onEnter }: { onEnter: () => void }) {
       <label htmlFor="entry-user">账号</label>
       <div className="login-input">
         <UserRound size={19} aria-hidden="true" />
-        <input ref={account} id="entry-user" defaultValue="preview-user" placeholder="请输入账号" spellCheck={false} autoCapitalize="none" aria-required="true" />
+        <input ref={account} id="entry-user" name="username" autoComplete="username" readOnly={busy} placeholder="请输入账号" spellCheck={false} autoCapitalize="none" aria-required="true" />
       </div>
       <label htmlFor="entry-password">密码</label>
       <div className="login-input">
         <LockKeyhole size={18} aria-hidden="true" />
-        <input ref={password} id="entry-password" type={reveal ? "text" : "password"} defaultValue="preview123" autoComplete="new-password" placeholder="请输入密码" aria-required="true" />
+        <input ref={password} id="entry-password" name="password" readOnly={busy} type={reveal ? "text" : "password"} autoComplete="current-password" placeholder="请输入密码" aria-required="true" />
         <button className="login-eye" type="button" aria-label={reveal ? "隐藏密码" : "显示密码"} onClick={() => setReveal(!reveal)}>
           {reveal ? <EyeOff size={19} /> : <Eye size={19} />}
         </button>
       </div>
       <div className="login-error" role="alert">{error}</div>
-      <button className="login-submit" type="submit">登录<ArrowRight aria-hidden="true" size={20} /></button>
-      <p className="login-hint">演示环境 · 任意账号可预览　<Link href="/register">申请账号</Link></p>
+      <button className="login-submit" type="submit" disabled={busy}>{busy ? "正在登录…" : "登录"}<ArrowRight aria-hidden="true" size={20} /></button>
+      <p className="login-hint"><Link href="/register" aria-disabled={busy} onClick={event => { if (busy) event.preventDefault(); }}>申请账号</Link></p>
     </form>
   );
 }

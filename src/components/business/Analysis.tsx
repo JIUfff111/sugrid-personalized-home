@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, FileDown } from "lucide-react";
 import { usePageRoute } from "../original-home/page-route";
+import { useWorkPages } from "../original-home/WorkPages";
 import { IntentLink } from "../original-home/IntentLink";
 import { snapshotDate, type Device } from "../original-home/inventory-totals";
 import { DeviceProfile, ExportList } from "./DeviceActions";
-import { businessLabels, conditions, fields, inventoryHref, inventoryScope, matchDevices, places, type InventoryScope } from "./inventory-view";
+import { businessLabels, conditions, fields, inventoryScope, matchDevices, places, type InventoryScope } from "./inventory-view";
 import { updateInventoryFilters } from "./ListTools";
 import { useInventoryPreview } from "./use-inventory-preview";
 import { Choice } from "./WorkControls";
@@ -53,6 +54,7 @@ function scopeLabels(scope: InventoryScope) {
 
 export function Analysis({ warehouse }: { warehouse: string }) {
   const { params } = usePageRoute();
+  const { resume } = useWorkPages();
   const archives = useInventoryPreview();
   const detailPanel = useRef<HTMLElement>(null);
   const [exporting, setExporting] = useState(false);
@@ -96,7 +98,7 @@ export function Analysis({ warehouse }: { warehouse: string }) {
       <div className="report-dimension"><Choice label="分析维度" options={dimensions} value={dimension}
         onChange={dimension => updateInventoryFilters({ dimension })} /></div>
       <Choice label="分析排序" options={["按台数", "按成本"]} value={metric} onChange={metric => updateInventoryFilters({ metric })} />
-      <IntentLink className="work-tool" href={inventoryHref(params)}><ArrowLeft size={16} />返回清单</IntentLink>
+      <IntentLink className="work-tool" href={resume("inventory")}><ArrowLeft size={16} />返回清单</IntentLink>
     </div>
     <div className="analysis-scope report-scope">
       <div><h2 className="desk-lead">{warehouse || "全部仓库"} · {places[scope.status]}</h2>

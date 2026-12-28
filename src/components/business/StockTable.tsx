@@ -1,25 +1,25 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import type { Device } from "../original-home/inventory-totals";
-import { capability } from "./DeviceActions";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, CircuitBoard, Laptop, Smartphone, Tablet } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { InventoryItem } from "@/modules/inventory/read";
+import { useSession } from "../original-home/SessionProvider";
+import { inventoryCapability } from "./inventory-view";
 import { ActionDialog, Choice } from "./WorkControls";
-import { previewStore } from "./preview-store";
 import {
-  checkWidth, clampWidth, columnDefinitions, columnGroups, columnLayout, defaultSettings, detailWidth,
+  checkWidth, clampWidth, columnDefinitions, columnGroups, columnLayout, defaultSettings, detailWidth, restoreColumns,
   maxFrozen, maxWidth, minWidth, swapColumns, toggleColumn, visibleColumns,
   type ColumnKey, type StockColumn, type StockTableSettings,
 } from "./stock-columns";
 
 type SortKey = "cost" | "date";
 export type StockTableProps = {
-  rows: Device[];
+  rows: InventoryItem[];
   selected: string[];
-  onSelect: (code: string) => void;
+  onSelect: (id: string) => void;
   onSelectAll: (checked: boolean) => void;
-  onOpen: (item: Device) => void;
+  onOpen: (item: InventoryItem) => void;
   settingsOpen: boolean;
   closeSettings: () => void;
-  sort: { key: SortKey; ascending: boolean };
+  sort: { key?: SortKey; ascending: boolean };
   sortBy: (key: SortKey) => void;
 };
 
@@ -27,7 +27,7 @@ const densityNames = { compact: "紧凑", normal: "常规", comfortable: "宽松
 const freezeNames = { none: "不冻结", left: "左侧", right: "右侧" };
 const sortKeys: Partial<Record<ColumnKey, SortKey>> = { purchasePrice: "cost", inbound: "date", inboundDate: "date" };
 const summaryKeys = visibleColumns(defaultSettings.columns).map(column => column.key);
-const tableSettings = previewStore(defaultSettings);
+const typeIcons: Record<string, typeof Laptop> = { 手机: Smartphone, 平板电脑: Tablet, 显卡: CircuitBoard };
 
 function ColumnDialog({ settings, onClose, onApply }: {
   settings: StockTableSettings;
@@ -37,6 +37,7 @@ function ColumnDialog({ settings, onClose, onApply }: {
   const [draft, setDraft] = useState(settings);
   const visible = visibleColumns(draft.columns);
   const frozen = visible.filter(column => column.freeze !== "none").length;
+  const showCost = settings.columns.some(column => column.key === "purchasePrice");
 
   function update(key: ColumnKey, patch: Partial<Pick<StockColumn, "freeze" | "width">>) {
     setDraft(current => ({ ...current, columns: current.columns.map(column => column.key === key ? { ...column, ...patch } : column) }));
@@ -52,7 +53,7 @@ function ColumnDialog({ settings, onClose, onApply }: {
   }
 
   return <ActionDialog title="表格设置" wide onClose={onClose} footer={<>
-    <button type="button" className="work-tool ledger-reset" onClick={() => setDraft(defaultSettings)}>恢复默认</button>
+    <button type="button" className="work-tool ledger-reset" onClick={() => setDraft(restoreColumns(null, showCost))}>恢复默认</button>
     <button type="button" className="desk-secondary" onClick={onClose}>取消</button>
     <button type="button" className="button button-primary work-action" onClick={() => onApply(draft)}>应用设置</button>
   </>}>
@@ -66,7 +67,7 @@ function ColumnDialog({ settings, onClose, onApply }: {
       <section className="ledger-fields">
         <h3>显示字段</h3>
         <p className="desk-note">选明细可替换同组汇总，至少保留一列。</p>
-        {columnGroups.map(({ summary, details }) => <div key={summary}>
+        {columnGroups.filter(group => showCost || group.summary !== "purchasePrice").map(({ summary, details }) => <div key={summary}>
           {field(summary)}
           {details.length > 0 && <div>{details.map(field)}</div>}
         </div>)}
@@ -102,7 +103,7 @@ function ColumnDialog({ settings, onClose, onApply }: {
   </ActionDialog>;
 }
 
-function cellText(item: Device, key: ColumnKey): [string, string?, string?] {
+function cellText(item: InventoryItem, key: ColumnKey): [string, string?, string?] {
   switch (key) {
     case "machine": {
       const identity = [item.brand, item.year].filter(Boolean).join(" · ");
@@ -122,24 +123,24 @@ function cellText(item: Device, key: ColumnKey): [string, string?, string?] {
     }
     case "status":
     case "statusOnly": {
-      const allowed = capability(item);
+      const allowed = inventoryCapability(item);
       if (item.reservation) {
         const details = [key === "status" && item.destination, item.reservation].filter(Boolean).join(" · ");
-        return [allowed, details, [allowed, item.reservation, item.destination, item.customStatusId].filter(Boolean).join(" · ")];
+        return [allowed, details, [allowed, item.reservation, item.destination, item.customStatusName].filter(Boolean).join(" · ")];
       }
-      const status = item.customStatusId || item.destination;
-      const place = key === "status" && item.customStatusId ? `${item.destination} · ` : "";
+      const status = item.customStatusName || item.destination;
+      const place = key === "status" && item.customStatusName ? `${item.destination} · ` : "";
       return [status, place + (item.business.length === 4 ? "4 项可办" : allowed), `${status} · ${place}${allowed}`];
     }
-    case "purchasePrice": return [`¥${item.cost.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`];
+    case "purchasePrice": return [item.cost === undefined ? "" : `¥${item.cost.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`];
     case "inboundDate": return [item.inbound.date];
     case "inboundDays":
     case "inbound": {
-      const elapsed = item.inboundDays;
-      const age = item.days === null ? `入库 ${elapsed} 天` : `在仓 ${item.days} 天`;
+      const elapsed = item.inboundDays === null ? "入库日期待核实" : `入库 ${item.inboundDays} 天`;
+      const age = item.days === null ? elapsed : `在仓 ${item.days} 天`;
       if (item.days === null && key === "inboundDays") return [age];
-      if (key === "inboundDays") return [age, `入库 ${elapsed} 天`];
-      const history = item.days === null ? age : `${age} · 已入库 ${elapsed} 天`;
+      if (key === "inboundDays") return [age, elapsed];
+      const history = item.days === null ? age : `${age} · ${elapsed}`;
       return [item.inbound.date, age, `首次入库 ${item.inbound.date} · ${history}`];
     }
     case "machineRemark": return [item.remarks];
@@ -174,14 +175,27 @@ function ResizeHandle({ column, resize }: { column: StockColumn; resize: (width:
 }
 
 export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, settingsOpen, closeSettings, sort, sortBy }: StockTableProps) {
-  const settings = tableSettings.useSnapshot();
+  const { user, testMode } = useSession();
+  const viewer = user?.role === "viewer";
+  const preferenceKey = `sugrid.inventory.columns.v1.${testMode}.${user?.id}.${user?.role}`;
+  const [settings, setSettings] = useState(() => {
+    try {
+      return restoreColumns(JSON.parse(localStorage.getItem(preferenceKey) || "null"), !viewer);
+    } catch {
+      return restoreColumns(null, !viewer);
+    }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(preferenceKey, JSON.stringify(settings)); } catch { /* Storage may be disabled. */ }
+  }, [preferenceKey, settings]);
   const [viewport, setViewport] = useState(0);
   const region = useRef<HTMLDivElement>(null);
   const checkbox = useRef<HTMLInputElement>(null);
-  const pageChecked = rows.filter(item => selected.includes(item.code)).length;
-  const layout = columnLayout(settings.columns, viewport);
+  const pageChecked = rows.filter(item => selected.includes(item.id)).length;
+  const layout = columnLayout(settings.columns, viewport, !viewer);
   const { scrollPaddingLeft, scrollPaddingRight } = layout.scrollPadding;
-  const summary = layout.columns.length === summaryKeys.length && layout.columns.every((column, index) => column.key === summaryKeys[index]);
+  const defaults = summaryKeys.filter(key => !viewer || key !== "purchasePrice");
+  const summary = layout.columns.length === defaults.length && layout.columns.every((column, index) => column.key === defaults[index]);
 
   useLayoutEffect(() => {
     const element = region.current!;
@@ -211,9 +225,8 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
   }, [settings.columns, viewport, scrollPaddingLeft, scrollPaddingRight]);
 
   function resize(key: ColumnKey, width: number) {
-    const current = tableSettings.read();
-    tableSettings.publish({ ...current, columns: current.columns.map(column =>
-      column.key === key ? { ...column, width: clampWidth(width) } : column) });
+    setSettings(current => ({ ...current, columns: current.columns.map(column =>
+      column.key === key ? { ...column, width: clampWidth(width) } : column) }));
   }
 
   function sortButton(key: SortKey, label: string) {
@@ -230,55 +243,56 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
       data-overflow={layout.total > viewport} style={layout.scrollPadding}>
       {rows.length > 0 && <table className="ledger-table" aria-label="库存设备清单" style={{ width: layout.total }}>
         <colgroup>
-          <col style={{ width: checkWidth }} />
+          {!viewer && <col style={{ width: checkWidth }} />}
           {layout.columns.map(column => <col key={column.key} style={{ width: column.size }} />)}
           <col style={{ width: detailWidth }} />
         </colgroup>
         <thead><tr>
-          <th className="ledger-select" scope="col"><label>
+          {!viewer && <th className="ledger-select" scope="col"><label>
             <input ref={checkbox} type="checkbox" className="desk-check" aria-label="全选当前页" checked={pageChecked === rows.length}
               onChange={event => onSelectAll(event.target.checked)} /><span aria-hidden>全选当前页</span>
-          </label></th>
+          </label></th>}
           {layout.columns.map(column => {
             const key = column.key;
             const sortKey = sortKeys[key];
             const label = columnDefinitions[key].label;
             return <th key={key} scope="col" data-column={key} data-pinned={column.offset && column.freeze} style={column.offset}
-              aria-sort={sortKey === sort.key ? sort.ascending ? "ascending" : "descending" : undefined}>
+              aria-sort={sortKey && sortKey === sort.key ? sort.ascending ? "ascending" : "descending" : undefined}>
               {sortKey ? sortButton(sortKey, label) : <span className="ledger-label" title={label}>{label}</span>}
               <ResizeHandle column={column} resize={width => resize(key, width)} />
             </th>;
           })}
           <th scope="col" className="ledger-open">
             <span className="sr-only">查看详情</span>
-            <div>{sortButton("date", "首次入库")}{sortButton("cost", "采购价")}</div>
+            <div>{sortButton("date", "首次入库")}{!viewer && sortButton("cost", "采购价")}</div>
           </th>
         </tr></thead>
         <tbody>{rows.map(item => {
-          const checked = selected.includes(item.code);
+          const checked = selected.includes(item.id);
+          const Icon = typeIcons[item.type] ?? Laptop;
           const restricted = !!item.reservation || item.business.includes("paused") || item.destination === "待核实";
-          return <tr key={item.code} data-checked={checked} data-summary={summary} data-restricted={restricted} onClick={() => {
+          return <tr key={item.id} data-checked={checked} data-summary={summary} data-restricted={restricted} onClick={() => {
             if (!window.getSelection()?.toString()) onOpen(item);
           }}>
-            <td className="ledger-select" onClick={event => event.stopPropagation()}><label>
-              <input type="checkbox" className="desk-check" aria-label={`选择 ${item.code}`} checked={checked} onChange={() => onSelect(item.code)} />
-            </label></td>
+            {!viewer && <td className="ledger-select" onClick={event => event.stopPropagation()}><label>
+              <input type="checkbox" className="desk-check" aria-label={`选择 ${item.code || item.sn}`} checked={checked} onChange={() => onSelect(item.id)} />
+            </label></td>}
             {layout.columns.map(({ key, offset, freeze, size }) => {
               const [primary, secondary, title] = cellText(item, key);
               return <td key={key} data-column={key} data-label={columnDefinitions[key].label} data-pinned={offset && freeze}
                 data-empty={!primary && !secondary || undefined} style={offset}
                 title={title || [primary, secondary].filter(Boolean).join(" · ")}>
-                {key === "machine" && size >= 148 && <item.icon className="ledger-kind" size={19} strokeWidth={1.6} aria-label={item.type} role="img" />}
+                {key === "machine" && size >= 148 && <Icon className="ledger-kind" size={19} strokeWidth={1.6} aria-label={item.type} role="img" />}
                 <span>{primary || "—"}</span>
                 {secondary && <small>{secondary}{key === "machine" && size >= 206 && ` · ${item.type}`}</small>}
               </td>;
             })}
-            <td className="ledger-open"><button type="button" aria-label={`查看 ${item.code} 详情`}
+            <td className="ledger-open"><button type="button" aria-label={`查看 ${item.code || item.sn} 详情`}
               onClick={event => { event.stopPropagation(); onOpen(item); }}><ChevronRight size={16} aria-hidden /></button></td>
           </tr>;
         })}</tbody>
       </table>}
     </div>
-    {settingsOpen && <ColumnDialog settings={settings} onClose={closeSettings} onApply={draft => { tableSettings.publish(draft); closeSettings(); }} />}
+    {settingsOpen && <ColumnDialog settings={settings} onClose={closeSettings} onApply={draft => { setSettings(draft); closeSettings(); }} />}
   </>;
 }

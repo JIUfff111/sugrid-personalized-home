@@ -2,6 +2,8 @@ import { ArrowLeft, ClipboardPaste, Plus, ScanLine, Tags, Trash2, Undo2, X } fro
 import { useRef, useState, type ClipboardEvent } from "react";
 import { entryHref } from "../original-home/home-entries";
 import { usePageRoute } from "../original-home/page-route";
+import { useSession } from "../original-home/SessionProvider";
+import { useWarehouses } from "../original-home/use-workspace-data";
 import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { IntentLink } from "../original-home/IntentLink";
 import { warehouseOptions } from "../original-home/inventory-totals";
@@ -33,6 +35,9 @@ function reviewHeader(header: Header) {
 
 export function PurchaseForm() {
   const { params, page } = usePageRoute();
+  const { user } = useSession();
+  const warehouses = useWarehouses();
+  const selected = warehouses.find(row => row.id === params.get("warehouseId"));
   const { saved: bindDraft, finish, resume } = useWorkPages();
   const ledger = usePurchaseOrders();
   const modelLibrary = purchaseCatalog.useSnapshot();
@@ -41,8 +46,8 @@ export function PurchaseForm() {
   const [header, setHeader] = useState<Header>(() => ({
     supplier: order?.supplier || suppliers.find(value => value === params.get("supplier")) || "",
     external: order?.external || "",
-    warehouse: order?.warehouse || warehouseOptions.find(value => value === params.get("warehouseId")) || warehouseOptions[0],
-    buyer: order?.buyer || "陈晓",
+    warehouse: order?.warehouse || selected?.name || warehouseOptions.find(value => value === params.get("warehouseId")) || warehouses[0]?.name || warehouseOptions[0],
+    buyer: order?.buyer || user?.realName || user?.username || "",
     date: order?.date || beijingDate(),
     note: order?.note || "",
   }));
@@ -149,7 +154,7 @@ export function PurchaseForm() {
       setSaved({ header, rows });
       if (!number) bindDraft(entryHref("purchase", { orderNumber: record.number }));
     } else {
-      finish(page.id, entryHref("orders", { status: "received", recordId: record.number }));
+      finish(page.id, entryHref("orders", { status: "received", preview: "1", previewNumber: record.number }));
     }
   }
 
@@ -162,7 +167,7 @@ export function PurchaseForm() {
     这张采购单无法继续编辑。<IntentLink href={entryHref("orders")} className="profile-link">返回采购订单</IntentLink>
   </div>;
   if (order && !order.draft) return <div className="work-empty" role="status">
-    {order.number} 已入库。<IntentLink href={entryHref("orders", { status: "received", recordId: order.number })}>查看采购单</IntentLink>
+    {order.number} 已入库。<IntentLink href={entryHref("orders", { status: "received", preview: "1", previewNumber: order.number })}>查看采购单</IntentLink>
   </div>;
 
   return <div className="purchase-form" ref={desk}
@@ -171,7 +176,7 @@ export function PurchaseForm() {
     }}>
     <div className="purchase-head desk-fields">
       <label>供应商<Choice label="供应商" options={suppliers} value={header.supplier} onChange={supplier => setHeader({ ...header, supplier })} /></label>
-      <label>入库仓库<Choice label="入库仓库" options={warehouseOptions} value={header.warehouse} onChange={warehouse => setHeader({ ...header, warehouse })} /></label>
+      <label>入库仓库<Choice label="入库仓库" options={Array.from(new Set([header.warehouse, ...warehouses.map(row => row.name), ...warehouseOptions]))} value={header.warehouse} onChange={warehouse => setHeader({ ...header, warehouse })} /></label>
       <label>采购日期<DateField label="采购日期" value={header.date} onChange={date => setHeader({ ...header, date })} /></label>
       <label>供应商订单号<input value={header.external} onChange={event => setHeader({ ...header, external: event.target.value })} placeholder="供货单号（选填）" /></label>
       <label>采购人<input aria-label="采购人" value={header.buyer} onChange={event => setHeader({ ...header, buyer: event.target.value })} /></label>

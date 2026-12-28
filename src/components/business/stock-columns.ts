@@ -72,6 +72,29 @@ export function clampWidth(width: number) {
   return Math.max(minWidth, Math.min(maxWidth, Math.round(width)));
 }
 
+export function restoreColumns(saved: unknown, showCost: boolean): StockTableSettings {
+  const defaults = defaultSettings.columns.filter(column => showCost || column.key !== "purchasePrice");
+  const fallback = { ...defaultSettings, columns: defaults };
+  if (!saved || typeof saved !== "object" || !("columns" in saved) || !Array.isArray(saved.columns)) return fallback;
+  const density = "density" in saved && (saved.density === "compact" || saved.density === "comfortable")
+    ? saved.density : "normal";
+  const remaining = new Map(defaults.map(column => [column.key, column]));
+  const columns: StockColumn[] = [];
+  let pins = 0;
+  for (const value of saved.columns) {
+    const base = remaining.get(value?.key);
+    if (!base) continue;
+    remaining.delete(base.key);
+    const visible = value.visible === true;
+    const pin = value.freeze === "left" || value.freeze === "right";
+    const freeze = visible && pin && ++pins <= maxFrozen ? value.freeze : "none";
+    const width = Number.isFinite(value.width) ? clampWidth(value.width) : base.width;
+    columns.push({ key: base.key, visible, width, freeze });
+  }
+  for (const column of remaining.values()) columns.push({ ...column, visible: false });
+  return columns.some(column => column.visible) ? { density, columns } : fallback;
+}
+
 export function visibleColumns(columns: StockColumn[]) {
   const rank = { left: 0, none: 1, right: 2 };
   return columns.filter(column => column.visible).sort((a, b) => rank[a.freeze] - rank[b.freeze]);
@@ -103,12 +126,13 @@ export function swapColumns(columns: StockColumn[], key: ColumnKey, other: Colum
 export const checkWidth = 36;
 export const detailWidth = 28;
 
-export function columnLayout(columns: StockColumn[], viewport: number) {
+export function columnLayout(columns: StockColumn[], viewport: number, selectable = true) {
   const visible = visibleColumns(columns);
-  const total = visible.reduce((sum, column) => sum + column.width, checkWidth + detailWidth);
+  const leading = selectable ? checkWidth : 0;
+  const total = visible.reduce((sum, column) => sum + column.width, leading + detailWidth);
   const extra = Math.max(0, viewport - total);
   const offsets = new Map<ColumnKey, { left?: number; right?: number }>();
-  let left = checkWidth;
+  let left = leading;
   let right = detailWidth;
   // Reserve a usable scrolling lane if the chosen pins exceed the available space.
   if (total > viewport) {
@@ -129,7 +153,7 @@ export function columnLayout(columns: StockColumn[], viewport: number) {
     scrollPadding: { scrollPaddingLeft: left, scrollPaddingRight: right },
     columns: visible.map(column => ({
       ...column,
-      size: column.width + extra * column.width / (total - checkWidth - detailWidth),
+      size: column.width + extra * column.width / (total - leading - detailWidth),
       offset: offsets.get(column.key),
     })),
   };

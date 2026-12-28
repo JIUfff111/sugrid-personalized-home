@@ -39,7 +39,7 @@ const directories: Record<DirectoryKey, { title: string; identity: string; colum
     rows: warehouseOptions.map((name, i) => ({
       name, main: i === 0, referenced: true,
       fields: { 仓库编码: ["SH-01", "SZ-02", "HZ-03"][i], 地址: ["上海市 · 闵行区", "苏州市 · 吴中区", "杭州市 · 余杭区"][i] },
-      link: { label: `在库 ${inventoryTotal(name)} 台`, href: entryHref("inventory", { warehouseId: name }) },
+      link: { label: `在库 ${inventoryTotal(name)} 台（演示）`, href: entryHref("history", { warehouseId: name }) },
     })),
   },
   channels: {

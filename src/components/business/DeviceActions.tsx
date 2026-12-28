@@ -53,7 +53,7 @@ export function DeviceProfile({ item, close, applyStatus }: { item?: Device; clo
       <div><dt>连续在仓</dt><dd>{item.days === null ? "—" : `${item.days} 天`}</dd></div>
       <div><dt>采购成本</dt><dd>¥{item.cost.toLocaleString("zh-CN")}</dd></div>
       <div><dt>供应商</dt><dd>{first.supplier}</dd></div>
-      <div><dt>采购单号</dt><dd><IntentLink href={entryHref("orders", { recordId: first.purchaseNo })}>{first.purchaseNo}<ArrowUpRight size={13} /></IntentLink></dd></div>
+      <div><dt>采购单号</dt><dd><IntentLink href={entryHref("orders", { preview: "1", previewNumber: first.purchaseNo })}>{first.purchaseNo}<ArrowUpRight size={13} /></IntentLink></dd></div>
       {item.remarks && <div><dt>备注</dt><dd>{item.remarks}</dd></div>}
     </dl>
     <DeviceActions items={[item]} applyStatus={applyStatus} />

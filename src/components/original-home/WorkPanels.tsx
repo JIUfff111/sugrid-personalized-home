@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Activity, memo, useLayoutEffect, useRef, ViewTransition, type ReactNode } from "react";
-import { workTarget } from "./home-entries";
+import { allowedAddress, landingPage, workTarget } from "./home-entries";
+import { useSession } from "./SessionProvider";
 import { PageRoute } from "./page-route";
 import { useWorkPages } from "./WorkPages";
 import { visitPage, type WorkPage } from "./work-pages";
@@ -49,12 +50,14 @@ const Panel = memo(function Panel({ page, switchPage }: { page: WorkPage; switch
 export function WorkPanels({ switchPage }: { switchPage: () => void }) {
   const path = usePathname();
   const query = useSearchParams().toString();
-  const href = query ? `${path}?${query}` : path;
+  const { user } = useSession();
+  const address = query ? `${path}?${query}` : path;
+  const href = user && !allowedAddress(user, address) ? landingPage(user) : address;
   const { state, navigate } = useWorkPages();
   const { pages, current } = visitPage(state, workTarget(href));
   useLayoutEffect(() => navigate(href), [href, navigate]);
 
-  return pages.toSorted((a, b) => a.position - b.position).map(page => page.mounted && <Activity key={page.position} mode={page.id === current ? "visible" : "hidden"}>
+  return pages.toSorted((a, b) => a.position - b.position).map(page => page.mounted && user && allowedAddress(user, page.href) && <Activity key={page.position} mode={page.id === current ? "visible" : "hidden"}>
     <Panel page={page} switchPage={switchPage} />
   </Activity>);
 }

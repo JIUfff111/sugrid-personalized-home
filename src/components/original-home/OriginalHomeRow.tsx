@@ -8,8 +8,13 @@ import { CompanyEntry, type EntryPhase } from "../logo-motion/CompanyEntry";
 import { Horizon, useMotionPreference } from "./Horizon";
 import { mastAppearance } from "./mast-appearance";
 import { advanceAfterLogo, advanceAfterMotion, type HorizonTransition } from "./arc-transition-state";
-import { inventoryTotal } from "./inventory-totals";
-import { entryHref, resolveEntry, type EntryKey, type OverlayKey, type OpenEntry } from "./home-entries";
+import type { DashboardData, WarehouseOption } from "@/modules/dashboard/overview";
+import type { AlertsData } from "@/modules/dashboard/alerts";
+import { entryHref, landingPage, resolveEntry, type EntryKey, type OverlayKey, type OpenEntry } from "./home-entries";
+import { useSession } from "./SessionProvider";
+import { useWarehouses, useWorkspaceData, WarehouseContext } from "./use-workspace-data";
+import { LogoutDialog } from "./LogoutDialog";
+import type { Period } from "./BusinessOverview";
 import { WarehousePicker } from "./WarehousePicker";
 import { HomeWorkspace } from "./HomeWorkspace";
 import { EntryDialog } from "./EntryDialog";
@@ -25,7 +30,8 @@ const navigation = [
 
 function NavLinks({ current, warehouse, ready = true }: { current?: EntryKey; warehouse: string; ready?: boolean }) {
   const { resume } = useWorkPages();
-  return navigation.map(({ key, label }) => {
+  const { canOpen } = useSession();
+  return navigation.filter(({ key }) => canOpen(key)).map(({ key, label }) => {
     const active = key === current;
     return <Link key={key} href={resume(key, warehouse)} prefetch={ready && !active} scroll={false}
       className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
@@ -34,8 +40,10 @@ function NavLinks({ current, warehouse, ready = true }: { current?: EntryKey; wa
 
 function BusinessNav() {
   const { resume } = useWorkPages();
+  const { canOpen } = useSession();
   const path = usePathname();
   const params = useSearchParams();
+  const currentWarehouse = useWarehouses().find(item => item.id === params.get("warehouseId"));
   const page = resolveEntry(path, params);
   const routes = [
     { key: "inventory", label: "在库清单", related: ["devices", "analysis", "transfer"] },
@@ -45,9 +53,9 @@ function BusinessNav() {
     { key: "service", label: "售后处理", related: ["serviceStock"] },
     { key: "history", label: "库存流转", related: [] },
   ] as const;
-  return routes.map(({ key, label, related }) => {
+  return routes.filter(({ key }) => canOpen(key)).map(({ key, label, related }) => {
     const active = key === page || related.some(entry => entry === page);
-    return <Link key={key} href={resume(key, params.get("warehouseId") || "")} prefetch={false} scroll={false}
+    return <Link key={key} href={resume(key, currentWarehouse?.id)} prefetch={false} scroll={false}
       className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
   });
 }
@@ -64,6 +72,7 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
   const bar = useRef<HTMLElement>(null);
   const glass = useRef<HTMLDivElement>(null);
   const { state: { pages, current } } = useWorkPages();
+  const { user, testMode } = useSession();
   const showPages = ready && (business || pages.length > 0);
   useEffect(() => {
     const header = bar.current;
@@ -90,10 +99,10 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
     <header className="topbar" ref={bar} data-workspace={showPages || undefined}>
       <div className="topbar-glass" ref={glass} aria-hidden="true" />
       <div className="topbar-inner">
-        <div className="brand">{brand}{business && <Link href="/original-home" scroll={false} aria-label="返回经营总览" />}</div>
+        <div className="brand">{brand}{business && user && <Link href={landingPage(user)} scroll={false} aria-label="返回工作台" />}</div>
         <nav className="topnav" aria-label="主导航" inert={!ready}>
           {business ? <>
-            <Link href="/original-home" scroll={false} className="topnav-item">经营总览</Link>
+            {user?.role === "admin" && <Link href="/" scroll={false} className="topnav-item">经营总览</Link>}
             <Suspense fallback={<NavLinks warehouse="" ready={false} />}><BusinessNav /></Suspense>
           </> : <>
             <button type="button" className="topnav-item is-current" aria-current="page"
@@ -102,11 +111,11 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
           </>}
         </nav>
         <div className="topbar-tools" inert={!ready}>
-          <button className="global-search" type="button" aria-label="搜索库存" aria-keyshortcuts="Control+k Meta+k"
+          {user?.canViewInventory && <button className="global-search" type="button" aria-label="搜索库存" aria-keyshortcuts="Control+k Meta+k"
             aria-haspopup="dialog" onClick={() => open("search")}>
             <Search size={17} strokeWidth={1.75} aria-hidden="true" />
             <span>搜型号、编号或 SN</span><kbd>Ctrl K</kbd>
-          </button>
+          </button>}
           {business ? <button type="button" className="icon-button business-apps" aria-haspopup="dialog"
             aria-label="全部应用" title="全部应用" onClick={() => open("apps")}><LayoutGrid size={20} /></button>
           : <button className="light-toggle" type="button" aria-pressed={motion}
@@ -118,10 +127,10 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
               {!motion && <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>}
             </svg>
           </button>}
-          <span className="demo-tag">演示数据</span>
+          {testMode && <span className="demo-tag">测试环境</span>}
           {!business && <span className="mobile-current">经营总览</span>}
-          <button className="icon-button mobile-search-button" type="button" aria-label="搜索库存"
-            aria-haspopup="dialog" onClick={() => open("search")}><Search size={19} strokeWidth={1.75} /></button>
+          {user?.canViewInventory && <button className="icon-button mobile-search-button" type="button" aria-label="搜索库存"
+            aria-haspopup="dialog" onClick={() => open("search")}><Search size={19} strokeWidth={1.75} /></button>}
           <button className="icon-button mobile-menu-button" type="button" aria-label="打开导航"
             aria-haspopup="dialog" onClick={() => open("apps")}><Menu size={20} strokeWidth={1.75} /></button>
         </div>
@@ -135,10 +144,11 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
 
 export default function OriginalHomeRow({ children }: { children: ReactNode }) {
   const { resume, selectWarehouse } = useWorkPages();
+  const { user, target, canOpen } = useSession();
   const pathname = usePathname();
   const router = useRouter();
-  const signIn = pathname === "/" || pathname === "/login" || pathname === "/register";
-  const business = !signIn && pathname !== "/original-home";
+  const signIn = pathname === "/login" || pathname === "/register";
+  const business = !signIn && pathname !== "/";
   const [phase, setPhase] = useState<EntryPhase>(signIn ? "login" : "home");
   const [arcPhase, setArcPhase] = useState<HorizonTransition>(signIn ? "waiting" : "direct");
   const surface = useRef<HTMLDivElement>(null);
@@ -156,41 +166,62 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
   }
 
   const advanceLogo = useCallback((nextPhase: EntryPhase) => {
-    setArcPhase(current => advanceAfterLogo(current, nextPhase));
+    setArcPhase(current => nextPhase === "home" && target.split("?")[0] !== "/" ? "direct" : advanceAfterLogo(current, nextPhase));
     setPhase(nextPhase);
-  }, []);
+  }, [target]);
+
+  useEffect(() => {
+    if (!signIn || !user || ready) return;
+    // A cancelled CSS animation (e.g. browser page restoration) must not trap a signed-in user.
+    const fallback = window.setTimeout(() => {
+      setPhase("home");
+      setArcPhase("direct");
+    }, 14_000);
+    return () => window.clearTimeout(fallback);
+  }, [signIn, user, ready]);
 
   const systemMotion = useMotionPreference();
   const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
   const motion = motionOverride ?? systemMotion;
   const [warehouse, onWarehouse] = useState("");
+  const [period, setPeriod] = useState<Period>("thisMonth");
+  const admin = user?.role === "admin";
+  const directory = useWorkspaceData<WarehouseOption[]>(admin || user?.canViewInventory ? "/api/warehouses" : null);
+  const warehouses = directory.data ?? [];
+  const scope = new URLSearchParams({ period });
+  if (warehouse) scope.set("warehouseId", warehouse);
+  const dashboard = useWorkspaceData<DashboardData>(admin && !business ? `/api/dashboard?${scope}` : null);
+  const reminders = useWorkspaceData<AlertsData>(admin && !business ? "/api/alerts" : null);
+  const stock = dashboard.data;
+  const count = (id: string) => id ? stock?.warehouseStock.find(row => row.warehouseId === id)?.count : stock?.allWarehouseStock;
   const [panel, setPanel] = useState<{ key: OverlayKey; warehouse: string; switching?: boolean } | null>(null);
   const switchPage = useCallback(() => {
     setPanel({ key: "apps", warehouse: new URLSearchParams(window.location.search).get("warehouseId") || "", switching: true });
   }, []);
-  const open: OpenEntry = (key, orderNumber) => {
+  const open: OpenEntry = (key, orderId) => {
     if (key === "apps" || key === "search" || key === "alerts") {
       const scope = business ? new URLSearchParams(window.location.search).get("warehouseId") : warehouse;
       setPanel({ key, warehouse: scope || "" });
       return;
     }
-    router.push(orderNumber ? entryHref(key, { orderNumber }) : resume(key, warehouse), { scroll: false });
+    if (!canOpen(key)) return;
+    const href = key === "pending" ? entryHref(key, { recordId: orderId || "" }) : resume(key, warehouse);
+    router.push(href, { scroll: false });
   };
-  const total = inventoryTotal(warehouse);
 
   useEffect(() => {
-    if (!ready || !signIn) return;
+    if (!ready || !signIn || !user) return;
     heading.current?.focus({ preventScroll: true });
-    router.replace("/original-home", { scroll: false });
-  }, [signIn, ready, router]);
+    router.replace(target, { scroll: false });
+  }, [signIn, ready, router, target, user]);
 
   useEffect(() => {
     if (!ready) return;
     const handleShortcut = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || document.querySelector(".desk-dialog[open]")) return;
+      if (!user?.canViewInventory || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || document.querySelector(".desk-dialog[open]")) return;
       event.preventDefault();
       if (panel?.key === "search") surface.current?.querySelector<HTMLInputElement>('dialog[open][data-panel="search"] input')?.focus();
-      else setPanel({ key: "search", warehouse: "" });
+      else setPanel({ key: "search", warehouse: business ? new URLSearchParams(window.location.search).get("warehouseId") || "" : warehouse });
     };
     const closePanel = () => setPanel(null);
     window.addEventListener("keydown", handleShortcut);
@@ -199,10 +230,10 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
       window.removeEventListener("keydown", handleShortcut);
       window.removeEventListener("popstate", closePanel);
     };
-  }, [panel, ready]);
+  }, [panel, ready, user, business, warehouse]);
 
   return (
-    <div className="app" data-entry={phase} data-arc={business ? "direct" : arc} data-business={business || undefined}
+    <WarehouseContext value={warehouses}><div className="app" data-entry={phase} data-arc={business ? "direct" : arc} data-business={business || undefined}
       data-force-motion={forceTransitionMotion ? "true" : undefined}
       ref={surface} onAnimationEnd={advanceArc}>
       {!business && <Horizon motion={ready && motion} transition={arc} />}
@@ -214,23 +245,27 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
         </>}
       />
       <main inert={!ready}>
-        <Activity mode={business ? "hidden" : "visible"}><PagePosition>
+        {admin && <Activity mode={business ? "hidden" : "visible"}><PagePosition>
           <section className="hero" aria-label="库存概况">
             <div className="scope-line">
               <h1 ref={heading} tabIndex={-1}>在库设备</h1>
-              <WarehousePicker value={warehouse} onChange={value => { onWarehouse(value); selectWarehouse(value); }} />
+              {user.canViewInventory && <WarehousePicker warehouses={warehouses} count={count} value={warehouse} onChange={value => { onWarehouse(value); selectWarehouse(value); }} />}
             </div>
-            <div className="total" aria-live="polite"><strong>{total.toLocaleString("zh-CN")}</strong><span>台</span></div>
+            {user.canViewInventory ? <div className="total" aria-live="polite" aria-busy={dashboard.loading}>
+              <strong>{stock?.stats.inStock.toLocaleString("zh-CN") ?? "—"}</strong><span>台</span>
+            </div> : <p className="total">当前账号无库存查看权限</p>}
             <button className="button button-primary" type="button" onClick={() => open("purchase")}>
               <Plus size={19} aria-hidden="true" />登记新设备
             </button>
           </section>
-          <HomeWorkspace open={open} />
-        </PagePosition></Activity>
-        <Suspense fallback={null}><WorkPanels switchPage={switchPage} /></Suspense>
+          <HomeWorkspace open={open} data={stock} alertCount={reminders.data?.items.length} period={period} setPeriod={setPeriod}
+            error={dashboard.error || directory.error} retry={() => { dashboard.retry(); directory.retry(); }} />
+        </PagePosition></Activity>}
+        {!signIn && <Suspense fallback={null}><WorkPanels switchPage={switchPage} /></Suspense>}
         {children}
       </main>
-      {panel && <EntryDialog key={panel.key} current={panel.key} switching={panel.switching} warehouse={panel.warehouse} onClose={() => setPanel(null)} />}
-    </div>
+      {panel && <EntryDialog key={panel.key} current={panel.key} switching={panel.switching} warehouse={panel.warehouse} reminders={reminders} onClose={() => setPanel(null)} />}
+      {ready && user && <LogoutDialog />}
+    </div></WarehouseContext>
   );
 }

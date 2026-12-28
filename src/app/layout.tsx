@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { SessionProvider } from "@/components/original-home/SessionProvider";
 import OriginalHomeRow from "@/components/original-home/OriginalHomeRow";
 import { WorkPagesProvider } from "@/components/original-home/WorkPages";
 import "@fontsource/dm-sans/400.css";
@@ -16,6 +18,7 @@ import "./(original-home)/entry-surfaces.css";
 import "./(original-home)/work-pages.css";
 import "./(logo-motion)/entry.css";
 import "./arc-transition.css";
+import "./workspace-session.css";
 
 export const metadata: Metadata = {
   title: "溯格 SUGRID · 库存工作台",
@@ -27,7 +30,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="zh-CN">
       <body>
-        <WorkPagesProvider><OriginalHomeRow>{children}</OriginalHomeRow></WorkPagesProvider>
+        <Suspense fallback={<div className="session-wait" role="status">正在打开工作台…</div>}>
+          <SessionProvider><WorkPagesProvider><OriginalHomeRow>{children}</OriginalHomeRow></WorkPagesProvider></SessionProvider>
+        </Suspense>
       </body>
     </html>
   );

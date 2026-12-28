@@ -9,6 +9,12 @@ export const placeKeys = Object.keys(places) as Place[];
 export const businessLabels: Record<string, string> = {
   sales: "可销售", rentals: "可出租", transfers: "可调拨", supplierReturns: "可退供", paused: "暂停业务",
 };
+
+export function inventoryCapability(item: { reservation: string; reservationType?: string; business: string[] }) {
+  if (item.reservation) return item.reservationType === "transfer" ? "调拨占用" : "换货预留";
+  if (item.business.includes("paused")) return "全部暂停";
+  return item.business.map(key => businessLabels[key]).join("、") || "暂不可办";
+}
 export const conditions = {
   warehouseId: "仓库", productType: "产品类型", brand: "品牌", model: "型号", inboundFrom: "首次入库起", inboundTo: "首次入库止",
   cpu: "处理器", ram: "内存", storage: "硬盘或容量", gpu: "显卡", screen: "屏幕", color: "颜色", touchScreen: "触屏",
@@ -28,26 +34,28 @@ export function scanTokens(text: string) {
   return Array.from(new Set(scanLines(text)));
 }
 
-function serialIndex(records: Device[], warehouse: string) {
+type LookupItem = Pick<Device, "sn" | "code" | "warehouse"> & { warehouseId?: string };
+
+function serialIndex(records: LookupItem[], warehouse: string) {
   const index = new Map<string, string>();
   for (const item of records) {
-    if (warehouse && item.warehouse !== warehouse) continue;
+    if (warehouse && (item.warehouseId ?? item.warehouse) !== warehouse) continue;
     const sn = item.sn.toUpperCase();
-    index.set(item.code.toUpperCase(), sn);
+    if (item.code) index.set(item.code.toUpperCase(), sn);
     index.set(sn, sn);
   }
   return index;
 }
 
 // Older links can identify the same device by either code or SN. Keep prior queries across warehouse changes.
-export function mergeSerials(records: Device[], previous: string[], added: string[]) {
+export function mergeSerials(records: LookupItem[], previous: string[], added: string[]) {
   const index = serialIndex(records, "");
   const merged = new Set(previous.map(token => index.get(token) ?? token));
   for (const sn of added) merged.add(sn);
   return [...merged];
 }
 
-export function lookupBatch(records: Device[], text: string, warehouse: string) {
+export function lookupBatch(records: LookupItem[], text: string, warehouse: string) {
   const lines = scanLines(text);
   const tokens = new Set(lines);
   const matches = new Set<string>();
@@ -74,6 +82,40 @@ export function inventoryScope(params: URLSearchParams, all = false) {
     config: params.get("configSearch") || "" };
 }
 export type InventoryScope = ReturnType<typeof inventoryScope>;
+
+// Only list filters participate in a query. A detail link must leave the underlying list intact.
+export function inventoryRequest(scope: InventoryScope, pagination?: URLSearchParams) {
+  const query = new URLSearchParams({ status: scope.status });
+  for (const field of fields) if (scope.active[field]) query.set(field, scope.active[field]);
+  for (const sn of scope.serials) query.append("sn", sn);
+  for (const id of scope.custom) query.append("customStatusId", id);
+  if (scope.search) {
+    query.set("searchMode", "machine");
+    query.set("search", scope.search);
+  }
+  if (scope.config) query.set("configSearch", scope.config);
+  if (scope.business) query.set("business", scope.business);
+  for (const name of ["order", "pageSize", "page"]) {
+    const value = pagination?.get(name);
+    if (value) query.set(name, value);
+  }
+  return `/api/inventory?${query}`;
+}
+
+export function batchRequest(text: string, warehouseId: string) {
+  const lines = scanLines(text);
+  if (!lines.length || lines.length > 100) return null;
+  const query = new URLSearchParams({ status: "all", pageSize: "100" });
+  if (warehouseId) query.set("warehouseId", warehouseId);
+  for (const value of new Set(lines)) query.append("sn", value);
+  return `/api/inventory?${query}`;
+}
+
+export function changeSelection(selected: string[], ids: string[], include: boolean) {
+  if (include) return [...new Set([...selected, ...ids])];
+  const removed = new Set(ids);
+  return selected.filter(id => !removed.has(id));
+}
 
 export function hasInventoryFilters(scope: InventoryScope) {
   return !!(scope.search || scope.config || scope.business || scope.custom.length || scope.serials.length

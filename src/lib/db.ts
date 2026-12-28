@@ -1,0 +1,38 @@
+import Database from "better-sqlite3";
+import { realpathSync } from "node:fs";
+import path from "node:path";
+
+let connection: Database.Database | undefined;
+
+// Building routes must never open, create or upgrade a business database.
+export function getDatabase() {
+  if (connection?.open) return connection;
+  // Operator-owned data is external to the Next.js deployment bundle.
+  const file = realpathSync(/* turbopackIgnore: true */ process.env.INVENTORY_DB_PATH || path.resolve("data", "inventory.db"));
+  const qa = process.env.INVENTORY_TEST_MODE === "1";
+  if (qa !== /-qa\.db$/i.test(file)) throw new Error("数据库与运行环境不匹配，测试库须使用 -qa.db 后缀");
+
+  const db = new Database(file, { fileMustExist: true, timeout: 5000 });
+  try {
+    const version = db.prepare("SELECT MAX(version) FROM schema_migrations").pluck().get();
+    if (version !== 44) throw new Error("需要版本 44 的库存数据库，请先核对迁移结果");
+    db.pragma("foreign_keys = ON");
+    db.pragma("journal_mode = WAL");
+    connection = db;
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+export default {
+  get prepare(): Database.Database["prepare"] {
+    const db = getDatabase();
+    return db.prepare.bind(db);
+  },
+  get transaction(): Database.Database["transaction"] {
+    const db = getDatabase();
+    return db.transaction.bind(db);
+  },
+};

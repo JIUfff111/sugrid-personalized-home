@@ -13,4 +13,9 @@
 .env*
 !.env.example
 *.tsbuildinfo
+/data/
+/.tmp/
+*.db
+*.db-*
+.inventory-migration-*/
 

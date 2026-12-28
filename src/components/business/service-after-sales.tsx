@@ -237,7 +237,7 @@ function CaseDetail({ item, stock, close, direct }: { item: ServiceRecord; stock
     {source && <><h3 className="svc-subhead">原销售 · {source.machine.spec}</h3><SaleSnapshot source={source} /></>}
     <div className="desk-actions">
       {item.stored && <IntentLink className="svc-link" href={entryHref(stock ? "service" : "serviceStock", { recordId: item.number })}>{stock ? "查看原售后单" : "查看暂存设备"}</IntentLink>}
-      {item.code && <IntentLink className="svc-link" href={entryHref("devices", { inventoryId: item.code })}>设备档案</IntentLink>}
+      {item.code && <IntentLink className="svc-link" href={entryHref("history", { inventoryId: item.code })}>设备履历（演示）</IntentLink>}
       {item.code && item.stage.includes("库存") && <IntentLink className="svc-link" href={`/settings/print/preview?ids=${encodeURIComponent(item.code)}`}>预览标签</IntentLink>}
     </div>
   </ActionDialog>;

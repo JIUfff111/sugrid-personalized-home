@@ -1,4 +1,5 @@
-// The layout keeps the brand and its dock mounted across both routes.
+import { redirect } from "next/navigation";
+
 export default function OriginalHomePage() {
-  return null;
+  redirect("/");
 }

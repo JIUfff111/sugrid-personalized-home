@@ -1,25 +1,38 @@
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
-import { Bell, ChevronRight, Search, X } from "lucide-react";
-import { alerts, allApps, entries, entryHref, groups, type OverlayKey } from "./home-entries";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bell, ChevronRight, Laptop, LogOut, Search, Smartphone, Tablet, X } from "lucide-react";
+import type { AlertsData } from "@/modules/dashboard/alerts";
+import type { InventoryData } from "@/modules/inventory/read";
+import { allowedAddress, allApps, entries, entryHref, groups, type OverlayKey } from "./home-entries";
 import { useWorkPages } from "./WorkPages";
-import { findDevices } from "./inventory-totals";
+import { useSession } from "./SessionProvider";
+import { useWarehouses, useWorkspaceData } from "./use-workspace-data";
 import { IntentLink } from "./IntentLink";
 
 const titles = { apps: allApps.label, search: "搜索设备", alerts: "业务提醒" };
 
-function DeviceLookup({ onClose }: { onClose: () => void }) {
+function DeviceLookup({ onClose, warehouse }: { onClose: () => void; warehouse: string }) {
   const [query, setQuery] = useState("");
+  const [term, setTerm] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  const results = findDevices(query, "", true);
+  const selected = useWarehouses().find(row => row.id === warehouse);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTerm(query.trim()), 170);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const params = new URLSearchParams({ status: "all", search: term, pageSize: "20" });
+  if (selected) params.set("warehouseId", selected.id);
+  const { data, error, retry, loading } = useWorkspaceData<InventoryData>(`/api/inventory?${params}`);
+  const results = query.trim() === term ? data?.items ?? [] : [];
   const router = useRouter();
+  const link = (id: string) => entryHref("devices", { inventoryId: id, warehouseId: selected?.id || "" });
   return (
     <>
       <form className="lookup-field" role="search" onSubmit={event => {
         event.preventDefault();
         if (!results.length) return;
         onClose();
-        router.push(entryHref("devices", { inventoryId: results[0].code }));
+        router.push(link(results[0].id));
       }}>
         <Search size={18} aria-hidden="true" />
         <input ref={field} value={query} onChange={event => setQuery(event.target.value)}
@@ -30,22 +43,29 @@ function DeviceLookup({ onClose }: { onClose: () => void }) {
         }}><X size={16} /></button>}
       </form>
       <div className="device-results">
-        {results.length === 0 && <p role="status">没有匹配的设备，请换个型号、编号或 SN。</p>}
-        {results.map(item => (
-          <IntentLink className="entry-line" key={item.code} href={entryHref("devices", { inventoryId: item.code })} onNavigate={onClose}>
-            <item.icon size={21} aria-hidden="true" />
-            <span>{item.model}<small>{item.code} · SN {item.sn} · {item.destination}</small></span>
+        {loading || query.trim() !== term ? <p role="status">正在查找设备…</p> : error ? <p role="alert">{error} <button onClick={retry}>重试</button></p>
+          : !results.length && <p role="status">{query.trim() ? "没有匹配的设备，请换个型号、编号或 SN。" : "当前范围暂无设备"}</p>}
+        {results.map(item => {
+          const Icon = item.type === "手机" ? Smartphone : item.type === "平板电脑" ? Tablet : Laptop;
+          return <IntentLink className="entry-line" key={item.id} href={link(item.id)} onNavigate={onClose}>
+            <Icon size={21} aria-hidden="true" />
+            <span>{item.model}<small>{[item.code, `SN ${item.sn}`, item.warehouse, item.destination].filter(Boolean).join(" · ")}</small></span>
             <ChevronRight size={16} aria-hidden="true" />
-          </IntentLink>
-        ))}
+          </IntentLink>;
+        })}
       </div>
     </>
   );
 }
 
-export function EntryDialog({ current, warehouse, switching, onClose }: {
+export function EntryDialog({ current, warehouse, switching, reminders, onClose }: {
   current: OverlayKey; warehouse: string; switching?: boolean; onClose: () => void;
+  reminders: ReturnType<typeof useWorkspaceData<AlertsData>>;
 }) {
+  const { user, canOpen, testMode } = useSession();
+  const scope = useWarehouses().find(item => item.id === warehouse)?.id;
+  const available = groups.map(group => ({ ...group, items: group.items.filter(canOpen) })).filter(group => group.items.length);
+  const alerts = reminders.data?.items.filter(item => user && allowedAddress(user, item.href)) ?? [];
   const dialog = useRef<HTMLDialogElement>(null);
   const { resume, pause, state } = useWorkPages();
   function leave(href: string) {
@@ -77,24 +97,24 @@ export function EntryDialog({ current, warehouse, switching, onClose }: {
       <div className="entry-heading">
         {current === "alerts" && <Bell size={23} aria-hidden="true" />}
         <h2 id="entry-title" tabIndex={-1}>{switching ? "切换工作页" : titles[current]}</h2>
-        {current !== "apps" && <small>演示数据</small>}
+        {testMode && <small>测试环境</small>}
         <button type="button" className="icon-button" aria-label="关闭" onClick={dismiss}><X size={19} /></button>
       </div>
       <div className="dialog-content">
         {switching && <nav className="work-resume" aria-label="已打开的工作页">
-          <IntentLink href="/original-home" onNavigate={() => leave("/original-home")}>经营总览</IntentLink>
+          {user?.role === "admin" && <IntentLink href="/" onNavigate={() => leave("/")}>经营总览</IntentLink>}
           {state.pages.slice(1).map(page => <IntentLink key={page.id} href={page.href} onNavigate={() => leave(page.href)}>
             {page.title}
           </IntentLink>)}
         </nav>}
         {current === "apps" ? (
           <nav className="application-directory" aria-label="全部应用">
-            {groups.map(({ title, icon: Icon, items }) => (
+            {available.map(({ title, icon: Icon, items }) => (
               <section key={title} className="application-group">
                 <h3><Icon size={19} aria-hidden="true" />{title}</h3>
                 <div>
                   {items.map(key => (
-                    <IntentLink key={key} href={resume(key, warehouse)} onNavigate={() => leave(resume(key, warehouse))}>
+                    <IntentLink key={key} href={resume(key, scope)} onNavigate={() => leave(resume(key, scope))}>
                       {entries[key].label}<ChevronRight size={15} aria-hidden="true" />
                     </IntentLink>
                   ))}
@@ -102,11 +122,17 @@ export function EntryDialog({ current, warehouse, switching, onClose }: {
               </section>
             ))}
           </nav>
-        ) : current === "search" ? <DeviceLookup onClose={onClose} /> : alerts.map(({ icon: Icon, title, detail, target, params }) => (
-          <IntentLink className="entry-line" key={title} href={entryHref(target, params)} onNavigate={onClose}>
-            <Icon size={20} aria-hidden="true" /><span>{title}<small>{detail}</small></span><ChevronRight size={16} aria-hidden="true" />
+        ) : current === "search" ? <DeviceLookup warehouse={warehouse} onClose={onClose} /> : reminders.loading ? <p role="status">正在读取业务提醒…</p>
+          : reminders.error ? <p role="alert">{reminders.error} <button onClick={reminders.retry}>重新加载</button></p>
+          : !alerts.length ? <p className="dashboard-empty" role="status">当前没有业务提醒</p> : alerts.map(({ id, title, detail, href }) => (
+          <IntentLink className="entry-line" key={id} href={href} onNavigate={onClose}>
+            <Bell size={20} aria-hidden="true" /><span>{title}<small>{detail}</small></span><ChevronRight size={16} aria-hidden="true" />
           </IntentLink>
         ))}
+        {current === "apps" && !switching && <footer className="session-actions">
+          <IntentLink href="/settings/account" onNavigate={onClose}>{user?.realName || user?.username}</IntentLink>
+          <button type="button" onClick={() => { onClose(); window.dispatchEvent(new Event("workspace-logout")); }}><LogOut size={16} />退出登录</button>
+        </footer>}
       </div>
     </dialog>
   );

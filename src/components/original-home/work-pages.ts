@@ -30,6 +30,7 @@ function resumePage(page: WorkPage) {
     if (params.has("orderNumber")) params.set("status", "pending");
     params.delete("orderNumber");
     params.delete("recordId");
+    params.delete("previewNumber");
   } else if (page.id === "inventory") {
     if (params.has("inventoryId") && !params.has("status")) params.set("status", "all");
     params.delete("inventoryId");

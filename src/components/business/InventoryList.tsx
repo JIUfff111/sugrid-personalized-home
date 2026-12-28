@@ -1,28 +1,29 @@
-import { ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, FileDown, Settings2, X } from "lucide-react";
+import { ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, X } from "lucide-react";
 import { useRef, useState } from "react";
+import type { InventoryData } from "@/modules/inventory/read";
 import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
-import type { Device } from "../original-home/inventory-totals";
+import { useSession } from "../original-home/SessionProvider";
+import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { updateInventoryFilters } from "./ListTools";
-import { DeviceActions, DeviceProfile, ExportList, previewStatus, StatusDirectory } from "./DeviceActions";
 import { ActionDialog, Choice } from "./WorkControls";
 import { InventoryFilters, resetInventory } from "./InventoryFilters";
-import { hasInventoryFilters, inventoryHref, inventoryScope, matchDevices, placeKeys, places, type Place } from "./inventory-view";
+import {
+  changeSelection, hasInventoryFilters, inventoryCapability, inventoryHref, inventoryRequest, inventoryScope,
+  placeKeys, places, type Place,
+} from "./inventory-view";
 import { StockTable } from "./StockTable";
-import { updateInventory, useInventoryPreview } from "./use-inventory-preview";
 
 const primary: Place[] = ["current_stock", "all", "renting", "sold"];
 const other = placeKeys.filter(key => !primary.includes(key));
 const sizes = [20, 50, 100];
-function money(items: Device[]) {
-  const cents = items.reduce((sum, item) => sum + Math.round(item.cost * 100), 0);
-  return `¥${(cents / 100).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
-}
+const emptyFilters = { models: [], customStatuses: [] };
+const money = (amount: number) => `¥${amount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
 
-function Places({ status, rows, select }: { status: Place; rows: Device[]; select: (key: Place) => void }) {
-  const count = (key: Place) => key === "all" ? rows.length : rows.filter(row => row.destination === places[key]).length;
+function Places({ status, counts, select }: { status: Place; counts?: Record<string, number>; select: (key: Place) => void }) {
+  const count = (key: Place) => counts?.[key] ?? "—";
   const label = (key: Place) => `${places[key]} · ${count(key)}`;
-  const options = other.filter(key => key !== "external" || status === key || count(key));
+  const options = other.filter(key => key !== "external" || status === key || counts?.[key]);
   return <div className="work-tabs stock-places" role="group" aria-label="设备去向" data-other={other.includes(status)}>
     {primary.map(key => <button type="button" key={key} aria-pressed={status === key} onClick={() => select(key)}>
       {key === "current_stock" ? "当前在库" : places[key]}<small>{count(key)}</small>
@@ -32,107 +33,155 @@ function Places({ status, rows, select }: { status: Place; rows: Device[]; selec
   </div>;
 }
 
+function QueryError({ error, retry }: { error: string; retry: () => void }) {
+  return <div className="work-empty inventory-empty" role="alert"><strong>{error}</strong><button onClick={retry}>重新读取</button></div>;
+}
+
+function DeviceDetails({ id, close }: { id: string; close: () => void }) {
+  const query = new URLSearchParams({ status: "all", inventoryId: id });
+  const { data, error, retry } = useWorkspaceData<InventoryData>(`/api/inventory?${query}`);
+  const item = data?.items.find(row => row.id === id);
+  const title = item ? [item.model, item.code].filter(Boolean).join(" · ") : "设备详情";
+  return <ActionDialog title={title} wide onClose={close}>
+    {error ? <QueryError error={error} retry={retry} /> : !data ? <p role="status">正在读取设备…</p>
+      : !item ? <p role="status">此设备不存在或已超出可查看范围。</p> : <>
+        <div className="desk-caption"><strong>{item.sn}</strong><small>{item.spec}</small></div>
+        <dl className="desk-summary stock-facts">
+          <div><dt>归属仓</dt><dd>{item.warehouse || "待核实"}</dd></div>
+          <div><dt>去向 / 状态</dt><dd>{[item.destination, item.customStatusName].filter(Boolean).join(" · ")}</dd></div>
+          <div><dt>业务资格</dt><dd>{[inventoryCapability(item), item.reservation].filter(Boolean).join(" · ")}</dd></div>
+          <div><dt>首次入库</dt><dd>{item.inbound.date || "待核实"}{item.inboundDays !== null && ` · ${item.inboundDays} 天`}</dd></div>
+          <div><dt>连续在仓</dt><dd>{item.days === null ? "—" : `${item.days} 天`}</dd></div>
+          {data.canViewAmount && item.cost !== undefined && <div><dt>采购成本</dt><dd>{money(item.cost)}</dd></div>}
+          <div><dt>供应商</dt><dd>{item.inbound.supplier || "—"}</dd></div>
+          <div><dt>采购单号</dt><dd>{item.inbound.purchaseNo || "—"}</dd></div>
+          {item.dueDate && <div><dt>租赁到期</dt><dd>{item.dueDate}{item.overdue && " · 已逾期"}</dd></div>}
+          {item.remarks && <div><dt>备注</dt><dd>{item.remarks}</dd></div>}
+          {item.skuNote && <div><dt>SKU 备注</dt><dd>{item.skuNote}</dd></div>}
+        </dl>
+        <h3 className="desk-lead">流转履历</h3>
+        {data.events.length ? <ol className="device-timeline" aria-label="最近 50 条设备流转履历">
+          {data.events.map(event => <li key={event.id}>
+            <time>{event.time}</time><strong>{event.action}</strong><span>{event.location}</span><span>{event.actor}</span>
+          </li>)}
+        </ol> : <p className="desk-note">暂无流转记录</p>}
+      </>}
+  </ActionDialog>;
+}
+
+// Re-read selected IDs across all authorized warehouses in bounded batches, including off-page selections.
+function SelectionReview({ ids, remove, close }: { ids: string[]; remove: (ids: string[]) => void; close: () => void }) {
+  const [page, setPage] = useState(1);
+  const size = 25;
+  const pages = Math.ceil(ids.length / size);
+  const current = Math.min(page, pages);
+  const batch = ids.slice((current - 1) * size, current * size);
+  const query = new URLSearchParams({ status: "all", pageSize: String(size) });
+  for (const id of batch) query.append("ids", id);
+  const { data, error, retry } = useWorkspaceData<InventoryData>(`/api/inventory?${query}`);
+  const items = new Map(data?.items.map(row => [row.id, row]));
+  return <ActionDialog title={`已选设备 · ${ids.length} 台`} onClose={close} footer={<>
+    <button className="desk-secondary" onClick={() => remove(ids)}>清空选择</button>
+    <button className="button button-primary work-action" onClick={close}>返回清单</button>
+  </>}>
+    {error ? <QueryError error={error} retry={retry} /> : !data ? <p role="status">正在核对已选设备…</p>
+      : batch.map(id => {
+        const row = items.get(id);
+        const label = row?.code || row?.sn || "不可用设备";
+        return <div className="stock-selection-line" key={id}>
+          {row ? <>
+            <span>{row.model}<small>{[row.code, row.sn].filter(Boolean).join(" · ")}</small></span>
+            <span>{row.warehouse}<small>{row.reservation || row.customStatusName || row.destination}</small></span>
+          </> : <span>此设备不存在或已超出可查看范围。</span>}
+          <button className="icon-button" aria-label={`移除 ${label}`} onClick={() => remove([id])}><X size={15} /></button>
+        </div>;
+      })}
+    {pages > 1 && <div className="stock-pages">
+      <button className="icon-button" aria-label="上一组" disabled={current === 1} onClick={() => setPage(current - 1)}><ChevronLeft size={16} /></button>
+      <span>{current} / {pages}</span>
+      <button className="icon-button" aria-label="下一组" disabled={current === pages} onClick={() => setPage(current + 1)}><ChevronRight size={16} /></button>
+    </div>}
+  </ActionDialog>;
+}
+
 export function InventoryList() {
   const params = new URLSearchParams(usePageRoute().params);
   const scope = inventoryScope(params);
   if (!params.has("status")) params.set("status", scope.status);
-  const [panel, setPanel] = useState<"selection" | "export" | "status" | "settings">();
+  const { user, canOpen, testMode } = useSession();
+  const [panel, setPanel] = useState<"selection" | "settings">();
   const [selection, setSelection] = useState<string[]>([]);
-  const [feedback, setFeedback] = useState("");
   const table = useRef<HTMLDivElement>(null);
   const close = () => setPanel(undefined);
-  const rows = useInventoryPreview();
-  const results = matchDevices(rows, scope);
-  const otherMatches = !results.length && scope.status !== "all" ? matchDevices(rows, { ...scope, status: "all" }).length : 0;
-  const matchedCost = money(results);
-  const scoped = rows.filter(row => !scope.active.warehouseId || scope.active.warehouseId === row.warehouse);
-  const checked = rows.filter(row => selection.includes(row.code));
-  const sortKey = params.get("order") || "date-desc";
-  const sort = { key: sortKey.startsWith("cost") ? "cost" as const : "date" as const, ascending: sortKey.endsWith("asc") };
-  results.sort((a, b) => {
-    const difference = sort.key === "cost" ? a.cost - b.cost : a.inbound.date.localeCompare(b.inbound.date);
-    return sort.ascending ? difference : -difference;
-  });
-  const size = sizes.find(value => value === Number(params.get("pageSize"))) || sizes[0];
-  const pages = Math.ceil(results.length / size) || 1;
-  const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get("page"))) || 1));
-  const visible = results.slice((page - 1) * size, page * size);
-  const pageCodes = visible.map(row => row.code);
-  const hidden = checked.filter(row => !pageCodes.includes(row.code)).length;
+  const { data, loading, error, retry } = useWorkspaceData<InventoryData>(inventoryRequest(scope, params));
+  const otherMatches = useWorkspaceData<InventoryData>(data?.total === 0 && scope.status !== "all"
+    ? inventoryRequest({ ...scope, status: "all" }) : null).data?.total ?? 0;
+  const visible = data?.items ?? [];
+  const matchedCost = data?.canViewAmount && data.matchedCost !== undefined ? money(data.matchedCost) : "";
+  const order = params.get("order") ?? "";
+  const sortKey = order.startsWith("cost") ? "cost" : order.startsWith("date") ? "date" : undefined;
+  const ascending = order.endsWith("asc");
+  const page = data?.page ?? 1;
+  const pages = data?.totalPages || 1;
+  const pageIds = visible.map(row => row.id);
+  const hidden = selection.filter(id => !pageIds.includes(id)).length;
   const detail = params.get("inventoryId");
 
   function changePlace(status: Place) {
     window.history.replaceState(null, "", inventoryHref(new URLSearchParams(window.location.search), { status }));
   }
-  function select(codes: string[], include: boolean) {
-    setFeedback("");
-    setSelection(current => include ? Array.from(new Set([...current, ...codes])) : current.filter(code => !codes.includes(code)));
+  function select(ids: string[], include: boolean) {
+    setSelection(current => changeSelection(current, ids, include));
   }
   function turnPage(next: number) {
     updateInventoryFilters({ page: String(next) });
     table.current?.scrollIntoView({ block: "start" });
   }
-  function applyStatus(items: Device[], action: string, data: FormData) {
-    updateInventory(items.map(row => previewStatus(row, action, data)));
-    select(items.map(row => row.code), false);
-    setFeedback(`${items.length} 台已${action} · 演示数据`);
-  }
   return <div ref={table} className="inventory-list">
     <div className="work-toolbar inventory-top">
-      <Places rows={scoped} status={scope.status} select={changePlace} />
+      <Places counts={data?.stats.places} status={scope.status} select={changePlace} />
       <div className="inventory-tools">
-        <IntentLink className="work-tool" href={inventoryHref(params, { analysis: true })}><ChartNoAxesCombined size={16} />库存分析</IntentLink>
-        <button className="work-tool" disabled={!results.length && !checked.length} onClick={() => setPanel("export")}><FileDown size={16} />导出</button>
-        <button className="work-tool" onClick={() => setPanel("status")}><Settings2 size={16} />状态管理</button>
+        {testMode && user?.role === "admin" && canOpen("analysis") && <IntentLink className="work-tool" href="/inventory/analysis"><ChartNoAxesCombined size={16} />库存分析（演示）</IntentLink>}
         <button className="work-tool" onClick={() => setPanel("settings")}><Columns3 size={16} />表格设置</button>
       </div>
     </div>
-    <InventoryFilters scope={scope} rows={rows} />
-    {feedback && <div className="stock-feedback" role="status">{feedback}</div>}
+    <InventoryFilters scope={scope} filters={data?.filters ?? emptyFilters} />
     <div className="stock-bar">
       <div className="stock-result" aria-live="polite">
-        <span>匹配 <strong>{results.length} 台</strong></span><span>采购成本 <strong>{matchedCost}</strong></span>
+        <span>匹配 <strong>{data?.total ?? "—"} 台</strong></span>
+        {matchedCost && <span>采购成本 <strong>{matchedCost}</strong></span>}
       </div>
-      {!!checked.length && <div className="batch-tools">
+      {user?.role !== "viewer" && selection.length > 0 && <div className="batch-tools">
         <button className="stock-picked" onClick={() => setPanel("selection")} aria-haspopup="dialog">
-          <span aria-live="polite">已选 {checked.length} 台{hidden > 0 && ` · ${hidden} 台不在本页`}</span>
-          <span className="stock-batch-label">批量操作</span><ChevronRight size={15} />
+          <span aria-live="polite">已选 {selection.length} 台{data && hidden > 0 && ` · ${hidden} 台不在本页`}</span>
+          <span className="stock-batch-label">核对设备</span><ChevronRight size={15} />
         </button>
-        <button className="stock-clear" onClick={() => select(selection, false)}>清空选择</button>
-        <DeviceActions batch items={checked} applyStatus={applyStatus} />
+        <button className="stock-clear" onClick={() => setSelection([])}>清空选择</button>
       </div>}
     </div>
-    <StockTable rows={visible} selected={selection} onSelect={code => select([code], !selection.includes(code))}
-      onSelectAll={include => select(pageCodes, include)} sort={sort} sortBy={key => updateInventoryFilters({ order: `${key}-${sort.key === key && !sort.ascending ? "asc" : "desc"}` })}
+    <StockTable rows={visible} selected={selection} onSelect={id => select([id], !selection.includes(id))}
+      onSelectAll={include => select(pageIds, include)} sort={{ key: sortKey, ascending }}
+      sortBy={key => updateInventoryFilters({ order: `${key}-${sortKey === key && !ascending ? "asc" : "desc"}` })}
       settingsOpen={panel === "settings"} closeSettings={close}
-      onOpen={row => window.history.pushState(null, "", inventoryHref(params, { inventoryId: row.code }))} />
-    {!results.length && <div className="work-empty inventory-empty" role="status">
+      onOpen={row => window.history.pushState(null, "", inventoryHref(params, { inventoryId: row.id }))} />
+    {loading && <div className="work-empty inventory-empty" role="status">正在读取清单…</div>}
+    {error && <QueryError error={error} retry={retry} />}
+    {data?.total === 0 && <div className="work-empty inventory-empty" role="status">
       <strong>没有符合条件的设备（{places[scope.status]}）</strong>
       {otherMatches > 0 && <button onClick={() => changePlace("all")}>查看其他去向的 {otherMatches} 台设备<ArrowRight size={15} /></button>}
       {hasInventoryFilters(scope) && <button onClick={resetInventory}>清除筛选</button>}
     </div>}
-    <div className="stock-pages">
-      <span>共 {results.length} 台<span className="stock-matched-cost"> · 采购成本 {matchedCost}</span></span>
-      <Choice label="每页条数" value={`每页 ${size} 台`} options={sizes.map(value => `每页 ${value} 台`)} onChange={value => updateInventoryFilters({ pageSize: value.split(" ")[1] })} />
+    {data && <div className="stock-pages">
+      <span>共 {data.total} 台{matchedCost && <span className="stock-matched-cost"> · 采购成本 {matchedCost}</span>}</span>
+      <Choice label="每页条数" value={`每页 ${data.pageSize} 台`} options={sizes.map(value => `每页 ${value} 台`)} onChange={value => updateInventoryFilters({ pageSize: value.split(" ")[1] })} />
       <button className="icon-button" aria-label="上一页" disabled={page <= 1} onClick={() => turnPage(page - 1)}><ChevronLeft size={16} /></button>
       <span>{page} / {pages}</span>
       <button className="icon-button" aria-label="下一页" disabled={page >= pages} onClick={() => turnPage(page + 1)}><ChevronRight size={16} /></button>
-    </div>
-    {detail && <DeviceProfile item={rows.find(row => row.code === detail)} applyStatus={applyStatus} close={() => window.history.replaceState(null, "", inventoryHref(params))} />}
-    {panel === "export" && <ExportList rows={results} selected={checked} close={close} />}
-    {panel === "status" && <StatusDirectory close={close} />}
-    {panel === "selection" && <ActionDialog title={`已选设备 · ${checked.length} 台`} onClose={close} footer={<>
-      <button className="desk-secondary" onClick={() => { select(selection, false); close(); }}>清空选择</button>
-      <button className="button button-primary work-action" onClick={close}>返回清单</button>
-    </>}>
-      <div className="stock-selection-actions">
-        <DeviceActions batch items={checked} onExport={() => setPanel("export")}
-          applyStatus={(items, action, data) => { applyStatus(items, action, data); close(); }} />
-      </div>
-      {checked.map(row => <div className="stock-selection-line" key={row.code}>
-        <span>{row.model}<small>{row.code} · {row.sn}</small></span><span>{row.warehouse}<small>{row.reservation || row.customStatusId || row.destination}</small></span>
-        <button className="icon-button" aria-label={`移除 ${row.code}`} onClick={() => { select([row.code], false); if (checked.length === 1) close(); }}><X size={15} /></button>
-      </div>)}
-    </ActionDialog>}
+    </div>}
+    {detail && <DeviceDetails id={detail} close={() => window.history.replaceState(null, "", inventoryHref(params))} />}
+    {panel === "selection" && <SelectionReview ids={selection} close={close} remove={ids => {
+      select(ids, false);
+      if (ids.length === selection.length) close();
+    }} />}
   </div>;
 }
