@@ -1,3 +1,4 @@
+import { rentalLedger } from "@/modules/rentals/ledger";
 import type { Reader } from "./queries";
 
 type DelayedService = {
@@ -50,34 +51,12 @@ type Collection = {
   outstandingCents: number; overdue: number;
 };
 
-// Group each one-to-many relation before joining it to an order. A renewal or
-// another receipt must never multiply the original rent or any other receipt.
 export function unpaidRentals(db: Reader, today: string) {
   return db.prepare<{ today: string }, Collection>(`
-    WITH renewals AS (
-      SELECT rentalRecordId, SUM(CAST(ROUND(totalAmount * 100) AS INTEGER)) AS cents
-      FROM rental_renewals GROUP BY rentalRecordId
-    ), charges AS (
-      SELECT r.rentalOrderId, MIN(r.status IN ('returned', 'purchased')) AS ended,
-        SUM(CAST(ROUND(r.rentalTotalPrice * 100) AS INTEGER) + COALESCE(n.cents, 0)) AS cents
-      FROM rental_records r LEFT JOIN renewals n ON n.rentalRecordId = r.id
-      WHERE r.deleted = 0 AND r.rentalOrderId IS NOT NULL GROUP BY r.rentalOrderId
-    ), balance_changes AS (
-      SELECT e.rentalOrderId, SUM(CASE e.kind
-        WHEN 'adjustment' THEN e.amountCents WHEN 'payment' THEN -e.amountCents
-        WHEN 'refund' THEN e.amountCents WHEN 'deposit' THEN -e.depositAppliedCents ELSE 0 END) AS cents
-      FROM rental_settlement_entries e
-      WHERE NOT EXISTS (
-        SELECT 1 FROM rental_settlement_entries reversal
-        WHERE reversal.reversesEntryId = e.id AND reversal.rentalOrderId = e.rentalOrderId
-      ) GROUP BY e.rentalOrderId
-    )
-    SELECT 'order:' || o.id AS orderKey, o.rentalNo, o.customerName, s.collectionDate,
-      c.cents + COALESCE(b.cents, 0) AS outstandingCents, COALESCE(s.collectionDate < @today, 0) AS overdue
-    FROM charges c JOIN rental_orders o ON o.id = c.rentalOrderId
-      JOIN rental_order_settlements s ON s.id = o.id
-      LEFT JOIN balance_changes b ON b.rentalOrderId = o.id
-    WHERE (c.ended OR s.collectionDate < @today) AND c.cents + COALESCE(b.cents, 0) > 0
-    ORDER BY overdue DESC, s.collectionDate IS NULL, s.collectionDate, o.id
+    WITH ${rentalLedger()}
+    SELECT orderKey,rentalNo,customerName,collectionDate,dueCents-paidCents AS outstandingCents,
+      COALESCE(collectionDate < @today,0) AS overdue
+    FROM ledger WHERE paymentPlan IS NOT NULL AND (ended OR collectionDate < @today) AND dueCents>paidCents
+    ORDER BY overdue DESC,collectionDate IS NULL,collectionDate,orderId
   `).all({ today });
 }

@@ -13,7 +13,7 @@ type Item = {
   type: string; brand: string; model: string; year: string; cpu: string; gpu: string; ram: string;
   storage: string; screen: string; touchScreen: string; color: string; remarks: string; skuNote: string;
   place: Destination; customStatusId: string; customStatusName: string; reservation: string;
-  serviceId?: string; reservationType: "after_sale" | "transfer" | "";
+  rentalId?: string; serviceId?: string; reservationType: "after_sale" | "transfer" | "";
   cost?: number; firstDate: string; firstWarehouse: string; supplier: string; purchaseNo: string; purchaseOrderId?: string; dueDate: string;
   unlocked: number; sales: number; rentals: number; transfers: number; supplierReturns: number; paused: number;
 };
@@ -32,7 +32,7 @@ function machines(scope: Scope, role: SessionUser["role"]) {
       i.supplierName AS supplier, COALESCE(po.purchaseNo, '') AS purchaseNo, i.saleOrderNo,
       ${role !== "viewer" ? "i.purchasePrice AS cost," : ""}
       ${role === "admin" ? "CASE WHEN po.deleted = 0 THEN po.id END AS purchaseOrderId," : ""}
-      ${role === "admin" ? `COALESCE(a.id, CASE WHEN i.status='after_sale' THEN (
+      ${role === "admin" ? `i.rentalRecordId AS rentalId, COALESCE(a.id, CASE WHEN i.status='after_sale' THEN (
         SELECT t.id FROM after_sale_records t LEFT JOIN after_sale_stock s ON s.afterSaleId=t.id
         WHERE t.deleted=0 AND t.inventoryId=i.id AND (t.status IN ('created','received','processing') OR s.stockStatus='stored')
         ORDER BY t.rowid DESC LIMIT 1) END) AS serviceId,` : ""}
@@ -76,6 +76,7 @@ function present(row: Item, today: string, history: ReturnType<typeof recentEntr
     destination: destinations[row.place], reservationType: row.reservationType, business, days, dueDate, overdue: !!dueDate && dueDate < today,
     date: date || "", inboundDays: elapsed(today, row.firstDate), source, from: row.supplier,
     inbound: { date: row.firstDate, warehouse: row.firstWarehouse, supplier: row.supplier, purchaseNo: row.purchaseNo },
+    ...(row.rentalId && row.status === "renting" ? { rentalId: row.rentalId } : {}),
     ...(row.serviceId ? { serviceId: row.serviceId } : {}),
     ...(row.purchaseOrderId ? { purchaseOrderId: row.purchaseOrderId } : {}),
     ...(row.cost === undefined ? {} : { cost: row.cost }),

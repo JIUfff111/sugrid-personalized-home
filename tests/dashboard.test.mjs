@@ -214,7 +214,7 @@ test("alerts group approvals and rental due dates, preserve service and legacy o
   assert.equal(items[4].href, "/rental?orderKey=legacy%3Alegacy");
   entry.run("reverse", "reversal", 0, "second", "reverse", 0);
   const ended = read().at(-1);
-  assert.equal(ended.href, "/rental?orderKey=order%3Aended");
+  assert.equal(ended.href, "/rental?orderKey=order%3Aended&panel=settlement");
   assert.match(ended.detail, /110\.00/);
   assert.equal(ended.level, "warning");
   entry.run("adjust", "adjustment", 750, null, "adjust", 0);

@@ -1,18 +1,11 @@
 import { randomUUID } from "node:crypto";
 import db from "@/lib/db";
-import { conflict, invalid, text } from "@/lib/trade";
+import { conflict } from "@/lib/trade";
 import { saleSource } from "./sources";
 import type { Ticket } from "./read";
 
 export type Activity = { actor: string; id: string; now: string };
 export type Machine = { inventoryId: string; warehouseId: string };
-
-export function inputText(value: unknown, label: string, limit = 1000) {
-  if (value != null && typeof value !== "string") invalid(`${label}须为文本`);
-  const result = text(value);
-  if (result.length > limit) invalid(`${label}不能超过 ${limit} 个字符`);
-  return result;
-}
 
 export function move(ctx: Activity, machine: Machine, type: string, note: string, previous?: string) {
   const { inventoryId, warehouseId } = machine;

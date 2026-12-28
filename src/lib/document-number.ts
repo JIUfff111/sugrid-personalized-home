@@ -2,6 +2,7 @@ import db from "@/lib/db";
 
 const documents = {
   AS: ["after_sale_records", "afterSaleNo"], SR: ["return_receipts", "receiptNo"],
+  租: ["rental_orders", "rentalNo"],
   XS: ["sales_records", "recordNo"], RT: ["return_orders", "returnNo"],
 } as const;
 

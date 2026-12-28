@@ -60,6 +60,10 @@ function resumePage(page: WorkPage) {
   } else if (page.entry === "records" || page.entry === "returns") {
     params.delete("recordId");
     if (page.entry === "returns" && !page.dirty) params.delete("inventoryId");
+  } else if (page.entry === "rental") {
+    params.delete("rentalId");
+    params.delete("orderKey");
+    params.delete("panel");
   } else if (page.entry === "service" || page.entry === "serviceStock") {
     params.delete("recordId");
     params.delete("panel");

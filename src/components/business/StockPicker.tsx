@@ -43,7 +43,7 @@ function Picker({ query, selected, add, close, warehouses, scope }: PickerProps 
     <button type="button" className="button button-primary work-action" disabled={!pending.length} onClick={() => add(pending)}>加入本单 · {pending.length} 台</button>
   </>}>
     <div className="sale-pick-search">
-      <Choice label="选择出库仓库" placeholder="全部仓库" value={options.find(item => item.id === warehouseId)?.label || ""}
+      <Choice label="选择设备仓库" placeholder="全部仓库" value={options.find(item => item.id === warehouseId)?.label || ""}
         onChange={label => { setWarehouse(options.find(item => item.label === label)?.id || ""); setPage(1); }}
         options={["", ...options.map(item => item.label)]} />
       <ListSearch value={search} change={value => { setSearch(value); setPage(1); }} placeholder="品牌、型号、配置、编号或 SN" />

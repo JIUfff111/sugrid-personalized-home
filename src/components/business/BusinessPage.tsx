@@ -33,7 +33,7 @@ export function PageContent() {
   const { user, testMode } = useSession();
   const { page, params } = usePageRoute();
   const connected = ["account", "inventory", "devices", "transfer", "purchase", "orders", "pending", "suppliers", "sku", "print",
-    "sale", "records", "returns", "service", "serviceStock", "channels", "warehouses"].includes(page.entry);
+    "sale", "records", "returns", "rental", "service", "serviceStock", "channels", "warehouses"].includes(page.entry);
   const preview = !connected && testMode && user?.role === "admin";
   const warehouse = warehouseOptions.find(name => name === params.get("warehouseId")) || "";
   return (

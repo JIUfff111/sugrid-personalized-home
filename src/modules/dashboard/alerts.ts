@@ -51,7 +51,7 @@ function collectionAlert(order: ReturnType<typeof unpaidRentals>[number]): Dashb
   return {
     id: `rental-collection:${order.orderKey}`, kind: "rental", level: order.overdue ? "danger" : "warning",
     title: `租赁单 ${order.rentalNo} · ${order.overdue ? "收款逾期" : "租赁结束待收款"}`,
-    detail: parts.filter(Boolean).join(" · "), href: `/rental?orderKey=${encodeURIComponent(order.orderKey)}`,
+    detail: parts.filter(Boolean).join(" · "), href: `/rental?orderKey=${encodeURIComponent(order.orderKey)}&panel=settlement`,
   };
 }
 

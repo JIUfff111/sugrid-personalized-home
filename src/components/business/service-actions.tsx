@@ -1,9 +1,8 @@
-import { useId, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { usePageRoute } from "../original-home/page-route";
 import { Plus, RotateCcw } from "lucide-react";
 import { entryHref } from "../original-home/home-entries";
-import { IntentLink } from "../original-home/IntentLink";
-import { ActionDialog, Choice } from "./WorkControls";
+import { Choice } from "./WorkControls";
 import { DateField } from "./DateField";
 import { ListSearch } from "./ListTools";
 
@@ -14,7 +13,7 @@ export function useDesk(entry: DeskEntry) {
   const { params } = usePageRoute();
   const search = params.get("search") || "";
   const detail = entry === "rental" ? "orderKey" : "recordId";
-  const selected = params.get(detail)?.replace(/^(order|legacy):/, "");
+  const selected = params.get(detail);
 
   function update(changes: Values, push = false) {
     const url = new URL(window.location.href);
@@ -30,18 +29,11 @@ export function useDesk(entry: DeskEntry) {
 
   function href(number: string, extra: Values = {}) {
     const options = Object.fromEntries(params);
-    const key = entry === "rental" ? `order:${number}` : number;
-    return entryHref(entry, { ...options, [detail]: key, ...extra });
+    return entryHref(entry, { ...options, [detail]: number, ...extra });
   }
 
-  const close = () => update({ [detail]: "", sn: "", inventoryId: "", saleId: "", action: "", panel: "" });
-  const matches = (...values: (string | undefined)[]) => findText(search, ...values);
-  return { entry, params, search, selected, update, href, close, matches };
-}
-
-export function findText(query: string, ...values: (string | undefined)[]) {
-  const term = query.trim().toLowerCase();
-  return values.some(value => value?.toLowerCase().includes(term));
+  const close = () => update({ [detail]: "", sn: "", inventoryId: "", rentalId: "", saleId: "", action: "", panel: "" });
+  return { entry, params, search, selected, update, href, close };
 }
 
 export function Filter({ label, value, options, change }: {
@@ -70,15 +62,6 @@ export function Toolbar({ desk, tabs, current, change, placeholder, create, chil
   </div>;
 }
 
-export function Results({ count, unit, clear }: { count: number; unit: string; clear: () => void }) {
-  if (count) return <p className="work-count" aria-live="polite">共 {count} {unit}</p>;
-  return <div className="work-empty" role="status">没有符合条件的记录<button type="button" onClick={clear}>清空筛选</button></div>;
-}
-
-export function MissingRecord({ entry }: { entry: DeskEntry }) {
-  return <div className="work-empty" role="status">未找到关联单据。 <IntentLink className="svc-link" href={entryHref(entry)}>返回清单</IntentLink></div>;
-}
-
 export function Field({ label, name = label, value, kind = "text", wide = false, placeholder }: {
   label: string; name?: string; value?: string; kind?: "money" | "date" | "text" | "note" | "fixed"; wide?: boolean; placeholder?: string;
 }) {
@@ -94,46 +77,4 @@ export function Pick({ label, options, value, change }: {
   label: string; options: readonly string[]; value?: string; change?: (value: string) => void;
 }) {
   return <label>{label}<Choice name={label} label={label} options={options} defaultValue={value ?? options[0]} onChange={change} /></label>;
-}
-
-export function useSelection(initial: string[]) {
-  const [selected, setSelected] = useState(initial);
-  function toggle(id: string) {
-    setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
-  }
-  return { selected, toggle, setSelected };
-}
-
-export function ServiceReview({ title, summary, wide, onClose, children, check, result, onFinish }: {
-  title: string; summary: ReactNode; wide?: boolean; onClose: () => void; children: ReactNode;
-  check?: (data: FormData) => string; result?: (data: FormData) => ReactNode;
-  onFinish?: (data: FormData) => void;
-}) {
-  const id = useId();
-  const [error, setError] = useState("");
-  const [review, setReview] = useState<FormData>();
-  return <ActionDialog title={review ? `核对信息 · ${title}` : title} onClose={onClose} wide={wide} footer={review ? <>
-    <button type="button" className="desk-secondary" onClick={() => setReview(undefined)}>继续编辑</button>
-    <button type="button" className="button button-primary work-action" onClick={() => onFinish ? onFinish(review) : onClose()}>{onFinish ? "确认演示" : "结束预览"}</button>
-  </> : <>
-    {error && <p role="alert" className="svc-error">{error}</p>}
-    <button type="button" className="desk-secondary" onClick={onClose}>取消</button>
-    <button type="submit" form={id} className="button button-primary work-action">核对信息</button>
-  </>}>
-    {summary}
-    <form id={id} hidden={!!review} autoComplete="off" onSubmit={event => {
-      event.preventDefault();
-      const data = new FormData(event.currentTarget);
-      const message = check?.(data) || "";
-      setError(message);
-      if (!message) setReview(data);
-    }}>
-      {children}
-    </form>
-    {review && <>
-      {result?.(review)}
-      <dl className="desk-summary">{Array.from(review).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{String(value).trim() || "未填写"}</dd></div>)}</dl>
-      <p className="desk-note" role="status">{onFinish ? "演示结果保留到刷新页面。" : "仅供核对，结束预览后返回。"}</p>
-    </>}
-  </ActionDialog>;
 }

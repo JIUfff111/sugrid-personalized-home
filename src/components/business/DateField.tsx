@@ -57,6 +57,7 @@ export function DateField({ label, name, value, defaultValue = "", onChange }: D
   }
   function pick(text: string) {
     change(text);
+    if (text !== selected) input.current?.dispatchEvent(new Event("input", { bubbles: true }));
     setMonth(undefined);
     input.current?.focus({ preventScroll: true });
   }

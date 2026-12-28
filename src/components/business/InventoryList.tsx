@@ -98,6 +98,8 @@ function DeviceDetails({ id, close, start }: { id: string; close: () => void; st
         </dl>
         <div className="desk-actions device-actions">
           {rights.admin && item.business.includes("sales") && <IntentLink href={entryHref("sale", { inventoryId: id, sn: item.sn })}>销售出库<ArrowUpRight size={14} /></IntentLink>}
+          {rights.admin && item.business.includes("rentals") && <IntentLink href={entryHref("rental", { inventoryId: id, action: "new" })}>租赁出库<ArrowUpRight size={14} /></IntentLink>}
+          {rights.admin && item.rentalId && <IntentLink href={entryHref("rental", { rentalId: item.rentalId, view: "machines" })}>查看租赁记录<ArrowUpRight size={14} /></IntentLink>}
           {rights.admin && item.status === "sold" && <IntentLink href={entryHref("service", { inventoryId: id, action: "new" })}>登记售后<ArrowUpRight size={14} /></IntentLink>}
           {rights.admin && item.serviceId && <IntentLink href={entryHref("service", { recordId: item.serviceId })}>查看售后单 {item.reservation}<ArrowUpRight size={14} /></IntentLink>}
           {rights.admin && item.business.includes("supplierReturns") && <IntentLink href={entryHref("returns", { inventoryId: id })}>供应商退货<ArrowUpRight size={14} /></IntentLink>}

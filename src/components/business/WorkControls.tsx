@@ -63,6 +63,7 @@ export function Choice({ label, options, value, defaultValue = "", onChange, nam
     setLocal(option);
     setActive(null);
     onChange?.(option);
+    if (option !== selected) trigger.current?.dispatchEvent(new Event("input", { bubbles: true }));
     trigger.current?.focus({ preventScroll: true });
   }
 

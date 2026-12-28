@@ -37,6 +37,13 @@ export function mutate<T>(actorId: string, action: string, payload: unknown, exe
   } }, () => execute(payload));
 }
 
+export function inputText(value: unknown, label: string, limit = 1000) {
+  if (value != null && typeof value !== "string") invalid(`${label}须为文本`);
+  const result = text(value);
+  if (result.length > limit) invalid(`${label}不能超过 ${limit} 个字符`);
+  return result;
+}
+
 export function date(value: string, label = "销售日期") {
   const parsed = new Date(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(+parsed) || parsed.toISOString().slice(0, 10) !== value) {

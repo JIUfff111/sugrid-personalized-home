@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import db from "@/lib/db";
-import { conflict, displayTime, invalid, parse, sum, text, type Data } from "@/lib/trade";
+import { conflict, displayTime, inputText, invalid, parse, sum, text, type Data } from "@/lib/trade";
 import { blocked, stockById, type Stock } from "@/modules/inventory/candidates";
 import { closeRegistration } from "@/modules/inventory/outbound";
-import { inputText, move, originalSale, type Activity } from "./events";
+import { move, originalSale, type Activity } from "./events";
 import { matchesSerial } from "./workflow";
 import type { Ticket } from "./read";
 
