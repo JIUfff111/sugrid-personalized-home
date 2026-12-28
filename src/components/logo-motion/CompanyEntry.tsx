@@ -86,7 +86,6 @@ export function CompanyEntry({ phase, onPhase, forceMotion = false, register }: 
   const origin = useRef<HTMLDivElement>(null);
   const center = useRef<HTMLDivElement>(null);
   const artwork = useRef<HTMLDivElement>(null);
-  const glint = useRef<HTMLDivElement>(null);
   const startBox = useRef<DOMRect | null>(null);
   const inMotion = phase !== "login" && phase !== "home";
 
@@ -131,12 +130,9 @@ export function CompanyEntry({ phase, onPhase, forceMotion = false, register }: 
 
   return (
     <div className="company-dock" ref={dock} data-force-motion={forceMotion ? "true" : undefined}>
-      <div className="entry-scene" onPointerMove={phase === "login" ? event => {
-        if (event.pointerType === "touch") return;
-        glint.current?.style.setProperty("--entry-glint", `${(event.clientX / innerWidth - .5) * 32}vw`);
-      } : undefined}>
+      <div className="entry-scene">
         {phase !== "home" && <>
-          <OrbitField glint={glint} />
+          <OrbitField />
           <div className="entry-center" ref={center} aria-hidden="true" />
         </>}
         <div className="entry-grid">

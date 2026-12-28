@@ -36,68 +36,47 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
   background: radial-gradient(ellipse at 50% 0, var(--sky-deep) 15%, var(--blue-bright) 50%, var(--mist) 75%);
 }
 .entry-field {
-  --dawn-time: 6.4s;
-  --dawn-ease: cubic-bezier(.37,0,.2,1);
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse 90% 98% at 28% 83%, #1e488a, #132761 56%, #111e4c 99%);
-}
-.entry-field > div { position: absolute; inset: 0; }
-.dawn-blue {
-  background: radial-gradient(ellipse 78% 96% at 50% 0, var(--sky-deep) 8%, #163677 35%, #1558b4 61%, #2186ec 81%, #7ebafd);
-  animation: dawn-rise calc(var(--dawn-time) * .89) var(--dawn-ease) backwards;
-}
-.entry-field .dawn-bloom {
-  inset: 23% -10% -10% -30%;
-  transform: rotate(-10deg);
-  transform-origin: 44% 58%;
-  opacity: .77;
-  background: radial-gradient(ellipse 48% 47% at 50% 50%, #77ccff, #349dfbe8 30%, #208aff70 57%, transparent 86%);
-  animation: dawn-bloom calc(var(--dawn-time) * .87) var(--dawn-ease) backwards;
-}
-.dawn-reflection {
+  /* The base has its full range of tones even before the moving layers paint. */
   background:
-    radial-gradient(ellipse 39% 75% at 98% 57%, #d2efffdf, #7dc5fd6b 55%, transparent),
-    radial-gradient(ellipse 48% 63% at 0 12%, #77bfff9e, transparent 80%);
-  animation: dawn-reflect calc(var(--dawn-time) * .73) var(--dawn-ease) calc(var(--dawn-time) * .18) backwards;
+    radial-gradient(ellipse 90% 81% at 94% 110%, #edf7ff 5%, #99c8ee 37%, transparent 83%),
+    radial-gradient(ellipse 86% 91% at 9% 104%, #4a91c8, #255992 48%, transparent 86%),
+    radial-gradient(ellipse 76% 89% at 106% 14%, #4879b4, transparent 87%),
+    linear-gradient(126deg, #111e46 7%, #213f73 56%, #3b679f);
 }
-.dawn-mist {
-  background:
-    linear-gradient(175deg, transparent 55%, #c4e4ff2e 65%, #d8ecffd9 88%, var(--mist) 98%),
-    radial-gradient(ellipse 76% 54% at 0 101%, var(--mist), #e9f4fff2 34%, transparent 86%);
-  animation: dawn-mist calc(var(--dawn-time) * .72) var(--dawn-ease) calc(var(--dawn-time) * .28) backwards;
+.entry-field > div { position: absolute; inset: -15%; }
+.entry-glow-blue {
+  opacity: .86;
+  background: radial-gradient(ellipse 44% 40% at 41% 66%, #57bdffbe, #2693ee68 46%, transparent 86%);
+  animation: entry-blue-drift 10s ease-in-out -3s infinite alternate;
 }
-.entry-field .dawn-glint {
-  inset: 55% 32% 1% 16%;
-  background: radial-gradient(ellipse closest-side, #e5f8ff4d, transparent);
-  animation: dawn-glint 11s ease-in-out var(--dawn-time) infinite alternate backwards;
+.entry-glow-mist {
+  opacity: .82;
+  background: radial-gradient(ellipse 38% 48% at 74% 63%, #d5f2ffc9, #8bcaff61 48%, transparent 86%);
+  animation: entry-mist-drift 13s ease-in-out -6s infinite alternate;
 }
-@keyframes dawn-rise { from { opacity: 0; transform: scale(1.24) translateY(5%); } }
-@keyframes dawn-bloom {
-  from { opacity: .09; transform: translate(-9%, 16%) rotate(-10deg) scale(.38); }
-  48% { opacity: .84; transform: translate(-4%, 2%) rotate(-10deg) scale(.72); }
+@keyframes entry-blue-drift {
+  from { transform: translate3d(-8%, 3%, 0) rotate(-9deg); }
+  to { transform: translate3d(10%, -7%, 0) rotate(5deg); }
 }
-@keyframes dawn-reflect { from { opacity: 0; transform: translateX(8%) scale(1.24); } }
-@keyframes dawn-mist { from { opacity: 0; transform: translateY(27%); } }
-@keyframes dawn-glint {
-  from { opacity: 0; transform: translateX(-8%); }
-  to { opacity: .6; transform: translateX(14%); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dawn-glint { translate: var(--entry-glint, 0px); transition: translate .8s var(--sc-ease); }
+@keyframes entry-mist-drift {
+  from { transform: translate3d(7%, 5%, 0) scale(.95); }
+  to { transform: translate3d(-8%, -6%, 0) scale(1.1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* Keep the staggered colour reveal without travelling or looping light. */
-  .dawn-blue, .dawn-reflection, .dawn-mist, .entry-field .dawn-bloom { animation-name: dawn-tint; }
-  .dawn-glint { display: none; }
-  @keyframes dawn-tint { from { opacity: 0; } }
+  .entry-glow-blue, .entry-glow-mist { animation-name: entry-glow-breathe; }
+  @keyframes entry-glow-breathe {
+    from { opacity: .72; }
+    to { opacity: .94; }
+  }
 }
-/* Pause only the light layers, so an early submit blends from the exact frame on screen. */
+/* Pause the light layers so submission blends from the current composition. */
 [data-entry="arrive"] .entry-field > div { animation-play-state: paused; }
 [data-entry="arrive"] .entry-field {
   opacity: 0;
-  transition: opacity var(--sc-arrival-time) var(--dawn-ease);
+  transition: opacity var(--sc-arrival-time) cubic-bezier(.37,0,.2,1);
 }
 :is([data-entry="play"], [data-entry="dock"]) .entry-field { display: none; }
 [data-entry="dock"] .entry-light {
@@ -305,7 +284,7 @@ html:has([data-entry]:not([data-entry="home"])) { overflow: hidden; }
 @media (max-width: 589.98px) {
   .entry-grid { grid-template-columns: minmax(0, 1fr); padding: 26px 18px 32px; align-content: center; gap: min(4dvh, 32px); }
   .entry-origin { width: min(64vw, 280px, 33dvh); min-width: 145px; top:0; }
-  .entry-field .dawn-bloom { inset: 9% -30% 15% -42%; }
+  .entry-glow-blue { background-position: 0 9dvh; background-repeat: no-repeat; }
   .login-panel { padding: 24px clamp(18px, 5.5vw, 25px); }
   .login-wrap { width: min(410px, 100%); justify-self: center; }
 }
