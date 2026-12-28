@@ -25,9 +25,9 @@ export function updateInventoryFilters(changes: InventoryChange) {
 export function ListPages({ data, turn }: { data: { page: number; totalPages: number; total: number }; turn: (value: number) => void }) {
   return <div className="stock-pages">
     <span>共 {data.total} 条</span>
-    <button className="icon-button" aria-label="上一页" disabled={data.page <= 1} onClick={() => turn(data.page - 1)}><ChevronLeft size={16} /></button>
+    <button type="button" className="icon-button" aria-label="上一页" disabled={data.page <= 1} onClick={() => turn(data.page - 1)}><ChevronLeft size={16} /></button>
     <span>{data.page} / {data.totalPages || 1}</span>
-    <button className="icon-button" aria-label="下一页" disabled={data.page >= data.totalPages} onClick={() => turn(data.page + 1)}><ChevronRight size={16} /></button>
+    <button type="button" className="icon-button" aria-label="下一页" disabled={data.page >= data.totalPages} onClick={() => turn(data.page + 1)}><ChevronRight size={16} /></button>
   </div>;
 }
 

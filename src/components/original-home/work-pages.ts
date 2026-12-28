@@ -41,7 +41,7 @@ export function detailAddress(pages: WorkPage[], list: "inventory" | "orders", i
 // Detail and review dialogs belong to a navigation action. Returning via the
 // tab resumes the list/editor. Browser Back can still replay the original URL.
 function resumePage(page: WorkPage) {
-  if (page.paused) return page;
+  if (page.paused || page.dirty && ["service", "serviceStock", "rental"].includes(page.entry)) return page;
   const [path, query] = page.href.split("?");
   const params = new URLSearchParams(query);
   if (page.id === "orders") {
@@ -60,6 +60,9 @@ function resumePage(page: WorkPage) {
   } else if (page.entry === "records" || page.entry === "returns") {
     params.delete("recordId");
     if (page.entry === "returns" && !page.dirty) params.delete("inventoryId");
+  } else if (page.entry === "service" || page.entry === "serviceStock") {
+    params.delete("recordId");
+    params.delete("panel");
   } else if (page.entry === "history") {
     params.delete("inventoryId");
   }
@@ -76,6 +79,16 @@ export function visitPage(state: Workspace, target?: WorkTarget): Workspace {
   const position = existing?.position ?? Math.max(-1, ...pages.map(page => page.position)) + 1;
   const active = { ...target, position, mounted: true, dirty: existing?.dirty ?? false };
   return { pages: [active, ...others], current: target.id };
+}
+
+// A response may arrive after the operator switched pages, closed the editor,
+// or started a different document. Only the initiating address may be updated.
+export function applyReceipt(state: Workspace, source: WorkTarget, target: WorkTarget): Workspace {
+  if (target.id !== source.id) return state;
+  const editor = state.pages.find(page => page.id === source.id && page.href === source.href);
+  if (!editor) return state;
+  const saved = { ...editor, ...target, dirty: false, paused: false };
+  return { ...state, pages: state.pages.map(page => page === editor ? saved : page) };
 }
 
 export function bindDraft(state: Workspace, target: WorkTarget, source = state.current): Workspace {

@@ -1,15 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { documentNumber } from "@/lib/document-number";
 import db from "@/lib/db";
 import { conflict, displayTime, invalid, mutate, object, text, timestamp } from "@/lib/trade";
 import { blocked, stockById, type Stock } from "@/modules/inventory/candidates";
 import { returnById } from "./read";
-
-function nextNumber(now: string) {
-  const prefix = `RT${displayTime(now).slice(0, 10).replaceAll("-", "")}`;
-  const next = db.prepare<[string, string], number>(`SELECT COALESCE(MAX(CAST(substr(returnNo,length(?) + 1) AS INTEGER)),0)+1
-    FROM return_orders WHERE returnNo GLOB ? || '[0-9]*'`).pluck().get(prefix, prefix)!;
-  return prefix + String(next).padStart(3, "0");
-}
 
 function snapshot(row: Stock) {
   const { id, sn, itemNumber, productType, brand, model, year, cpu, ram, storage, screen, gpu, touchScreen, color,
@@ -49,7 +43,7 @@ export function createReturn(actor: string, input: unknown) {
     });
     const now = timestamp();
     const id = `return_${randomUUID()}`;
-    const number = nextNumber(now);
+    const number = documentNumber("RT", displayTime(now));
     db.prepare(`INSERT INTO return_orders(id,returnNo,items,purchaseOrderId,purchaseOrderNo,supplierId,supplierName,
       returnReason,returnDescription,refundAmount,status,createdBy,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,'returning',?,?,?)`)
       .run(id, number, JSON.stringify(items), first.purchaseOrderId, first.purchaseOrderNo, first.supplierId, first.supplierName,

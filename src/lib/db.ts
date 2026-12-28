@@ -27,6 +27,7 @@ export function getDatabase() {
 }
 
 const database = {
+  get inTransaction() { return getDatabase().inTransaction; },
   get prepare(): Database.Database["prepare"] {
     const db = getDatabase();
     return db.prepare.bind(db);

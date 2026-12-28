@@ -160,7 +160,8 @@ function ReturnDetail({ id, close, saved }: { id: string; close: () => void; sav
 }
 
 export function SupplierReturns() {
-  const { params } = usePageRoute();
+  const { params, page: sourcePage } = usePageRoute();
+  const { receive } = useWorkPages();
   const status = params.get("status") || "";
   const page = params.get("page") || "";
   const search = params.get("search") || "";
@@ -176,7 +177,7 @@ export function SupplierReturns() {
   }
   function saved(order: ReturnOrder) {
     setMessage(`${order.returnNo} · ${statusLabel(order.status)} · ${order.itemCount} 台`);
-    change({ recordId: order.id });
+    receive(sourcePage, entryHref("returns", { status, search, page, recordId: order.id }));
     inventoryChanged();
   }
   return <>

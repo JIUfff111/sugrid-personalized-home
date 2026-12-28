@@ -98,6 +98,8 @@ function DeviceDetails({ id, close, start }: { id: string; close: () => void; st
         </dl>
         <div className="desk-actions device-actions">
           {rights.admin && item.business.includes("sales") && <IntentLink href={entryHref("sale", { inventoryId: id, sn: item.sn })}>销售出库<ArrowUpRight size={14} /></IntentLink>}
+          {rights.admin && item.status === "sold" && <IntentLink href={entryHref("service", { inventoryId: id, action: "new" })}>登记售后<ArrowUpRight size={14} /></IntentLink>}
+          {rights.admin && item.serviceId && <IntentLink href={entryHref("service", { recordId: item.serviceId })}>查看售后单 {item.reservation}<ArrowUpRight size={14} /></IntentLink>}
           {rights.admin && item.business.includes("supplierReturns") && <IntentLink href={entryHref("returns", { inventoryId: id })}>供应商退货<ArrowUpRight size={14} /></IntentLink>}
           {rights.admin && ["returning", "returned"].includes(item.status) && <IntentLink href={entryHref("returns", { search: item.sn })}>查看退货单<ArrowUpRight size={14} /></IntentLink>}
           {rights.transfer && item.business.includes("transfers") && <button onClick={() => open("transfer")}>发起调拨</button>}

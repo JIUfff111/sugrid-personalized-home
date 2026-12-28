@@ -40,6 +40,8 @@
 .svc-checkbox { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 36px; }
 .svc-checkbox + fieldset { margin-top: 8px; }
 .svc-machine small, .svc-picks small, .svc-costs small { display: block; color: var(--content-muted); margin-top: 3px; font-size: 12px; font-weight: 400; }
+.svc-blocked { color: #96541c; max-width: 45%; text-align: right; }
+.svc-picks > button:disabled { cursor: default; }
 .svc-error { flex: 1 1 210px; font-size: 13px; color: #993a23; }
 .svc-result { margin-bottom: 13px; font-size: 14px; color: var(--content-strong); font-weight: 500; }
 .desk-dialog:has(.svc-search) { margin: auto; max-height: min(88dvh, 720px); }

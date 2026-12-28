@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mastAppearance } from "../src/components/original-home/mast-appearance.ts";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts, workTarget } from "../src/components/original-home/home-entries.ts";
-import { bindDraft, detailAddress, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
+import { applyReceipt, bindDraft, detailAddress, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
 import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
@@ -80,6 +80,27 @@ test("rapid tab changes keep the highlighted page visible and reuse mounted pane
   const filtered = visitPage(state, workTarget("/inventory?status=renting"));
   assert.equal(filtered.current, state.current);
   assert.equal(filtered.pages[0].position, state.pages[0].position);
+});
+
+test("background receipts update only the submitting document and preserve active filters", () => {
+  const creating = workTarget("/after-sales?action=new");
+  const saved = workTarget("/after-sales?recordId=one");
+  const another = workTarget("/after-sales?recordId=two");
+  const inventory = workTarget("/inventory?status=sold");
+  const editing = visitPage(restorePages([]), creating);
+  editing.pages[0].dirty = editing.pages[0].paused = true;
+  const hidden = visitPage(editing, inventory);
+  const received = applyReceipt(hidden, creating, saved);
+  assert.equal(received.current, inventory.id);
+  assert.equal(received.pages[0].href, inventory.href);
+  assert.equal(received.pages[1].href, saved.href);
+  assert.equal(received.pages[1].dirty, false);
+  assert.equal(received.pages[1].paused, false);
+  assert.equal(applyReceipt(received, creating, another), received);
+  assert.equal(applyReceipt(hidden, creating, inventory), hidden);
+  const closed = removePages(hidden, [creating.id]);
+  assert.equal(applyReceipt(closed, creating, saved), closed);
+  assert.equal(visitPage(visitPage(received, saved), inventory).pages[1].href, "/after-sales");
 });
 
 test("a filtered rental, a paused dialog and a sales draft survive switching and overflow", () => {

@@ -87,11 +87,14 @@ export function SaleDetail({ id, close, back }: { id: string; close: () => void;
         {item.remark && <small>设备备注　{item.remark}</small>}
       </span>
       {item.itemType === "exchange" ? <span>换货交付<small>另计 1 台</small></span> : <span>{money(item.sellingPrice)}<small>成本 {money(item.purchasePrice)}</small><small>毛利 {money(item.profit)}</small></span>}
-      {item.inventoryId && canOpen("devices") && <div className="desk-actions"><IntentLink href={detailAddress(state.pages, "inventory", item.inventoryId)}>查看设备</IntentLink></div>}
+      {item.inventoryId && <div className="desk-actions">
+        {canOpen("devices") && <IntentLink href={detailAddress(state.pages, "inventory", item.inventoryId)}>查看设备</IntentLink>}
+        {!cancelled && <IntentLink href={entryHref("service", { action: "new", inventoryId: item.inventoryId, saleId: order.id })}>核对售后</IntentLink>}
+      </div>}
     </div>)}
     {!!afterSales.length && <h3 className="trade-scope">关联售后</h3>}
     {afterSales.map(record => <div className="trade-line" key={record.id}>
-      <span>{record.afterSaleNo}<small>{record.sn}{record.replacementSn && ` → ${record.replacementSn}`}</small></span>
+      <span><IntentLink className="profile-link" href={entryHref("service", { recordId: record.id })}>{record.afterSaleNo}</IntentLink><small>{record.sn}{record.replacementSn && ` → ${record.replacementSn}`}</small></span>
       <span>{resolution[record.resolutionType] || record.resolutionType} · {progress[record.status] || record.status}</span>
     </div>)}
     {!!movements.length && <h3 className="trade-scope">设备流转</h3>}

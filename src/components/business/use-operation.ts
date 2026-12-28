@@ -41,5 +41,5 @@ export function useOperation<T>() {
     }
   }
 
-  return { submit, busy, error, details, retrying: !!pending, locked: busy || !!pending };
+  return { submit, busy, error, details, clearError: () => setError(""), retrying: !!pending, locked: busy || !!pending };
 }

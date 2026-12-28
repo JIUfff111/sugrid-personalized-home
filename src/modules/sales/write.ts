@@ -1,16 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { documentNumber } from "@/lib/document-number";
 import db from "@/lib/db";
 import { newVersion } from "./channels";
 import { conflict, date, invalid, mutate, object, sum, text, timestamp } from "@/lib/trade";
+import { closeRegistration } from "@/modules/inventory/outbound";
 import { blocked, stockById, type Stock } from "@/modules/inventory/candidates";
 import type { SaleReceipt, SalesMachine } from "./types";
-
-function nextRecordNo(day: string) {
-  const prefix = `XS${day.replaceAll("-", "")}`;
-  const sequence = db.prepare<[string, string], number>(`SELECT COALESCE(MAX(CAST(substr(recordNo, length(?) + 1) AS INTEGER)),0)+1
-    FROM sales_records WHERE recordNo GLOB ? || '[0-9]*'`).pluck().get(prefix, prefix)!;
-  return prefix + String(sequence).padStart(3, "0");
-}
 
 function changeHardware(row: Stock, request: unknown, details: { inventoryId: string; itemIndex: number }): SalesMachine["assetChange"] {
   if (request == null) return;
@@ -66,21 +61,6 @@ function resolveLines(input: unknown, saleChannelId: string) {
   });
 }
 
-function closeRegistration(row: Stock, actor: string, id: string, now: string) {
-  if (!row.currentStatusRecordId) return;
-  const original = db.prepare(`SELECT * FROM inventory_status_records WHERE id=? AND inventoryId=? AND closedAt IS NULL`)
-    .get(row.currentStatusRecordId, row.id);
-  if (!original) conflict(`${row.sn} 的状态登记已变化`);
-  const updated = db.prepare(`UPDATE inventory_status_records SET closedAt=?,closedBy=?,resultNote='销售出库',
-    closingReferenceType='sales_record',closingReferenceId=? WHERE id=? AND inventoryId=? AND closedAt IS NULL`)
-    .run(now, actor, id, row.currentStatusRecordId, row.id);
-  if (updated.changes !== 1) conflict(`${row.sn} 的状态登记已结束`);
-  db.prepare(`INSERT INTO inventory_movements(id,inventoryId,warehouseId,movementType,referenceType,referenceId,actorId,
-    note,statusFrom,statusTo,snapshot,createdAt) VALUES(?,?,?,'custom_status_end','sales_record',?,?,'销售出库','custom','sold',?,?)`)
-    .run(`movement_${randomUUID()}`, row.id, row.warehouseId, id, actor,
-      JSON.stringify({ sn: row.sn, warehouseId: row.warehouseId, status: "sold", statusRecord: original }), now);
-}
-
 export function createSale(actor: string, input: unknown): SaleReceipt {
   return mutate(actor, "sales:create", input, body => {
     const saleOrderNo = text(body.saleOrderNo);
@@ -100,7 +80,7 @@ export function createSale(actor: string, input: unknown): SaleReceipt {
     const items = lines.map(line => line.snapshot);
     const now = timestamp();
     const id = `sale_${randomUUID()}`;
-    const recordNo = nextRecordNo(saleDate);
+    const recordNo = documentNumber("XS", saleDate);
     const totalAmount = items.reduce((value, item) => sum(value, item.sellingPrice), 0);
     const totalCost = items.reduce((value, item) => sum(value, item.purchasePrice), 0);
     const totalProfit = items.reduce((value, item) => sum(value, item.profit), 0);
@@ -119,7 +99,7 @@ export function createSale(actor: string, input: unknown): SaleReceipt {
     const movement = db.prepare(`INSERT INTO inventory_movements(id,inventoryId,warehouseId,fromWarehouseId,movementType,
       referenceType,referenceId,actorId,note,statusFrom,statusTo,createdAt) VALUES (?,?,?,?,'sale','sales_record',?,?,?,?,'sold',?)`);
     for (const [itemIndex, { row, snapshot }] of lines.entries()) {
-      closeRegistration(row, actor, id, now);
+      closeRegistration(row, { actor, now, referenceType: "sales_record", referenceId: id, next: "sold", note: "销售出库" });
       if (snapshot.assetChange) {
         const { before, after } = snapshot.assetChange;
         const changes = [before.ram !== after.ram && `内存 ${before.ram} → ${after.ram}`,

@@ -8,11 +8,11 @@ import {
 import { ChevronDown, House, PanelsTopLeft, Search, X } from "lucide-react";
 import { ActionDialog } from "../business/WorkControls";
 import type { SessionUser } from "@/lib/auth";
-import { allowedAddress, entries, landingPage, warehouseHref, workTarget, type EntryKey } from "./home-entries";
+import { allowedAddress, entries, landingPage, warehouseHref, workTarget, type EntryKey, type WorkTarget } from "./home-entries";
 import { useSession } from "./SessionProvider";
 import { usePageRoute } from "./page-route";
 import { inventoryChanged } from "./use-workspace-data";
-import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
+import { applyReceipt, bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
 
 function readSession(sessionKey: string, user: SessionUser) {
   try {
@@ -33,6 +33,7 @@ type WorkContext = {
   selectWarehouse: (warehouse: string) => void;
   close: (pages: WorkPage[]) => void;
   change: (id: string, dirty: boolean) => void;
+  receive: (source: WorkTarget, href: string) => void;
   saved: (href: string, sourceId: string) => void;
   finish: (id: string, href?: string, inventoryIds?: string[]) => void;
   receipt?: { orderId: string; ids: string[] };
@@ -127,6 +128,16 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
     return existing?.href ?? href;
   }
 
+  function receive(source: WorkTarget, href: string) {
+    const target = workTarget(href);
+    if (!target || source.id !== target.id) return;
+    startTransition(() => {
+      setWorkspace(previous => previous && applyReceipt(previous, source, target));
+      const active = workTarget(window.location.pathname + window.location.search);
+      if (active?.href === source.href && active.href !== target.href) window.history.replaceState(null, "", target.href);
+    });
+  }
+
   function saved(href: string, sourceId: string) {
     const target = workTarget(href);
     if (!target) return;
@@ -170,7 +181,7 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   }
 
   const unsaved = pending.filter(protectedPage);
-  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, change, finish, pause, receipt }}>
+  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, receive, change, finish, pause, receipt }}>
     {children}
     {completedHref && <div className="session-warning" role="status">采购单已入库
       <Link href={completedHref} onNavigate={() => setCompletedHref("")}>查看回执</Link>

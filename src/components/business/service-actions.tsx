@@ -18,6 +18,7 @@ export function useDesk(entry: DeskEntry) {
 
   function update(changes: Values, push = false) {
     const url = new URL(window.location.href);
+    if ("search" in changes) url.searchParams.delete("page");
     for (const [key, value] of Object.entries(changes)) {
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -33,7 +34,7 @@ export function useDesk(entry: DeskEntry) {
     return entryHref(entry, { ...options, [detail]: key, ...extra });
   }
 
-  const close = () => update({ [detail]: "", sn: "", inventoryId: "", action: "", panel: "" });
+  const close = () => update({ [detail]: "", sn: "", inventoryId: "", saleId: "", action: "", panel: "" });
   const matches = (...values: (string | undefined)[]) => findText(search, ...values);
   return { entry, params, search, selected, update, href, close, matches };
 }
