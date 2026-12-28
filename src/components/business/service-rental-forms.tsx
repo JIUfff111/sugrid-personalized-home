@@ -5,7 +5,7 @@ import { ListSearch } from "./ListTools";
 import { Field, findText, Pick, ServiceReview, useSelection } from "./service-actions";
 import { beijingDate, validDate } from "./business-time";
 import { pendingDeposit, previewBalance, type BalanceChange, type Receipt, type RentalMachine, type RentalOrder } from "./service-rental-samples";
-import { money } from "./sale-data";
+import { money } from "./sale-entry";
 import { useInventoryPreview } from "./use-inventory-preview";
 
 const text = (data: FormData, key: string) => String(data.get(key) ?? "").trim();

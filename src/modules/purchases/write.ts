@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { runOperation } from "@/lib/operation";
 import db from "@/lib/db";
 import { AuthError } from "@/lib/auth";
 import { beijingDate } from "@/modules/dashboard/period";
@@ -7,17 +8,9 @@ import { checkConflicts } from "./conflicts";
 import { object, purchaseHeader, purchaseLines, PurchaseError, rowError, text, type Payload, type PurchaseLine } from "./validation";
 
 export type PurchaseReceipt = { id: string; purchaseNo: string; revision: number; itemIds: string[]; inventoryIds: string[] };
-type ReceiptRow = { actorId: string; action: string; requestHash: string; result: string };
 type Method = "POST" | "PATCH" | "DELETE";
 type Order = { id: string; purchaseNo: string; revision: number };
 type Draft = Order & { isInbounded: number; deleted: number };
-
-function requestDigest(method: Method, id: string, body: Payload) {
-  // Preserve array order (it defines linePosition), ignoring JSON object key order.
-  const canonical = JSON.stringify([method, id, body], (_, value) => object(value)
-    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
-  return createHash("sha256").update(canonical).digest("hex");
-}
 
 function newOrder(now: Date): Order {
   const prefix = "CG" + beijingDate(now).replaceAll("-", "");
@@ -156,35 +149,22 @@ function saveOrder(order: Order, body: Payload, actorId: string, inbound: boolea
 
 export function writePurchase(method: Method, input: unknown, actorId: string, deleteId?: string | null) {
   if (!object(input)) throw new PurchaseError("采购单数据格式无效");
-  const operationId = text(input.operationId);
-  if (!operationId || operationId.length > 160) throw new PurchaseError("请提供有效的操作标识");
   const id = method === "DELETE" ? text(deleteId) : text(input.id);
   if (method === "POST" && id) throw new PurchaseError("编辑已有采购单须提供原单版本");
   const status = method === "POST" ? input.status : input.action;
   const inbound = status === (method === "POST" ? "completed" : "inbound");
   if (method !== "DELETE" && !inbound && status !== "draft") throw new PurchaseError("采购操作无效");
   const action = `purchase:${method}:${method === "DELETE" ? "remove" : status}`;
-  const requestHash = requestDigest(method, id, input);
-  return db.transaction(() => {
-    const active = db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND status = 'active'").get(actorId);
-    if (!active) throw new AuthError("FORBIDDEN", "当前账号无法办理采购");
-    // Consult committed receipts before the draft version. A successful operation
-    // may have advanced (or removed) the draft before the client saw a response.
-    const prior = db.prepare<[string], ReceiptRow>(
-      "SELECT actorId, action, requestHash, result FROM operation_receipts WHERE operationId = ?",
-    ).get(operationId);
-    if (prior) {
-      if (prior.actorId !== actorId || prior.action !== action || prior.requestHash !== requestHash) {
-        throw new PurchaseError("此操作标识已用于其他请求，请重新核对单据", { kind: "operation_conflict" }, 409, "OPERATION_CONFLICT");
-      }
-      return JSON.parse(prior.result) as PurchaseReceipt;
-    }
+  return runOperation({
+    operationId: input.operationId, actorId, action, payload: [method, id, input],
+    authorize() {
+      const active = db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND status = 'active'").get(actorId);
+      if (!active) throw new AuthError("FORBIDDEN", "当前账号无法办理采购");
+    },
+  }, () => {
     const instant = new Date();
     const now = instant.toISOString().replace("T", " ").slice(0, 19);
     const order = method === "POST" ? newOrder(instant) : currentDraft(id, input.expectedRevision);
-    const result = method === "DELETE" ? removeDraft(order, now) : saveOrder(order, input, actorId, inbound, now);
-    db.prepare(`INSERT INTO operation_receipts(operationId, actorId, action, requestHash, result)
-      VALUES (?, ?, ?, ?, ?)`).run(operationId, actorId, action, requestHash, JSON.stringify(result));
-    return result;
-  }).immediate();
+    return method === "DELETE" ? removeDraft(order, now) : saveOrder(order, input, actorId, inbound, now);
+  });
 }

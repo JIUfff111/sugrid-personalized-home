@@ -1,113 +1,161 @@
-import { useState } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import type { WarehouseRecord } from "@/modules/catalog/warehouses";
+import type { SalesChannel, SalesChannels } from "@/modules/sales/types";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
-import { inventoryTotal, warehouseOptions } from "../original-home/inventory-totals";
-import { channels } from "./directory-data";
+import { channelsChanged, warehousesChanged, useWorkspaceData } from "../original-home/use-workspace-data";
+import { useSession } from "../original-home/SessionProvider";
+import { usePageRoute } from "../original-home/page-route";
+import { usePageChanges } from "../original-home/WorkPages";
 import { CatalogDirectory } from "./CatalogDirectory";
 import { ListSearch } from "./ListTools";
-import { ActionDialog, Choice, ReviewDialog } from "./WorkControls";
+import { ActionDialog } from "./WorkControls";
+import { useOperation } from "./use-operation";
+import "./catalog-directory.css";
 
-type PreviewKey = "warehouses" | "channels";
-type Profile = {
-  name: string;
-  fields: Record<string, string>;
-  link?: { href: string; label: string };
-  inactive?: boolean;
-  main?: boolean;
-  referenced?: boolean;
+type DirectoryKey = "warehouses" | "channels";
+type RecordItem = WarehouseRecord | SalesChannel;
+type Panel = { action: "edit"; item?: RecordItem } | { action: "inspect" | "toggle" | "remove"; item: RecordItem };
+const profiles = {
+  warehouses: { title: "仓库", endpoint: "/api/warehouses/management", columns: ["仓库名称", "仓库编码", "地址", "备注"], search: "名称、仓库编码或地址" },
+  channels: { title: "销售渠道", endpoint: "/api/sales-channels", columns: ["渠道名称", "渠道类型", "联系信息", "使用次数"], search: "渠道名称、类型或联系信息" },
 };
+const nameOf = (item: RecordItem) => "code" in item ? item.name : item.channelName;
+const isDefault = (item?: RecordItem) => !!item && "code" in item && !!item.isDefault;
+const columnsOf = (item: RecordItem) => "code" in item ? [item.code, item.address, item.remark] : [item.channelType, item.contactInfo, String(item.usageCount)];
+const filters = [["", "全部"], ["active", "已启用"], ["inactive", "已停用"]];
 
-const directories: Record<PreviewKey, { title: string; identity: string; columns: string[]; rows: Profile[] }> = {
-  warehouses: {
-    title: "仓库", identity: "仓库名称", columns: ["仓库编码", "地址"],
-    rows: warehouseOptions.map((name, i) => ({
-      name, main: i === 0, referenced: true,
-      fields: { 仓库编码: ["SH-01", "SZ-02", "HZ-03"][i], 地址: ["上海市 · 闵行区", "苏州市 · 吴中区", "杭州市 · 余杭区"][i] },
-      link: { label: `在库 ${inventoryTotal(name)} 台（演示）`, href: entryHref("history", { warehouseId: name }) },
-    })),
-  },
-  channels: {
-    title: "销售渠道", identity: "渠道名称", columns: ["渠道类型", "联系信息", "使用次数"],
-    rows: [...channels.map((name, i) => ({
-      name, fields: { 渠道类型: ["线下渠道", "大客户", "电商平台"][i], 联系信息: ["松诚体验店", "企业业务部", "松诚数码旗舰店"][i], 使用次数: ["68", "24", "76"][i] },
-      link: { label: "销售出库", href: entryHref("sale", { channel: name }) },
-    })), { name: "线下展销", fields: { 渠道类型: "临时渠道", 联系信息: "展会业务组", 使用次数: "12" }, inactive: true }],
-  },
-};
-
-function EditProfile({ entry, item, close }: { entry: PreviewKey; item?: Profile; close: () => void }) {
-  const { title, identity, columns } = directories[entry];
-  const fields = item?.fields || {};
-  return <ReviewDialog title={`${item ? "编辑" : "新增"}${title}`} onClose={close}>
-    <div className="desk-fields">
-      <label>{identity}<input name={identity} defaultValue={item?.name} readOnly={item?.main} placeholder={`填写${identity}`} /></label>
-      {columns.filter(name => name !== "使用次数").map(name => <label key={name}>{name}
-        <input name={name} readOnly={name === "仓库编码" && !!item} defaultValue={fields[name]} placeholder={name === "仓库编码" ? "留空自动生成" : `填写${name}`} />
-      </label>)}
-      {entry !== "warehouses" && <label>状态<Choice name="状态" label="状态" defaultValue={item?.inactive ? "已停用" : "已启用"} options={["已启用", "已停用"]} /></label>}
-      <label className="desk-wide">备注<textarea name="备注" rows={2} defaultValue={fields.备注} placeholder="选填" /></label>
-    </div>
-  </ReviewDialog>;
-}
-
-export function Directory({ entry }: { entry: PreviewKey | "suppliers" | "sku" }) {
+export function Directory({ entry }: { entry: DirectoryKey | "suppliers" | "sku" }) {
   if (entry === "suppliers" || entry === "sku") return <CatalogDirectory entry={entry} />;
-  return <PreviewDirectory entry={entry} />;
+  return <BusinessDirectory entry={entry} />;
 }
 
-function PreviewDirectory({ entry }: { entry: PreviewKey }) {
-  const { title, identity, columns, rows } = directories[entry];
-  const [filter, setFilter] = useState("全部");
-  const [search, setSearch] = useState("");
-  const [panel, setPanel] = useState<{ action: "edit" | "inspect" | "confirm"; item?: Profile }>();
-  const item = panel?.item;
-  const close = () => setPanel(undefined);
-  const status = (row: Profile) => row.inactive ? "已停用" : "已启用";
-  const results = rows.filter(row => (filter === "全部" || status(row) === filter) &&
-    [row.name, ...Object.values(row.fields), row.link?.label].some(value => value?.toLowerCase().includes(search.trim().toLowerCase())));
-  const toggle = entry === "warehouses";
-  const verb = toggle ? (item?.inactive ? "启用" : "停用") : "删除";
-  const blocked = item?.referenced && entry === "warehouses";
+function Shortcut({ item }: { item: RecordItem }) {
+  const { canOpen } = useSession();
+  if (item.status !== "active") return null;
+  if ("code" in item) return canOpen("inventory") && <IntentLink className="work-tool" href={entryHref("inventory", { warehouseId: item.id })}>在库清单</IntentLink>;
+  return <IntentLink className="work-tool" href={entryHref("sale", { channelId: item.id, channel: item.channelName })}>销售出库</IntentLink>;
+}
 
-  return <>
-    <div className="work-toolbar">
-      <div className="work-tabs" role="group" aria-label="启用状态">
-        {["全部", "已启用", "已停用"].map(value => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}
-      </div>
-      <ListSearch value={search} change={setSearch} placeholder={`搜索${identity}或${columns[0]}`} />
-      <button className="button button-primary work-action" onClick={() => setPanel({ action: "edit" })}><Plus size={16} />新增{title}</button>
-    </div>
-    <table className="work-table directory-table">
-      <thead><tr><th>{identity}</th>{columns.map(name => <th key={name}>{name}</th>)}<th>状态</th><th>操作</th></tr></thead>
-      <tbody>{results.map(row => <tr key={row.link?.href || row.name}>
-        <td><button className="desk-item" onClick={() => setPanel({ action: "inspect", item: row })}>
-          {row.name}{row.main && <small>默认总仓</small>}<small className="narrow-value">{row.fields[columns[0]]}</small>
-        </button></td>
-        {columns.map(name => <td key={name}>{row.fields[name]}</td>)}
-        <td><span className="activity-dot" data-inactive={row.inactive}>{status(row)}</span></td>
-        <td><button className="work-tool" onClick={() => setPanel({ action: "inspect", item: row })}>详情<ChevronRight size={15} /></button></td>
-      </tr>)}</tbody>
-    </table>
-    {!results.length ? <div className="work-empty" role="status">没有符合条件的{title}
-      <button onClick={() => { setSearch(""); setFilter("全部"); }}>清空筛选</button></div>
-      : <p className="work-count">共 {results.length} 条记录</p>}
-    {panel?.action === "edit" && <EditProfile entry={entry} item={item} close={close} />}
-    {panel?.action === "inspect" && item && <ActionDialog title={item.name} onClose={close} footer={<>
-      {!item.main && <button className="desk-secondary" onClick={() => setPanel({ action: "confirm", item })}>{verb}</button>}
-      <button className="button button-primary work-action" onClick={() => setPanel({ action: "edit", item })}>编辑{title}</button>
+function RecordDialog({ entry, panel, open, saved }: {
+  entry: DirectoryKey; panel: Panel; open: (panel?: Panel) => void; saved: (verb: string, result: RecordItem) => void;
+}) {
+  const { title, endpoint, columns } = profiles[entry];
+  const formId = useId();
+  const operation = useOperation<RecordItem>();
+  const item = panel.item;
+  const active = item?.status === "active";
+  const verb = panel.action === "remove" ? "删除" : active ? "停用" : "启用";
+  const close = () => { if (!operation.locked) open(); };
+  const confirm = async (fields: object = {}) => {
+    const version = item ? { id: item.id, expectedUpdatedAt: item.updatedAt } : {};
+    const method = panel.action === "remove" ? "DELETE" : item ? "PATCH" : "POST";
+    const status = entry === "warehouses" ? "disabled" : "inactive";
+    const changes = panel.action === "toggle" ? { status: active ? status : "active" } : fields;
+    const result = await operation.submit(endpoint, method, { ...version, ...changes });
+    if (result) saved(panel.action === "edit" ? "保存" : verb, result);
+  };
+  const error = operation.error && <p className="sale-warning" role="alert">{operation.error}</p>;
+  const submitLabel = operation.busy ? "正在提交…" : operation.retrying ? "重试原请求" : "";
+  if (panel.action === "edit") {
+    const warehouse = item && "code" in item ? item : undefined;
+    const channel = item && "channelName" in item ? item : undefined;
+    function submit(event: FormEvent<HTMLFormElement>) {
+      event.preventDefault();
+      void confirm(Object.fromEntries(new FormData(event.currentTarget)));
+    }
+    return <ActionDialog title={`${item ? "编辑" : "新增"}${title}`} onClose={close} footer={<>
+      <button disabled={operation.locked} className="desk-secondary" onClick={close}>取消</button>
+      <button disabled={operation.busy} type="submit" form={formId} className="button button-primary work-action">{submitLabel || `保存${title}`}</button>
     </>}>
-      <p className="desk-note">{status(item)}{item.main && " · 默认总仓"}</p>
-      <dl className="desk-summary">{Object.entries(item.fields).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-      <div className="desk-actions">
-        {item.link && <IntentLink className="desk-secondary" href={item.link.href}>{item.link.label}<ChevronRight size={15} /></IntentLink>}
+      <form id={formId} autoComplete="off" onSubmit={submit} className="desk-fields">
+        <label>{columns[0]}<input name={entry === "warehouses" ? "name" : "channelName"} defaultValue={item && nameOf(item)}
+          readOnly={isDefault(item) || operation.locked} maxLength={80} placeholder={`填写${columns[0]}`} /></label>
+        <label>{columns[1]}<input name={entry === "warehouses" ? "code" : "channelType"} defaultValue={warehouse?.code ?? channel?.channelType}
+          readOnly={!!warehouse || operation.locked} placeholder={entry === "warehouses" ? "留空自动生成" : "如门店零售"} /></label>
+        <label className="desk-wide">{columns[2]}<input name={entry === "warehouses" ? "address" : "contactInfo"} readOnly={operation.locked}
+          defaultValue={warehouse?.address ?? channel?.contactInfo} placeholder="选填" /></label>
+        <label className="desk-wide">备注<textarea name="remark" defaultValue={item?.remark} readOnly={operation.locked} rows={2} placeholder="选填" /></label>
+      </form>{error}
+    </ActionDialog>;
+  }
+  const row = panel.item;
+  if (panel.action === "inspect") return <ActionDialog title={nameOf(row)} onClose={close} footer={<>
+    {entry === "channels" && <button className="trade-delete" onClick={() => open({ action: "remove", item: row })}>删除</button>}
+    {!isDefault(row) && <button className="desk-secondary" onClick={() => open({ action: "toggle", item: row })}>{verb}</button>}
+    <button className="button button-primary work-action" onClick={() => open({ action: "edit", item: row })}>编辑{title}</button>
+  </>}>
+    <div className="desk-caption"><span>{active ? "已启用" : "已停用"}{isDefault(row) && " · 默认总仓"}</span><Shortcut item={row} /></div>
+    <dl className="desk-summary">{columnsOf(row).map((value, i) => <div key={columns[i+1]}><dt>{columns[i+1]}</dt><dd>{value || "—"}</dd></div>)}
+      {entry === "channels" && <div><dt>备注</dt><dd>{row.remark || "—"}</dd></div>}
+    </dl>
+  </ActionDialog>;
+  return <ActionDialog title={`${verb}${title}`} onClose={close} footer={<>
+    <button disabled={operation.locked} className="desk-secondary" onClick={() => open({ action: "inspect", item: row })}>返回详情</button>
+    <button disabled={operation.busy} className="button button-primary work-action" onClick={() => confirm()}>{submitLabel || `确认${verb}`}</button>
+  </>}>
+    <p className="desk-lead">{nameOf(row)}</p>
+    <p className="desk-note">{panel.action === "remove" ? "删除后将保留历史单据上的渠道名称。"
+      : active ? `停用后，新单据将无法选择该${title}。` : `启用后，办理业务时可选择该${title}。`}</p>{error}
+  </ActionDialog>;
+}
+
+function BusinessDirectory({ entry }: { entry: DirectoryKey }) {
+  const { title, endpoint, columns, search: placeholder } = profiles[entry];
+  const { params } = usePageRoute();
+  const [panel, open] = useState<Panel>();
+  const [notice, setNotice] = useState("");
+  const search = params.get("search") || "";
+  const status = params.get("status") || "";
+  const page = params.get("page") || "";
+  const query = { search, status, page };
+  const { data, error, loading, retry } = useWorkspaceData<WarehouseRecord[] | SalesChannels>(entry === "warehouses" ? endpoint : `${endpoint}?${new URLSearchParams(query)}`);
+  const list = Array.isArray(data) ? data.filter(row => (!status || (row.status === "active") === (status === "active"))
+    && [row.name, row.code, row.address, row.remark].join(" ").toLowerCase().includes(search.trim().toLowerCase())) : data?.items;
+  usePageChanges(!!panel && panel.action !== "inspect");
+  function update(fields: Record<string, string>) {
+    setNotice("");
+    window.history.replaceState(null, "", entryHref(entry, { ...query, page: "", ...fields }));
+  }
+  function saved(verb: string, row: RecordItem) {
+    setNotice(`已${verb}${title} · ${nameOf(row)}`);
+    open(undefined);
+    if (entry === "warehouses") warehousesChanged();
+    else channelsChanged();
+  }
+  return <>
+    <div className="work-toolbar catalog-toolbar">
+      <div className="work-tabs" role="group" aria-label="启用状态">
+        {filters.map(([value, label]) => <button key={label} aria-pressed={status === value} onClick={() => update({ status: value })}>{label}</button>)}
       </div>
-    </ActionDialog>}
-    {panel?.action === "confirm" && item && <ActionDialog title={`${verb}${title}`} onClose={close}
-      footer={<button className="desk-secondary" onClick={() => setPanel({ action: "inspect", item })}>返回详情</button>}>
-      <p className="desk-lead">{item.name}</p>
-      <p className="desk-note">{blocked ? "仓库仍有在库设备，暂时无法停用。"
-        : `${verb}操作预览 · 历史记录将保留。`}</p>
-    </ActionDialog>}
+      <ListSearch value={search} change={value => update({ search: value })} placeholder={placeholder} />
+      <button className="button button-primary work-action" onClick={() => open({ action: "edit" })}><Plus size={16} />新增{title}</button>
+    </div>
+    {notice && <p className="catalog-notice" role="status">{notice}</p>}
+    <table className="work-table directory-table catalog-list" aria-busy={loading}>
+      <thead><tr>{columns.map(name => <th key={name}>{name}</th>)}<th>状态</th><th>操作</th></tr></thead>
+      <tbody>{list?.map(row => {
+        const inspect = () => open({ action: "inspect", item: row });
+        return <tr key={row.id}>
+          <td><button className="desk-item" onClick={inspect}>{nameOf(row)}{isDefault(row) && <small>默认总仓</small>}
+            <small className="narrow-value">{"code" in row ? row.code : row.channelType}</small></button></td>
+          {columnsOf(row).map((value, i) => <td key={columns[i+1]}>{value || "—"}</td>)}
+          <td><span className="activity-dot" data-inactive={row.status !== "active"}>{row.status === "active" ? "已启用" : "已停用"}</span></td>
+          <td><div className="catalog-links"><Shortcut item={row} /><button className="work-tool" onClick={inspect}>详情<ChevronRight size={15} /></button></div></td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {loading && <div className="work-empty" role="status">正在读取{title}…</div>}
+    {error && <div className="work-empty" role="alert">{error}<button onClick={retry}>重新读取</button></div>}
+    {list && !list.length && <div className="work-empty" role="status">暂无符合条件的{title}
+      {(search || status) && <button onClick={() => update({ search: "", status: "" })}>清空筛选</button>}</div>}
+    {data && !Array.isArray(data) && data.total > data.pageSize && <nav className="stock-pages" aria-label="销售渠道分页">
+      <span>共 {data.total} 条</span>
+      <button className="icon-button" aria-label="上一页" disabled={data.page <= 1} onClick={() => update({ page: String(data.page - 1) })}><ChevronLeft size={16} /></button>
+      <span>{data.page} / {data.totalPages}</span>
+      <button className="icon-button" aria-label="下一页" disabled={data.page >= data.totalPages} onClick={() => update({ page: String(data.page + 1) })}><ChevronRight size={16} /></button>
+    </nav>}
+    {panel && <RecordDialog key={panel.action} entry={entry} panel={panel} open={open} saved={saved} />}
   </>;
 }

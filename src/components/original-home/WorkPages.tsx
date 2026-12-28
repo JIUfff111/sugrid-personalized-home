@@ -11,7 +11,7 @@ import type { SessionUser } from "@/lib/auth";
 import { allowedAddress, entries, landingPage, warehouseHref, workTarget, type EntryKey } from "./home-entries";
 import { useSession } from "./SessionProvider";
 import { usePageRoute } from "./page-route";
-import { purchasesChanged } from "./use-workspace-data";
+import { inventoryChanged } from "./use-workspace-data";
 import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
 
 function readSession(sessionKey: string, user: SessionUser) {
@@ -130,7 +130,7 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   function saved(href: string, sourceId: string) {
     const target = workTarget(href);
     if (!target) return;
-    purchasesChanged();
+    inventoryChanged();
     startTransition(() => {
       setWorkspace(previous => previous && bindDraft(previous, target, sourceId));
       const current = workTarget(window.location.pathname + window.location.search);
@@ -162,7 +162,7 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
       if (orderId) setReceipt({ orderId, ids: inventoryIds });
       setCompletedHref(current?.id === id ? "" : href);
     }
-    if (inventoryIds || id.startsWith("draft:")) purchasesChanged();
+    if (inventoryIds || id.startsWith("draft:")) inventoryChanged();
     startTransition(() => {
       setWorkspace(previous => previous && removePages(previous, [id]));
       if (href && current?.id === id) router.replace(href, { scroll: false });

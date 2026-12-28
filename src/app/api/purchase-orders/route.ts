@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { OperationError } from "@/lib/operation";
 import { errorResponse, ErrorCode, successResponse } from "@/lib/api-helpers";
 import { authErrorResponse, requireRole } from "@/lib/auth";
 import { PurchaseQueryError } from "@/modules/purchases/query";
@@ -35,7 +36,7 @@ async function mutate(request: Request, method: "POST" | "PATCH" | "DELETE") {
     const receipt = writePurchase(method, input, actor.id, new URL(request.url).searchParams.get("id"));
     return NextResponse.json(successResponse(receipt), { status: method === "POST" ? 201 : 200, headers });
   } catch (error) {
-    if (error instanceof PurchaseError) {
+    if (error instanceof PurchaseError || error instanceof OperationError) {
       return NextResponse.json(errorResponse(error.code, error.message, error.details), { status: error.status, headers });
     }
     const denied = authErrorResponse(error);

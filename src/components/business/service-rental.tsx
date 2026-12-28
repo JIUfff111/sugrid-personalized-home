@@ -7,7 +7,7 @@ import { balanceChange, RentalAction, RentalDraft, type OrderAction } from "./se
 import { beijingDate } from "./business-time";
 import { dueLabel, pendingDeposit, previewBalance, type Receipt, type RentalMachine, type RentalOrder } from "./service-rental-samples";
 import { updateRentalPreview, useRentalOrders } from "./use-rental-preview";
-import { money } from "./sale-data";
+import { money } from "./sale-entry";
 
 type OpenAction = (name: OrderAction, receipt?: Receipt) => void;
 
@@ -156,7 +156,7 @@ function RentalDetail({ order, sn, panel, close }: { order: RentalOrder; sn?: st
         </span>
         {(machine.code || machine.buyout?.number) && <span>
           {machine.code && <IntentLink className="svc-link" href={entryHref("history", { inventoryId: machine.code })}>库存流转</IntentLink>}
-          {machine.buyout?.number && <IntentLink className="svc-link" href={entryHref("records", { search: machine.buyout.number })}>买断销售单</IntentLink>}
+          {machine.buyout?.number && <span>买断销售单（演示） · {machine.buyout.number}</span>}
         </span>}
       </div>)}
       <div className="desk-actions svc-buttons">

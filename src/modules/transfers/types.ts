@@ -1,0 +1,48 @@
+export type TransferStatus = "pending" | "approved" | "in_transit" | "completed" | "rejected" | "cancelled";
+export type TransferAction = "approve" | "reject" | "cancel" | "start_transit" | "complete";
+export type TransferUnit = { inventoryId: string; sn: string; itemNumber: string; brand: string; model: string };
+export type TransferBatch = { sourceWarehouseId: string; inventoryIds: string[] };
+export type TransferTarget = { id: string; name: string };
+export type TransferOrder = {
+  id: string;
+  transferNo: string;
+  status: TransferStatus;
+  sourceWarehouseId: string;
+  sourceWarehouseName: string;
+  targetWarehouseId: string;
+  targetWarehouseName: string;
+  createdAt: string;
+  updatedAt: string;
+  createdByName: string;
+  approvedByName: string;
+  approvedAt: string;
+  completedAt: string;
+  remark: string;
+  itemCount: number;
+  items: TransferUnit[];
+  revision: string;
+  actions: TransferAction[];
+};
+export type TransferMachine = {
+  id: string;
+  sn: string;
+  itemNumber: string;
+  brand: string;
+  model: string;
+  sourceWarehouseId: string;
+  sourceWarehouseName: string;
+  eligible: boolean;
+  reason: string;
+  revision: string;
+};
+type Page = { total: number; page: number; pageSize: number; totalPages: number; targets: TransferTarget[] };
+export type TransferList = Page & { items: TransferOrder[]; canManage: boolean };
+export type TransferCandidates = Page & { items: TransferMachine[] };
+export type TransferPreview = {
+  items: TransferMachine[];
+  targets: TransferTarget[];
+  batches: TransferBatch[];
+  revisions: Record<string, string>;
+  count: number;
+};
+export type TransferReceipt = { transfers: TransferOrder[]; inventoryIds: string[] };

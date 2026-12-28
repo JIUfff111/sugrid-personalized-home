@@ -1,9 +1,8 @@
-import { warehouseOptions, type Device } from "../original-home/inventory-totals";
+import { warehouseOptions } from "../original-home/inventory-totals";
 import { channels } from "./directory-data";
 import { salesLedger } from "./trade-samples";
 
-export const money = (value: number) => `¥${value.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`;
-
+// These archived examples belong exclusively to the isolated service preview.
 export type SaleMachine = {
   code: string;
   model: string;
@@ -32,22 +31,6 @@ export type SaleOrder = {
   remark?: string;
   cancelReason?: string;
 };
-
-export type SaleLine = { item: Device; price: string; note: string; change?: SaleMachine["change"] };
-export type SaleHeader = { channel: string; date: string; number: string; tracking: string; remark: string };
-
-export function saleMachine({ item, change, price, note }: SaleLine): SaleMachine {
-  const { code, model, sn, warehouse, cost, spec } = item;
-  const configured = change ? [item.cpu, change.ram, change.storage].filter(Boolean).join(" · ") : spec;
-  return {
-    code, model, sn, warehouse, cost, spec: configured, originalSpec: change && spec, change,
-    price: Number(price), note: note.trim(), exchange: false, service: "",
-  };
-}
-
-export function canCancelSale(order: SaleOrder) {
-  return order.status === "有效销售" && !order.rental && !order.items.some(item => item.service || item.exchange);
-}
 
 // Sales snapshots keep the original cost even if the asset is later reconfigured.
 const regular: SaleOrder[] = salesLedger.map(order => {
@@ -80,10 +63,3 @@ const archived: SaleOrder[] = history.map(({ ref, warehouse, channel, rental, ..
 }));
 
 export const saleOrders = [...regular, ...archived].sort((a, b) => b.date.localeCompare(a.date));
-
-export function saleTotals(items: SaleMachine[]) {
-  const machines = items.filter(item => !item.exchange);
-  const amount = machines.reduce((value, item) => value + Math.round(item.price * 100), 0);
-  const cost = machines.reduce((value, item) => value + Math.round(item.cost * 100), 0);
-  return { quantity: machines.length, amount: amount / 100, cost: cost / 100, profit: (amount - cost) / 100, exchanges: items.length - machines.length };
-}

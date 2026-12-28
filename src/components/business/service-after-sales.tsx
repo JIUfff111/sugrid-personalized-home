@@ -8,21 +8,25 @@ import { ListSearch } from "./ListTools";
 import { ActionDialog } from "./WorkControls";
 import { Field, Filter, findText, MissingRecord, Pick, Results, ServiceReview, Toolbar, useDesk } from "./service-actions";
 import { contacts, serviceRecords, serviceTypes, type ServiceOperation, type ServiceRecord } from "./service-samples";
-import { money } from "./sale-data";
-import { useSaleOrders } from "./use-sale-preview";
+import { money } from "./sale-entry";
+import { saleOrders } from "./sale-data";
 import { useInventoryPreview } from "./use-inventory-preview";
 import { updateCase, useServiceRecords } from "./use-service-preview";
 
 function useSources() {
-  return useSaleOrders().filter(sale => sale.status === "有效销售" && !sale.rental)
-    .flatMap(sale => sale.items.filter(item => !item.exchange).map(machine => ({ sale, machine })));
+  const cases = useServiceRecords();
+  return saleOrders.filter(sale => sale.status === "有效销售" && !sale.rental)
+    .flatMap(sale => sale.items.filter(item => !item.exchange).map(machine => {
+      const related = cases.find(item => item.sale === sale.number && item.sn === machine.sn);
+      return { sale, machine: { ...machine, service: related?.number || machine.service } };
+    }));
 }
 type SaleSource = ReturnType<typeof useSources>[number];
 
 function SaleSnapshot({ source }: { source: SaleSource }) {
   const { sale, machine } = source;
   return <dl className="svc-summary">
-    <div><dt>原销售单</dt><dd><IntentLink className="svc-link" href={entryHref("records", { search: sale.number })}>{sale.number}</IntentLink></dd></div>
+    <div><dt>原销售单</dt><dd>{sale.number}（演示）</dd></div>
     <div><dt>销售日期 / 渠道</dt><dd>{sale.date} · {sale.channel}</dd></div>
     <div><dt>原售价 / 采购成本</dt><dd>{money(machine.price)} / {money(machine.cost)}</dd></div>
     <div><dt>原仓</dt><dd>{machine.warehouse}</dd></div>

@@ -160,9 +160,9 @@ export function workTarget(href: string): WorkTarget | undefined {
   if (entry === "pending") return { entry, href: url, id: "orders", title: entries.orders.label };
   if (entry === "sale") {
     const codes = [params.get("inventoryId"), ...(params.get("ids") || "").split(",")].filter(Boolean);
-    const channel = params.get("channel");
+    const channel = params.get("channelId") || params.get("channel");
     if (codes.length || channel) {
-      const source = codes.length > 1 ? `${codes[0]} 等 ${codes.length} 台` : codes[0] || channel;
+      const source = codes.length > 1 ? `${codes.length} 台设备` : params.get("sn") || params.get("channel") || "指定设备";
       return { entry, href: url, id: `sale:${JSON.stringify([channel, codes])}`, title: `出库 · ${source}` };
     }
   }

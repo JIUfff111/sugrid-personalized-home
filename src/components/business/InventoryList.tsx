@@ -1,10 +1,12 @@
-import { ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, X } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ArrowRight, ArrowUpRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, Tags, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { InventoryData } from "@/modules/inventory/read";
 import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
+import { entryHref } from "../original-home/home-entries";
 import { useSession } from "../original-home/SessionProvider";
-import { useWorkPages } from "../original-home/WorkPages";
+import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { detailAddress } from "../original-home/work-pages";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { updateInventoryFilters } from "./ListTools";
@@ -16,6 +18,15 @@ import {
 } from "./inventory-view";
 import { StockTable } from "./StockTable";
 import { InventoryLabels } from "./InventoryLabels";
+import { hasInventoryChanges, inventoryPermissions, type InventoryOperation } from "./inventory-operations";
+import "./inventory-operations.css";
+
+const InventoryEdit = dynamic(() => import("./InventoryEdit").then(module => module.InventoryEdit));
+const InventoryStatus = dynamic(() => import("./InventoryStatus").then(module => module.InventoryStatus));
+const StatusDirectory = dynamic(() => import("./InventoryStatus").then(module => module.StatusDirectory));
+const NewTransfer = dynamic(() => import("./TransferForm").then(module => module.NewTransfer));
+
+type Start = (operation: InventoryOperation) => void;
 
 const primary: Place[] = ["current_stock", "all", "renting", "sold"];
 const other = placeKeys.filter(key => !primary.includes(key));
@@ -40,7 +51,17 @@ function QueryError({ error, retry }: { error: string; retry: () => void }) {
   return <div className="work-empty inventory-empty" role="alert"><strong>{error}</strong><button onClick={retry}>重新读取</button></div>;
 }
 
-function DeviceDetails({ id, close }: { id: string; close: () => void }) {
+function BatchActions({ ids, start }: { ids: string[]; start: Start }) {
+  const { user } = useSession();
+  const rights = inventoryPermissions(user);
+  return <div className="desk-actions device-actions">
+    {rights.admin && <button onClick={() => start({ kind: "status", ids })}>登记状态</button>}
+    {rights.admin && <button onClick={() => start({ kind: "undo", ids })}>撤销登记</button>}
+    {rights.transfer && <button onClick={() => start({ kind: "transfer", ids })}>调拨所选</button>}
+  </div>;
+}
+
+function DeviceDetails({ id, close, start }: { id: string; close: () => void; start: Start }) {
   const { user, canOpen } = useSession();
   const { state } = useWorkPages();
   const [printing, setPrinting] = useState(false);
@@ -49,6 +70,9 @@ function DeviceDetails({ id, close }: { id: string; close: () => void }) {
   const item = data?.items.find(row => row.id === id);
   const title = item ? [item.model, item.code].filter(Boolean).join(" · ") : "设备详情";
   const canPrint = item && user && user.role !== "viewer";
+  const rights = inventoryPermissions(user);
+  const operational = item && !item.reservation && ["in_stock", "custom"].includes(item.status);
+  const open = (kind: InventoryOperation["kind"]) => start({ kind, ids: [id] });
   if (printing && canPrint) return <InventoryLabels ids={[item.id]} onClose={() => setPrinting(false)} />;
   return <ActionDialog title={title} wide onClose={close} footer={canPrint && <>
     <button type="button" className="desk-secondary" onClick={close}>返回清单</button>
@@ -72,6 +96,18 @@ function DeviceDetails({ id, close }: { id: string; close: () => void }) {
           {item.remarks && <div><dt>备注</dt><dd>{item.remarks}</dd></div>}
           {item.skuNote && <div><dt>SKU 备注</dt><dd>{item.skuNote}</dd></div>}
         </dl>
+        <div className="desk-actions device-actions">
+          {rights.admin && item.business.includes("sales") && <IntentLink href={entryHref("sale", { inventoryId: id, sn: item.sn })}>销售出库<ArrowUpRight size={14} /></IntentLink>}
+          {rights.transfer && item.business.includes("transfers") && <button onClick={() => open("transfer")}>发起调拨</button>}
+          {rights.transfer && item.reservationType === "transfer" && <IntentLink href={entryHref("transfer", { transferNo: item.reservation })}>
+            调拨单 {item.reservation}<ArrowUpRight size={14} />
+          </IntentLink>}
+          {rights.admin && operational && <button onClick={() => open("status")}>{item.customStatusId ? "转状态 / 恢复在库" : "登记状态"}</button>}
+          {rights.admin && operational && <button onClick={() => open("undo")}>撤销登记</button>}
+          {rights.edit && <button onClick={() => open("edit")}>编辑资料</button>}
+          {rights.asset && operational && item.status === "in_stock" && <button onClick={() => open("asset")}>资产变更</button>}
+          <button onClick={() => open("history")}>修改记录</button>
+        </div>
         <h3 className="desk-lead">流转履历</h3>
         {data.events.length ? <ol className="device-timeline" aria-label="最近 50 条设备流转履历">
           {data.events.map(event => <li key={event.id}>
@@ -83,7 +119,7 @@ function DeviceDetails({ id, close }: { id: string; close: () => void }) {
 }
 
 // Re-read selected IDs across all authorized warehouses in bounded batches, including off-page selections.
-function SelectionReview({ ids, remove, close }: { ids: string[]; remove: (ids: string[]) => void; close: () => void }) {
+function SelectionReview({ ids, remove, close, start }: { ids: string[]; remove: (ids: string[]) => void; close: () => void; start: Start }) {
   const [printing, setPrinting] = useState(false);
   const [page, setPage] = useState(1);
   const size = 25;
@@ -100,6 +136,7 @@ function SelectionReview({ ids, remove, close }: { ids: string[]; remove: (ids: 
     <button className="desk-secondary" onClick={close}>返回清单</button>
     <button className="button button-primary work-action" onClick={() => setPrinting(true)}>打印标签 · {ids.length} 张</button>
   </>}>
+    <div className="stock-selection-actions inventory-selection-tools"><BatchActions ids={ids} start={start} /></div>
     {error ? <QueryError error={error} retry={retry} /> : !data ? <p role="status">正在核对已选设备…</p>
       : batch.map(id => {
         const row = items.get(id);
@@ -121,14 +158,32 @@ function SelectionReview({ ids, remove, close }: { ids: string[]; remove: (ids: 
 }
 
 export function InventoryList() {
-  const params = new URLSearchParams(usePageRoute().params);
+  const route = usePageRoute();
+  const { change } = useWorkPages();
+  const params = new URLSearchParams(route.params);
   const scope = inventoryScope(params);
   if (!params.has("status")) params.set("status", scope.status);
   const { user, canOpen, testMode } = useSession();
   const [panel, setPanel] = useState<"selection" | "settings">();
   const [selection, setSelection] = useState<string[]>([]);
+  const [operation, start] = useState<InventoryOperation>();
+  usePageChanges(hasInventoryChanges(operation));
   const table = useRef<HTMLDivElement>(null);
   const close = () => setPanel(undefined);
+  const dismiss = () => start(undefined);
+  const done = (ids?: string[]) => {
+    start(current => current && { ...current, completed: true });
+    // A response can arrive while this Activity is hidden and its effects are suspended.
+    change(route.page.id, false);
+    if (!ids) return;
+    select(ids, false);
+    if (selection.every(id => ids.includes(id))) close();
+  };
+  const leaveReceipt = () => {
+    dismiss();
+    close();
+    if (params.has("inventoryId")) window.history.replaceState(null, "", inventoryHref(params));
+  };
   const { data, loading, error, retry } = useWorkspaceData<InventoryData>(inventoryRequest(scope, params));
   const otherMatches = useWorkspaceData<InventoryData>(data?.total === 0 && scope.status !== "all"
     ? inventoryRequest({ ...scope, status: "all" }) : null).data?.total ?? 0;
@@ -158,6 +213,7 @@ export function InventoryList() {
       <Places counts={data?.stats.places} status={scope.status} select={changePlace} />
       <div className="inventory-tools">
         {testMode && user?.role === "admin" && canOpen("analysis") && <IntentLink className="work-tool" href="/inventory/analysis"><ChartNoAxesCombined size={16} />库存分析（演示）</IntentLink>}
+        {inventoryPermissions(user).admin && <button className="work-tool" onClick={() => start({ kind: "directory", ids: [] })}><Tags size={16} />状态管理</button>}
         <button className="work-tool" onClick={() => setPanel("settings")}><Columns3 size={16} />表格设置</button>
       </div>
     </div>
@@ -173,6 +229,7 @@ export function InventoryList() {
           <span className="stock-batch-label">核对设备</span><ChevronRight size={15} />
         </button>
         <button className="stock-clear" onClick={() => setSelection([])}>清空选择</button>
+        <BatchActions ids={selection} start={start} />
       </div>}
     </div>
     <StockTable rows={visible} selected={selection} onSelect={id => select([id], !selection.includes(id))}
@@ -194,10 +251,19 @@ export function InventoryList() {
       <span>{page} / {pages}</span>
       <button className="icon-button" aria-label="下一页" disabled={page >= pages} onClick={() => turnPage(page + 1)}><ChevronRight size={16} /></button>
     </div>}
-    {detail && <DeviceDetails key={detail} id={detail} close={() => window.history.replaceState(null, "", inventoryHref(params))} />}
-    {panel === "selection" && <SelectionReview ids={selection} close={close} remove={ids => {
+    {!operation && detail && <DeviceDetails key={detail} id={detail} start={start} close={() => window.history.replaceState(null, "", inventoryHref(params))} />}
+    {!operation && panel === "selection" && selection.length > 0 && <SelectionReview ids={selection} start={start} close={close} remove={ids => {
       select(ids, false);
       if (ids.length === selection.length) close();
     }} />}
+    {operation?.kind === "directory" && <StatusDirectory close={dismiss} onEditing={editing => {
+      start(current => current && { ...current, editing });
+      if (!editing) change(route.page.id, false);
+    }} />}
+    {(operation?.kind === "edit" || operation?.kind === "asset" || operation?.kind === "history") &&
+      <InventoryEdit id={operation.ids[0]} mode={operation.kind} close={dismiss} done={done} />}
+    {(operation?.kind === "status" || operation?.kind === "undo") &&
+      <InventoryStatus ids={operation.ids} undo={operation.kind === "undo"} close={dismiss} done={done} />}
+    {operation?.kind === "transfer" && <NewTransfer initial={operation.ids} close={dismiss} done={done} onOpenReceipt={leaveReceipt} />}
   </div>;
 }
