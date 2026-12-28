@@ -43,11 +43,15 @@ function DeviceLookup({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function EntryDialog({ current, warehouse, onClose }: {
-  current: OverlayKey; warehouse: string; onClose: () => void;
+export function EntryDialog({ current, warehouse, switching, onClose }: {
+  current: OverlayKey; warehouse: string; switching?: boolean; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { resume } = useWorkPages();
+  const { resume, pause, state } = useWorkPages();
+  function leave(href: string) {
+    if (switching && href !== state.pages[0]?.href) pause();
+    onClose();
+  }
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
@@ -72,11 +76,17 @@ export function EntryDialog({ current, warehouse, onClose }: {
       onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
       <div className="entry-heading">
         {current === "alerts" && <Bell size={23} aria-hidden="true" />}
-        <h2 id="entry-title" tabIndex={-1}>{titles[current]}</h2>
+        <h2 id="entry-title" tabIndex={-1}>{switching ? "切换工作页" : titles[current]}</h2>
         {current !== "apps" && <small>演示数据</small>}
         <button type="button" className="icon-button" aria-label="关闭" onClick={dismiss}><X size={19} /></button>
       </div>
       <div className="dialog-content">
+        {switching && <nav className="work-resume" aria-label="已打开的工作页">
+          <IntentLink href="/original-home" onNavigate={() => leave("/original-home")}>经营总览</IntentLink>
+          {state.pages.slice(1).map(page => <IntentLink key={page.id} href={page.href} onNavigate={() => leave(page.href)}>
+            {page.title}
+          </IntentLink>)}
+        </nav>}
         {current === "apps" ? (
           <nav className="application-directory" aria-label="全部应用">
             {groups.map(({ title, icon: Icon, items }) => (
@@ -84,7 +94,7 @@ export function EntryDialog({ current, warehouse, onClose }: {
                 <h3><Icon size={19} aria-hidden="true" />{title}</h3>
                 <div>
                   {items.map(key => (
-                    <IntentLink key={key} href={resume(key, warehouse)} onNavigate={onClose}>
+                    <IntentLink key={key} href={resume(key, warehouse)} onNavigate={() => leave(resume(key, warehouse))}>
                       {entries[key].label}<ChevronRight size={15} aria-hidden="true" />
                     </IntentLink>
                   ))}

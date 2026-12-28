@@ -5,5 +5,5 @@ import { useState, type ComponentProps } from "react";
 export function IntentLink({ href, ...props }: ComponentProps<typeof Link> & { href: string }) {
   const [target, setTarget] = useState<string>();
   const prepare = () => setTarget(href);
-  return <Link {...props} href={href} prefetch={target === href} onMouseEnter={prepare} onFocus={prepare} />;
+  return <Link scroll={false} {...props} href={href} prefetch={target === href} onMouseEnter={prepare} onFocus={prepare} />;
 }

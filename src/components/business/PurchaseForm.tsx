@@ -1,7 +1,8 @@
 import { ArrowLeft, ClipboardPaste, Plus, ScanLine, Tags, Trash2, Undo2, X } from "lucide-react";
-import { useContext, useLayoutEffect, useRef, useState, type ClipboardEvent } from "react";
+import { useRef, useState, type ClipboardEvent } from "react";
 import { entryHref } from "../original-home/home-entries";
-import { PageRoute, useWorkPages } from "../original-home/WorkPages";
+import { usePageRoute } from "../original-home/page-route";
+import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { IntentLink } from "../original-home/IntentLink";
 import { warehouseOptions } from "../original-home/inventory-totals";
 import { DateField } from "./DateField";
@@ -31,8 +32,8 @@ function reviewHeader(header: Header) {
 }
 
 export function PurchaseForm() {
-  const { params, page } = useContext(PageRoute)!;
-  const { change, saved: bindDraft, finish, resume } = useWorkPages();
+  const { params, page } = usePageRoute();
+  const { saved: bindDraft, finish, resume } = useWorkPages();
   const ledger = usePurchaseOrders();
   const modelLibrary = purchaseCatalog.useSnapshot();
   const number = params.get("orderNumber");
@@ -70,7 +71,7 @@ export function PurchaseForm() {
   const dirty = editingDialog || !!scanned || (header !== baseline.header && JSON.stringify(header) !== JSON.stringify(baseline.header))
     || (rows !== baseline.rows && JSON.stringify(rows) !== JSON.stringify(baseline.rows));
   const justSaved = !!saved && !dirty;
-  useLayoutEffect(() => change(page.id, dirty), [change, page.id, dirty]);
+  usePageChanges(dirty);
   const issues = reviewLines(rows, order?.number, panel === "draftIssues" ? "draft" : "inbound", ledger);
   const flagged = rows.filter((_, index) => Object.keys(issues[index]).length > 0);
   const total = purchaseTotal(rows);

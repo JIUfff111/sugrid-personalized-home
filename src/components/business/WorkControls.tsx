@@ -1,5 +1,6 @@
-import { Check, ChevronDown, X } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Check, ChevronDown, PanelsTopLeft, X } from "lucide-react";
+import { useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { PageRoute } from "../original-home/page-route";
 
 type ChoiceProps = {
   label: string;
@@ -113,6 +114,10 @@ type DialogProps = {
 
 export function ActionDialog({ title, onClose, children, footer, wide }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const route = useContext(PageRoute);
+  const lastTitle = useRef<string>(undefined);
+  const field = useRef<HTMLElement>(null);
+  const top = useRef(0);
   const titleId = useId();
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -120,8 +125,14 @@ export function ActionDialog({ title, onClose, children, footer, wide }: DialogP
     return () => element.close();
   }, []);
   useLayoutEffect(() => {
-    dialog.current?.querySelector("h2")?.focus({ preventScroll: true });
-    dialog.current?.querySelector(".dialog-content")?.scrollTo(0, 0);
+    if (lastTitle.current !== title) {
+      lastTitle.current = title;
+      field.current = null;
+      top.current = 0;
+    }
+    const focus = field.current?.isConnected ? field.current : dialog.current?.querySelector("h2");
+    focus?.focus({ preventScroll: true });
+    dialog.current?.querySelector(".dialog-content")?.scrollTo(0, top.current);
   }, [title]);
 
   return <dialog ref={dialog} className="home-dialog desk-dialog" data-wide={wide} aria-labelledby={titleId}
@@ -129,9 +140,12 @@ export function ActionDialog({ title, onClose, children, footer, wide }: DialogP
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="entry-heading">
       <h2 id={titleId} tabIndex={-1}>{title}</h2>
+      {route && <button className="icon-button work-dialog-switch" type="button" aria-label="切换工作页" title="暂放当前操作，切换工作页"
+        aria-haspopup="dialog" onClick={route.switchPage}><PanelsTopLeft size={17} /></button>}
       <button className="icon-button" type="button" aria-label="关闭" onClick={onClose}><X size={18} /></button>
     </div>
-    <div className="dialog-content">{children}</div>
+    <div className="dialog-content" onScroll={event => { top.current = event.currentTarget.scrollTop; }}
+      onFocusCapture={event => { if (event.target.matches("input, textarea")) field.current = event.target; }}>{children}</div>
     {footer && <div className="desk-dialog-foot">{footer}</div>}
   </dialog>;
 }

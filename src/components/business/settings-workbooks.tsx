@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
+import { usePageChanges } from "../original-home/WorkPages";
 import { useState } from "react";
 import { ArrowLeft, Download, FileSpreadsheet, History, LockKeyhole, Plus, Trash2, Upload } from "lucide-react";
-import { entryHref } from "../original-home/home-entries";
+import { entryHref, workbookPages } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
 import { ListSearch } from "./ListTools";
-import { ActionDialog, Choice } from "./WorkControls";
+import { Choice } from "./WorkControls";
 import { ActionReview, Preview } from "./settings-actions";
 
 const categories = { daily: "每日工单", "after-sales": "售后工单" };
@@ -30,12 +31,12 @@ type Book = {
 };
 
 const books: Book[] = [
-  { id: "daily-26", name: "每日工单 · 12 月", category: "daily", version: 26, author: "陈晓", time: "2026-12-26 14:22:08" },
-  { id: "daily-25", name: "仓库交接记录", category: "daily", version: 18, author: "许晴", time: "2026-12-25 17:02:16", lock: "许晴" },
-  { id: "daily-24", name: "年末设备核对表", category: "daily", version: 32, author: "陈晓", time: "2026-12-26 16:54:56", readOnly: true },
+  { ...workbookPages.daily, category: "daily", version: 26, author: "陈晓", time: "2026-12-26 14:22:08" },
+  { ...workbookPages.handover, category: "daily", version: 18, author: "许晴", time: "2026-12-25 17:02:16", lock: "许晴" },
+  { ...workbookPages.audit, category: "daily", version: 32, author: "陈晓", time: "2026-12-26 16:54:56", readOnly: true },
   { id: "archived", name: "每日工单 · 草稿", category: "daily", version: 2, author: "陈晓", time: "2026-12-16 08:32:01", deleted: true },
-  { id: "service-12", name: "售后工单 · 12 月", category: "after-sales", version: 12, author: "李宁", time: "2026-12-26 11:09:27", lock: "李宁" },
-  { id: "service-11", name: "售后跟进记录", category: "after-sales", version: 7, author: "陈晓", time: "2026-12-24 09:18:11" },
+  { ...workbookPages.service, category: "after-sales", version: 12, author: "李宁", time: "2026-12-26 11:09:27", lock: "李宁" },
+  { ...workbookPages.followUp, category: "after-sales", version: 7, author: "陈晓", time: "2026-12-24 09:18:11" },
 ];
 
 function accessText(book: Book) {
@@ -52,13 +53,10 @@ function Sheet({ book }: { book: Book }) {
   const back = entryHref("workbook", { category: book.category });
   const close = () => setAction("");
   const changes = Object.entries(draft);
+  usePageChanges(changes.length > 0);
   return <>
     <div className="work-toolbar settings-bar">
-      <Link href={back} className="work-tool" onNavigate={event => {
-        if (!changes.length) return;
-        event.preventDefault();
-        setAction("放弃本页修改？");
-      }}><ArrowLeft size={16} />返回工作簿</Link>
+      <Link href={back} className="work-tool" scroll={false}><ArrowLeft size={16} />返回工作簿</Link>
       <div className="desk-actions">
         <button type="button" className="work-tool" onClick={() => setAction("历史版本")}><History size={16} />历史版本</button>
         <button type="button" className="work-tool" onClick={() => setAction("下载副本")}><Download size={16} />下载副本</button>
@@ -94,12 +92,7 @@ function Sheet({ book }: { book: Book }) {
         <button type="button" className="button button-primary work-action" onClick={() => setAction("核对修改")}>核对修改</button>
       </div>}
     </div>
-    {action === "放弃本页修改？" ? <ActionDialog title={action} onClose={close} footer={<>
-      <button type="button" className="desk-secondary" onClick={close}>继续编辑</button>
-      <Link className="button button-primary work-action" href={back}>放弃并返回</Link>
-    </>}>
-      <p>返回工作簿列表后，本页修改的 {changes.length} 个单元格将恢复为演示数据。</p>
-    </ActionDialog> : action && <Preview title={action} onClose={close}>
+    {action && <Preview title={action} onClose={close}>
       <p>{book.name}　版本 {book.version}</p>
       {action === "历史版本" && <>
         <p>{book.author} 于 {book.time} 保存当前版本</p>
@@ -172,7 +165,7 @@ function Library({ category }: { category: Book["category"] }) {
 }
 
 export function Workbooks() {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
   const id = params.get("workbook");
   const category = params.get("category") === "after-sales" ? "after-sales" : "daily";
   if (id === null) return <Library key={category} category={category} />;

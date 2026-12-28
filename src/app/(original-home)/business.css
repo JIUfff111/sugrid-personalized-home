@@ -1,6 +1,7 @@
 /* A shallower crop of the same horizon leaves the desk visible above the fold. */
-html:has(.app[data-business]) { scroll-padding-top: 72px; }
+html:has(.app[data-business]) { scroll-padding-top: 114px; }
 .app[data-business] { --mast: 60px; }
+.app[data-business] main { --mast: 106px; }
 [data-business] .compact-sky { height: 260px; }
 [data-business] .topbar-inner { width: min(96%, 1580px); padding: 0 5px; grid-template-columns: auto 1fr auto; gap: 10px; }
 [data-business] .topnav { justify-content: center; gap: clamp(2px, .45vw, 10px); }
@@ -18,26 +19,13 @@ html:has(.app[data-business]) { scroll-padding-top: 72px; }
   --gutter: clamp(16px, 1.55vw, 26px);
   width: min(96%, 1580px);
   color: var(--content-text);
-  padding: 5px 0 20px;
+  padding: 16px 0 20px;
 }
-.work-heading, .work-title, .work-totals, .work-links, .work-footer, .work-toolbar, .work-tabs, .work-tool,
+.work-totals, .work-links, .work-footer, .work-toolbar, .work-tabs, .work-tool,
 .work-document header, .work-document footer, .work-document header :is(button, a) {
   display: flex;
   align-items: center;
 }
-.work-heading {
-  justify-content: space-between;
-  gap: 18px;
-  color: var(--stock-label);
-  min-height: 46px;
-  margin: 0 6px 13px;
-}
-.work-heading :focus-visible { outline-color: var(--focus-on-dark); }
-.work-title { gap: 20px; flex: none; }
-.work-title h1 { font-size: clamp(21px, 1.8vw, 26px); font-weight: 600; color: var(--on-dark); }
-.work-title .scope { position: relative; }
-.work-title .scope-trigger { min-height: 38px; }
-.work-title .scope-options { top: calc(100% + 7px); }
 .work-totals { gap: clamp(28px, 3.6vw, 58px); font-variant-numeric: tabular-nums; }
 .work-totals dt { font-size: 13px; color: var(--on-dark-2); }
 .work-totals dd { font-size: clamp(23px, 2.15vw, 30px); font-weight: 500; color: var(--on-dark); }
@@ -171,7 +159,6 @@ td.stock-cost { color: var(--content-strong); font-weight: 500; font-size: 15px;
   [data-business] .global-search :is(span,kbd) { display: none; }
 }
 @media (max-width: 1060px) {
-  html:has(.app[data-business]) { scroll-padding-top: 64px; }
   .work-page { --gutter: 16px; }
   .work-links { gap: 0 16px; font-size: 13px; }
   .stock-model { gap: 10px; }
@@ -186,31 +173,20 @@ td.stock-cost { color: var(--content-strong); font-weight: 500; font-size: 15px;
 }
 @media (max-width: 870px) {
   [data-business] .business-apps { display: none; }
-  .work-heading { align-items: flex-start; flex-wrap: wrap; }
-  .work-heading .work-links { justify-content: flex-start; }
-  .work-title { gap: 12px; }
 }
 @media (max-width: 760px) {
   .stock-date { display: none; }
   .work-tabs { gap: 15px; }
   .work-tabs > :is(button,a) { font-size: 14px; }
   .work-toolbar { flex-wrap: wrap; gap: 12px 18px; padding-block: 14px; }
-  .work-heading { gap: 12px; min-height: 0; }
-  .work-title .scope-options { left: 0; translate: -28% 0; }
   .work-totals { gap: 18px; }
   .work-totals dd { font-size: 21px; }
   .work-totals dt { font-size: 12px; }
 }
 @media (max-width: 700px) {
-  html:has(.app[data-business]) { scroll-padding-top: 62px; }
   .app[data-business] { --mast: 56px; }
-  .app[data-business] .page.work-page { width: 95%; padding-top: 3px; --gutter: 13px; }
-  .work-heading { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); margin-bottom: 8px; gap: 4px; }
-  .work-heading .work-title { justify-content: space-between; }
-  .work-title .scope { position: static; }
-  .work-title .scope-options { left: auto; right: 0; top: 43px; translate: none; }
-  .work-title .scope::before { display: none; }
-  .work-title .scope-trigger { padding-inline: 13px; margin-inline: 0; background: var(--content-rule); border: 1px solid rgb(255 255 255 / 35%); }
+  .app[data-business] main { --mast: 102px; }
+  .app[data-business] .page.work-page { width: 95%; padding-top: 9px; --gutter: 13px; }
   .work-totals { gap: 40px; justify-content: space-between; }
   .work-sheet { border-radius: 16px; }
   .work-toolbar .list-search { width: 100%; order: 3; margin: 0; }
@@ -240,7 +216,6 @@ td.stock-cost { color: var(--content-strong); font-weight: 500; font-size: 15px;
   .record-list td:last-child { max-width: 112px; font-size: 13px; }
   .record-list td:last-child svg { margin-left: 2px; }
   .record-list td small { overflow-wrap: anywhere; }
-  .work-heading .work-links { gap: 0 13px; }
   .work-links a { padding-block: 5px; }
   .work-document h2 { font-size: 17px; }
 }
@@ -251,8 +226,6 @@ td.stock-cost { color: var(--content-strong); font-weight: 500; font-size: 15px;
   .work-tool svg, .work-action svg { display: none; }
   .work-action { padding-inline: 9px; }
   .work-totals { gap: 24px; }
-  .work-heading .work-links { font-size: 12px; gap: 0 11px; }
-  .work-title h1 { font-size: 22px; }
   .document-fields { grid-template-columns: 1fr; }
   .work-table .stock-cost { padding-inline: 0; }
   .stock-open svg { display: none; }

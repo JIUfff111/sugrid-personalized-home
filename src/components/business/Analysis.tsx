@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, FileDown } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
 import { snapshotDate, type Device } from "../original-home/inventory-totals";
 import { DeviceProfile, ExportList } from "./DeviceActions";
@@ -52,7 +52,7 @@ function scopeLabels(scope: InventoryScope) {
 }
 
 export function Analysis({ warehouse }: { warehouse: string }) {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
   const archives = useInventoryPreview();
   const detailPanel = useRef<HTMLElement>(null);
   const [exporting, setExporting] = useState(false);

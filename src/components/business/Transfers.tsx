@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronRight, Plus, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
 import { useState } from "react";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
@@ -189,7 +189,7 @@ function NewTransfer({ ids, transfers, close, create }: CreateProps) {
 }
 
 export function Transfers() {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
   const transfers = transferLedger.useSnapshot();
   const [filter, setFilter] = useState("全部");
   const [search, setSearch] = useState(params.get("search") || params.get("sn") || "");

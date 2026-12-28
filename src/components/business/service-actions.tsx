@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
 import { Plus, RotateCcw } from "lucide-react";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
@@ -11,7 +11,7 @@ type DeskEntry = "rental" | "service" | "serviceStock";
 type Values = Record<string, string>;
 
 export function useDesk(entry: DeskEntry) {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
   const search = params.get("search") || "";
   const detail = entry === "rental" ? "orderKey" : "recordId";
   const selected = params.get(detail)?.replace(/^(order|legacy):/, "");

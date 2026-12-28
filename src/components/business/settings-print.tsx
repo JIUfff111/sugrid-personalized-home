@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
+import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Plus, Printer } from "lucide-react";
-import { entryHref } from "../original-home/home-entries";
+import { entryHref, labelPages } from "../original-home/home-entries";
 import { archives, type Device } from "../original-home/inventory-totals";
 import { useInventoryPreview } from "./use-inventory-preview";
 import { inbound } from "./DeviceActions";
@@ -11,8 +12,8 @@ import { ActionReview, Preview } from "./settings-actions";
 
 const sizes = ["60 × 40 mm", "80 × 50 mm"];
 const templates = [
-  { id: "1", name: "设备入库标签", size: sizes[0], fields: ["品牌型号", "配置摘要", "条码", "SN / IMEI", "编号"] },
-  { id: "2", name: "序列号标签", size: sizes[1], fields: ["编号", "条码", "SN / IMEI"] },
+  { ...labelPages.device, size: sizes[0], fields: ["品牌型号", "配置摘要", "条码", "SN / IMEI", "编号"] },
+  { ...labelPages.serial, size: sizes[1], fields: ["编号", "条码", "SN / IMEI"] },
 ];
 const fieldNames = ["品牌型号", "配置摘要", "条码", "SN / IMEI", "编号", "采购价", "供应商", "入库日期"];
 type Template = (typeof templates)[number];
@@ -35,6 +36,7 @@ function LabelPaper({ device, fields, size, portrait = false }: {
 }
 
 function PrintPreview({ ids, template, templateId }: { ids: string[]; template?: Template; templateId: string }) {
+  const { resume } = useWorkPages();
   const inventory = useInventoryPreview();
   const list = ids.map(code => inventory.find(item => item.code === code));
   const missing = ids.filter((_, index) => !list[index]);
@@ -43,7 +45,7 @@ function PrintPreview({ ids, template, templateId }: { ids: string[]; template?:
       <h2>{template ? `${template.name} · ${template.size}` : "标签预览"}</h2>
       <div className="desk-actions">
         <Link href={entryHref("print", { templateId: template?.id || "" })} className="work-tool"><ArrowLeft size={16} />返回设计</Link>
-        <Link href={entryHref("inventory")} className="desk-secondary">在库清单</Link>
+        <Link href={resume("inventory")} scroll={false} className="desk-secondary">在库清单</Link>
       </div>
     </div>
     {!template && <p className="work-count" role="status">未找到模板 {templateId}，请返回设计选择可用模板。</p>}
@@ -62,6 +64,7 @@ function Designer({ template }: {template: Template}) {
   const [size, setSize] = useState(template.size);
   const [direction, setDirection] = useState("横向");
   const [fields, setFields] = useState(template.fields);
+  usePageChanges(size !== template.size || direction !== "横向" || fields.join() !== template.fields.join());
   const [action, setAction] = useState("");
   const close = () => setAction("");
   const sample = archives[0];
@@ -124,11 +127,10 @@ function Designer({ template }: {template: Template}) {
 }
 
 export function LabelDesigner() {
-  const path = usePathname();
-  const params = useSearchParams();
+  const { page, params } = usePageRoute();
   const templateId = params.get("templateId") || templates[0].id;
   const template = templates.find(item => item.id === templateId);
-  if (path === "/settings/print/preview") {
+  if (page.id === "print-preview") {
     const ids = new Set(params.get("ids")?.split(",").map(code => code.trim()).filter(Boolean));
     return <PrintPreview ids={[...ids]} template={template} templateId={templateId} />;
   }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
 import { useId, useState } from "react";
 import { KeyRound, Laptop, Monitor, Plus, Smartphone } from "lucide-react";
 import { entryHref } from "../original-home/home-entries";
@@ -117,7 +117,7 @@ function MemberDialog({ action: { member, title }, close }: { action: MemberActi
 }
 
 function Users() {
-  const pending = useSearchParams().get("status") === "pending";
+  const pending = usePageRoute().params.get("status") === "pending";
   const [search, setSearch] = useState("");
   const [action, setAction] = useState<MemberAction | null>(null);
   const term = search.trim().toLowerCase();

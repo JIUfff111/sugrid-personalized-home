@@ -1,8 +1,8 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, SlidersHorizontal } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { entryHref } from "../original-home/home-entries";
-import { PageRoute, useWorkPages } from "../original-home/WorkPages";
+import { usePageRoute } from "../original-home/page-route";
+import { useWorkPages } from "../original-home/WorkPages";
 import { IntentLink } from "../original-home/IntentLink";
 import { useInventoryPreview } from "./use-inventory-preview";
 import { BatchLabels } from "./BatchLabels";
@@ -20,14 +20,9 @@ import { deletePurchaseDraft, usePurchaseOrders } from "./use-purchase-preview";
 
 type TradeEntry = "orders" | "pending" | "purchase" | "sale" | "records" | "returns";
 
-function SalePage() {
-  const params = useSearchParams();
-  return <DocumentForm key={params.toString()} />;
-}
-
 export function TradeDesk({ entry }: { entry: TradeEntry }) {
   if (entry === "purchase") return <PurchaseForm />;
-  if (entry === "sale") return <SalePage />;
+  if (entry === "sale") return <DocumentForm />;
   if (entry === "records") return <SalesRecords />;
   if (entry === "returns") return <SupplierReturns />;
   return <PurchaseOrders entry={entry} />;
@@ -42,7 +37,7 @@ function matchesMachine(item: Purchase["items"][number], term: string) {
 }
 
 function PurchaseOrders({ entry }: { entry: "orders" | "pending" }) {
-  const { params } = useContext(PageRoute)!;
+  const { params } = usePageRoute();
   const { state, finish } = useWorkPages();
   const orders = usePurchaseOrders();
   const [deleted, setDeleted] = useState("");

@@ -1,6 +1,6 @@
 import { ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, FileDown, Settings2, X } from "lucide-react";
-import { useContext, useRef, useState } from "react";
-import { PageRoute } from "../original-home/WorkPages";
+import { useRef, useState } from "react";
+import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
 import type { Device } from "../original-home/inventory-totals";
 import { updateInventoryFilters } from "./ListTools";
@@ -33,7 +33,7 @@ function Places({ status, rows, select }: { status: Place; rows: Device[]; selec
 }
 
 export function InventoryList() {
-  const params = new URLSearchParams(useContext(PageRoute)!.params);
+  const params = new URLSearchParams(usePageRoute().params);
   const scope = inventoryScope(params);
   if (!params.has("status")) params.set("status", scope.status);
   const [panel, setPanel] = useState<"selection" | "export" | "status" | "settings">();

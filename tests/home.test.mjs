@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts, workTarget } from "../src/components/original-home/home-entries.ts";
-import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visitPage } from "../src/components/original-home/work-pages.ts";
+import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
 import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
@@ -20,9 +20,80 @@ test("one list keeps all inventory conditions and the purchase list stays separa
   state = visitPage(state, workTarget("/original-home"));
   assert.equal(state.current, undefined);
   assert.equal(state.pages[0].href, inventory.href);
-  assert.equal(workTarget("/inventory?view=transfers"), undefined);
-  assert.equal(workTarget("/inventory?tab=history"), undefined);
+  assert.equal(workTarget("/inventory?view=transfers").id, "transfer");
+  assert.equal(workTarget("/inventory?tab=history").id, "history");
   assert.equal(workTarget("//example.com/orders"), undefined);
+});
+
+test("all entry points use the shared workspace, preserving the intended list aliases", () => {
+  let state = restorePages([]);
+  for (const key of Object.keys(entries)) {
+    const target = workTarget(entryHref(key));
+    assert.equal(target.entry, key);
+    assert.equal(target.id, ({ devices: "inventory", pending: "orders" })[key] ?? key);
+    state = visitPage(state, target);
+  }
+  assert.equal(state.pages.length, Object.keys(entries).length - 2);
+  assert.equal(workTarget("/login"), undefined);
+  assert.equal(workTarget("/register"), undefined);
+  assert.equal(workTarget("/original-home"), undefined);
+  assert.equal(workTarget("/after-sales/stock").id, "serviceStock");
+  assert.equal(workTarget("/transfers").id, "transfer");
+});
+
+test("a filtered rental, a paused dialog and a sales draft survive switching and overflow", () => {
+  const rental = workTarget("/rental?view=machines&search=TPX1G1110&orderKey=order%3AZL-1062&sn=TPX1G1110");
+  let state = visitPage(restorePages([]), rental);
+  state.pages[0].paused = true;
+  const sale = workTarget("/sales/out");
+  state = visitPage(state, sale);
+  state.pages[0].dirty = true;
+  for (const key of ["service", "serviceStock", "warehouses", "channels", "account"]) {
+    state = visitPage(state, workTarget(entryHref(key)));
+  }
+  assert.equal(state.pages.at(-1).href, rental.href);
+  assert.equal(state.pages.at(-1).paused, true);
+  state = visitPage(state, sale);
+  assert.equal(state.pages[0].dirty, true);
+  assert.deepEqual(visiblePages(state.pages, 2).map(page => page.id), ["sale", "account"]);
+  state = visitPage(state, rental);
+  assert.equal(state.pages[0].paused, undefined);
+  assert.deepEqual(visiblePages(state.pages, 2).map(page => page.id), ["rental", "sale"]);
+  assert.equal(state.pages.length, 7);
+  assert.equal(visiblePages(state.pages, 1)[0].id, "rental");
+  const saved = pageAddresses(state.pages);
+  const restored = restorePages(saved.hrefs.map(workTarget), saved.recent);
+  assert.deepEqual(restored.pages.map(page => page.href), state.pages.map(page => page.href));
+});
+
+test("each sales context, workbook and print surface retains an independent editor", () => {
+  const addresses = ["/sales/out", "/sales/out?inventoryId=SC-1028", "/sales/out?channel=online",
+    "/data", "/data?workbook=daily-26", "/data?workbook=service-11", "/settings/print",
+    "/settings/print?templateId=2", "/settings/print/preview?ids=SC-1028"];
+  const state = restorePages(addresses.map(workTarget));
+  assert.equal(state.pages.length, addresses.length);
+  assert.equal(workTarget("/settings/print?templateId=1").id, "print");
+  assert.equal(workTarget("/sales/out?ids=SC-1028").id, workTarget(addresses[1]).id);
+  assert.equal(workTarget("/sales/out?history=XS-1226-03").id, "sale");
+});
+
+test("workbook and label tabs show their names on first visit and before remounting after reload", () => {
+  const cases = [
+    ["/data?workbook=daily-26", "每日工单 · 12 月"],
+    ["/data?workbook=service-11", "售后跟进记录"],
+    ["/settings/print", "设备入库标签"],
+    ["/settings/print?templateId=2", "序列号标签"],
+    ["/settings/print/preview?templateId=2", "标签预览"],
+  ];
+  let state = restorePages([]);
+  for (const [href, name] of cases) {
+    state = visitPage(state, workTarget(href));
+    assert.equal(state.pages[0].title, name);
+  }
+  const saved = pageAddresses(state.pages);
+  const restored = restorePages(saved.hrefs.map(workTarget), saved.recent);
+  assert.deepEqual(restored.pages.map(page => [page.href, page.title]), cases.toReversed());
+  assert.ok(restored.pages.every(page => !page.mounted));
 });
 
 test("first save binds the same mounted editor to its number and closing clean pages protects changes", () => {

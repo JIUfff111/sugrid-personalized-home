@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
 import { ChevronRight, FileDown, RotateCcw } from "lucide-react";
 import { IntentLink } from "../original-home/IntentLink";
 import { DateField } from "./DateField";
@@ -20,7 +20,7 @@ function dateError(from: string, to: string) {
 }
 
 export function InventoryMovements({ warehouse }: { warehouse: string }) {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
   const archives = useInventoryPreview();
   const events = useMemo(() => archives.flatMap(machineEvents).sort((a, b) => b.time.localeCompare(a.time)), [archives]);
   const actions = ["全部流转类型", ...new Set(events.map(event => event.action))];

@@ -1,5 +1,6 @@
 import { ChevronRight, Download, Plus, RotateCcw } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
+import { useWorkPages } from "../original-home/WorkPages";
 import { useState } from "react";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
@@ -108,7 +109,8 @@ function summary(orders: SaleOrder[]) {
 type Report = "日期" | "渠道" | "导出";
 
 export function SalesRecords() {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
+  const { resume } = useWorkPages();
   const saleOrders = useSaleOrders();
   const [report, setReport] = useState<Report>();
   const search = params.get("search") || params.get("sn") || "";
@@ -152,7 +154,7 @@ export function SalesRecords() {
       </div>
       <ListSearch value={search} change={search => update({ search })} placeholder="型号、SN、销售或物流单号" />
       <button className="work-tool" disabled={!rows.length} onClick={() => setReport("导出")}><Download size={16} />导出</button>
-      <IntentLink href={entryHref("sale")} className="button button-primary work-action"><Plus size={16} />销售出库</IntentLink>
+      <IntentLink href={resume("sale")} className="button button-primary work-action"><Plus size={16} />销售出库</IntentLink>
     </div>
     <div className="sale-record-filters">
       <Choice label="销售渠道" options={["全部渠道", ...channels, "租赁买断"]} value={channel || "全部渠道"}

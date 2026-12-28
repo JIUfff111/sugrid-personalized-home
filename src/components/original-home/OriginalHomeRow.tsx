@@ -12,7 +12,8 @@ import { entryHref, resolveEntry, type EntryKey, type OverlayKey, type OpenEntry
 import { WarehousePicker } from "./WarehousePicker";
 import { HomeWorkspace } from "./HomeWorkspace";
 import { EntryDialog } from "./EntryDialog";
-import { WorkPageMenu, useWorkPages } from "./WorkPages";
+import { WorkPageStrip, useWorkPages } from "./WorkPages";
+import { WorkTools } from "../business/WorkTools";
 import { PagePosition, WorkPanels } from "./WorkPanels";
 
 const navigation = [
@@ -45,7 +46,7 @@ function BusinessNav() {
   ] as const;
   return routes.map(({ key, label, related }) => {
     const active = key === page || related.some(entry => entry === page);
-    return <Link key={key} href={resume(key, params.get("warehouseId") || "")} prefetch={false} scroll={key !== "inventory" && key !== "orders"}
+    return <Link key={key} href={resume(key, params.get("warehouseId") || "")} prefetch={false} scroll={false}
       className={`topnav-item${active ? " is-current" : ""}`} aria-current={active ? "page" : undefined}>{label}</Link>;
   });
 }
@@ -61,6 +62,8 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
 }) {
   const bar = useRef<HTMLElement>(null);
   const glass = useRef<HTMLDivElement>(null);
+  const { state: { pages, current } } = useWorkPages();
+  const showPages = ready && (business || pages.length > 0);
   useEffect(() => {
     const header = bar.current;
     const layer = glass.current;
@@ -86,7 +89,7 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
   }, [ready]);
 
   return (
-    <header className="topbar" ref={bar}>
+    <header className="topbar" ref={bar} data-workspace={showPages || undefined}>
       <div className="topbar-glass" ref={glass} aria-hidden="true" />
       <div className="topbar-inner">
         <div className="brand">{brand}{business && <Link href="/original-home" scroll={false} aria-label="返回经营总览" />}</div>
@@ -117,7 +120,6 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
               {!motion && <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>}
             </svg>
           </button>}
-          <WorkPageMenu overview={!business} />
           <span className="demo-tag">演示数据</span>
           {!business && <span className="mobile-current">经营总览</span>}
           <button className="icon-button mobile-search-button" type="button" aria-label="搜索库存"
@@ -126,6 +128,9 @@ function TopBar({ brand, ready, motion, onToggleMotion, open, business, warehous
             aria-haspopup="dialog" onClick={() => open("apps")}><Menu size={20} strokeWidth={1.75} /></button>
         </div>
       </div>
+      {showPages && <WorkPageStrip overview={!business}>
+        {business && current && <WorkTools key={current} page={pages[0]} />}
+      </WorkPageStrip>}
     </header>
   );
 }
@@ -161,14 +166,17 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
   const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
   const motion = motionOverride ?? systemMotion;
   const [warehouse, onWarehouse] = useState("");
-  const [panel, setPanel] = useState<{ key: OverlayKey; warehouse: string } | null>(null);
+  const [panel, setPanel] = useState<{ key: OverlayKey; warehouse: string; switching?: boolean } | null>(null);
+  const switchPage = useCallback(() => {
+    setPanel({ key: "apps", warehouse: new URLSearchParams(window.location.search).get("warehouseId") || "", switching: true });
+  }, []);
   const open: OpenEntry = (key, orderNumber) => {
     if (key === "apps" || key === "search" || key === "alerts") {
       const scope = business ? new URLSearchParams(window.location.search).get("warehouseId") : warehouse;
       setPanel({ key, warehouse: scope || "" });
       return;
     }
-    router.push(orderNumber ? entryHref(key, { orderNumber }) : resume(key, warehouse));
+    router.push(orderNumber ? entryHref(key, { orderNumber }) : resume(key, warehouse), { scroll: false });
   };
   const total = inventoryTotal(warehouse);
 
@@ -183,7 +191,7 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k" || document.querySelector(".desk-dialog[open]")) return;
       event.preventDefault();
-      if (panel?.key === "search") surface.current?.querySelector<HTMLInputElement>("dialog input")?.focus();
+      if (panel?.key === "search") surface.current?.querySelector<HTMLInputElement>('dialog[open][data-panel="search"] input')?.focus();
       else setPanel({ key: "search", warehouse: "" });
     };
     const closePanel = () => setPanel(null);
@@ -221,10 +229,10 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
           </section>
           <HomeWorkspace open={open} />
         </PagePosition></Activity>
-        <Suspense fallback={null}><WorkPanels /></Suspense>
+        <Suspense fallback={null}><WorkPanels switchPage={switchPage} /></Suspense>
         {children}
       </main>
-      {panel && <EntryDialog key={panel.key} current={panel.key} warehouse={panel.warehouse} onClose={() => setPanel(null)} />}
+      {panel && <EntryDialog key={panel.key} current={panel.key} switching={panel.switching} warehouse={panel.warehouse} onClose={() => setPanel(null)} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
 import { entryHref } from "../original-home/home-entries";
 import type { Device } from "../original-home/inventory-totals";
@@ -255,7 +255,7 @@ const actionLabels: Partial<Record<ServiceOperation, string>> = {
 export function AfterSalesDesk({ stock }: { stock: boolean }) {
   const desk = useDesk(stock ? "serviceStock" : "service");
   const { params, search, href, matches, update } = desk;
-  const refund = usePathname() === "/sales/customer-return";
+  const refund = usePageRoute().page.href.split("?")[0] === "/sales/customer-return";
   const scope = params.get("scope") || (stock || search ? "all" : "todo");
   const type = params.get("resolutionType") || params.get("type") || "";
   const selectedType = Object.entries(types).find(([key, label]) => key === type || label === type)?.[0] || "";

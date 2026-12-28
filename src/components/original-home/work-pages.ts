@@ -1,7 +1,7 @@
 import type { WorkTarget } from "./home-entries";
 
 // Keep the menu in most-recent order and the heading in opening order.
-export type WorkPage = WorkTarget & { position: number; mounted: boolean; dirty: boolean };
+export type WorkPage = WorkTarget & { position: number; mounted: boolean; dirty: boolean; paused?: boolean };
 export type Workspace = { pages: WorkPage[]; current?: string };
 
 export function restorePages(targets: WorkTarget[], recent: number[] = []): Workspace {
@@ -23,6 +23,7 @@ export function pageAddresses(pages: WorkPage[]) {
 // Detail and review dialogs belong to a navigation action. Returning via the
 // tab resumes the list/editor. Browser Back can still replay the original URL.
 function resumePage(page: WorkPage) {
+  if (page.paused) return page;
   const [path, query] = page.href.split("?");
   const params = new URLSearchParams(query);
   if (page.id === "orders") {
@@ -32,8 +33,12 @@ function resumePage(page: WorkPage) {
   } else if (page.id === "inventory") {
     if (params.has("inventoryId") && !params.has("status")) params.set("status", "all");
     params.delete("inventoryId");
-  } else {
+  } else if (page.entry === "purchase") {
     params.delete("review");
+  } else if (page.entry === "sale") {
+    params.delete("history");
+  } else if (page.entry === "history") {
+    params.delete("inventoryId");
   }
   const href = params.size ? `${path}?${params}` : path;
   return page.href === href ? page : { ...page, href };
@@ -71,4 +76,9 @@ export function scopeInventory(href: string, warehouse: string) {
 export function removePages(state: Workspace, ids: string[]): Workspace {
   const pages = state.pages.filter(page => !ids.includes(page.id));
   return { pages, current: state.current && ids.includes(state.current) ? undefined : state.current };
+}
+
+// Select complete labels in recent-use order, then keep their original positions.
+export function visiblePages(pages: WorkPage[], capacity: number) {
+  return pages.slice(0, Math.max(1, capacity)).sort((a, b) => a.position - b.position);
 }

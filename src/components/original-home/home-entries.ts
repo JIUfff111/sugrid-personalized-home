@@ -80,19 +80,27 @@ export function resolveEntry(path: string, query: Pick<URLSearchParams, "get">):
   return (Object.keys(entries) as EntryKey[]).find(key => entries[key].path === path);
 }
 
-export function isWorkPage(entry: EntryKey) {
-  return entry === "inventory" || entry === "devices" || entry === "orders" || entry === "pending" || entry === "purchase";
-}
-
 export type WorkTarget = { entry: EntryKey; href: string; id: string; title: string };
+
+// Restored pages need their display names before their editors are mounted.
+export const workbookPages = {
+  daily: { id: "daily-26", name: "每日工单 · 12 月" },
+  handover: { id: "daily-25", name: "仓库交接记录" },
+  audit: { id: "daily-24", name: "年末设备核对表" },
+  service: { id: "service-12", name: "售后工单 · 12 月" },
+  followUp: { id: "service-11", name: "售后跟进记录" },
+};
+export const labelPages = {
+  device: { id: "1", name: "设备入库标签" },
+  serial: { id: "2", name: "序列号标签" },
+};
 
 // A list's filters change its address, while a draft number identifies a separate editor.
 export function workTarget(href: string): WorkTarget | undefined {
   const [path, query] = href.split("?");
-  if (path !== "/inventory" && path !== "/inventory/movements" && path !== "/orders") return;
   const params = new URLSearchParams(query);
   const entry = resolveEntry(path, params);
-  if (!entry || !isWorkPage(entry)) return;
+  if (!entry) return;
   const url = params.size ? `${path}?${params}` : path;
   if (entry === "purchase") {
     const number = params.get("orderNumber");
@@ -110,7 +118,28 @@ export function workTarget(href: string): WorkTarget | undefined {
     return { entry, href: url, id: "purchase", title: entries.purchase.label };
   }
   if (entry === "inventory" || entry === "devices") return { entry, href: url, id: "inventory", title: "库存清单" };
-  return { entry, href: url, id: "orders", title: entries.orders.label };
+  if (entry === "pending") return { entry, href: url, id: "orders", title: entries.orders.label };
+  if (entry === "sale") {
+    const codes = [params.get("inventoryId"), ...(params.get("ids") || "").split(",")].filter(Boolean);
+    const channel = params.get("channel");
+    if (codes.length || channel) {
+      const source = codes.length > 1 ? `${codes[0]} 等 ${codes.length} 台` : codes[0] || channel;
+      return { entry, href: url, id: `sale:${JSON.stringify([channel, codes])}`, title: `出库 · ${source}` };
+    }
+  }
+  const book = params.get("workbook");
+  if (entry === "workbook" && book) {
+    const title = Object.values(workbookPages).find(item => item.id === book)?.name ?? `工作簿 · ${book}`;
+    return { entry, href: url, id: `book:${book}`, title };
+  }
+  if (path === "/settings/print/preview") return { entry, href: url, id: "print-preview", title: "标签预览" };
+  if (entry === "print") {
+    const template = params.get("templateId") || labelPages.device.id;
+    const id = template === labelPages.device.id ? "print" : `print:${template}`;
+    const title = Object.values(labelPages).find(item => item.id === template)?.name ?? `标签设计 · ${template}`;
+    return { entry, href: url, id, title };
+  }
+  return { entry, href: url, id: entry, title: entries[entry].label };
 }
 
 export const shortcuts = ["sale", "transfer", "rental", "service", "apps"] as const;

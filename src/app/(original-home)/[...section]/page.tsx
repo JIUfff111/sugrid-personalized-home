@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
-import { entries, isWorkPage, resolveEntry } from "@/components/original-home/home-entries";
-import { BusinessPage } from "@/components/business/BusinessPage";
+import { entries, resolveEntry } from "@/components/original-home/home-entries";
 import "../business.css";
 import "../desk.css";
 import "../stock.css";
@@ -32,8 +31,7 @@ export async function generateMetadata(props: PageProps<"/[...section]">) {
 }
 
 export default async function Page(props: PageProps<"/[...section]">) {
-  const entry = await readEntry(props);
-  // The shared layout owns the lifetime of the open work pages.
-  if (isWorkPage(entry)) return null;
-  return <BusinessPage key={entry} entry={entry} />;
+  await readEntry(props);
+  // Every valid business route is hosted by the shared workspace.
+  return null;
 }

@@ -1,5 +1,5 @@
 import { ChevronRight, Plus } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { usePageRoute } from "../original-home/page-route";
 import { useState } from "react";
 import type { Device } from "../original-home/inventory-totals";
 import { beijingDate } from "./business-time";
@@ -81,7 +81,7 @@ function ReturnRequest({ close, initial, candidates, save }: {
 }
 
 export function SupplierReturns() {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
   const inventory = useInventoryPreview();
   const candidates = inventory.filter(item => item.business.includes("supplierReturns"))
     .map(item => ({ ...item, supplier: item.inbound.supplier, order: item.inbound.purchaseNo }));
@@ -90,7 +90,7 @@ export function SupplierReturns() {
   const [status, setStatus] = useState("全部");
   const [selected, setSelected] = useState<ReturnOrder>();
   const initial = candidates.find(row => row.code === params.get("inventoryId"));
-  const [creating, setCreating] = useState(!!initial);
+  const [creating, setCreating] = useState(false);
   const [completing, setCompleting] = useState(false);
   const term = search.trim().toLowerCase();
   const rows = orders.filter(row => (status === "全部" || row.status === status) && (
@@ -144,8 +144,8 @@ export function SupplierReturns() {
     </table>
     {!rows.length && <TradeEmpty reset={() => { setSearch(""); setStatus("全部"); }} />}
     <p className="work-count" aria-live="polite">共 {rows.length} 张退货单</p>
-    {creating && <ReturnRequest initial={initial} candidates={candidates} close={closeRequest} save={save} />}
-    {selected && (completing ? <ActionDialog title="完成退货" onClose={() => setCompleting(false)} footer={<>
+    {(creating || initial) && <ReturnRequest key={initial?.code} initial={initial} candidates={candidates} close={closeRequest} save={save} />}
+    {!initial && selected && (completing ? <ActionDialog title="完成退货" onClose={() => setCompleting(false)} footer={<>
       <button className="desk-secondary" onClick={() => setCompleting(false)}>返回核对</button>
       <button className="button button-primary work-action" onClick={() => save({ ...selected, status: "已完成" })}>确认完成退货</button>
     </>}><p className="trade-scope">{selected.number} · {selected.supplier}，共 {selected.items.length} 台，退款 ¥{selected.amount}。</p></ActionDialog>

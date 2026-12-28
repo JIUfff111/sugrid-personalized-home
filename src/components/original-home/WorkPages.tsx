@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode,
 } from "react";
-import { ChevronDown, PanelsTopLeft, X } from "lucide-react";
+import { ChevronDown, House, PanelsTopLeft, Search, X } from "lucide-react";
 import { ActionDialog } from "../business/WorkControls";
-import { warehouseHref, workTarget, type EntryKey, type WorkTarget } from "./home-entries";
-import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visitPage, type WorkPage, type Workspace } from "./work-pages";
+import { entries, warehouseHref, workTarget, type EntryKey } from "./home-entries";
+import { usePageRoute } from "./page-route";
+import { bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
 
 const sessionKey = "sugrid.work-pages.v1";
 const home = "/original-home";
@@ -26,6 +27,7 @@ function readSession() {
 type WorkContext = {
   state: Workspace;
   navigate: (href: string) => void;
+  pause: () => void;
   resume: (key: EntryKey, warehouse?: string) => string;
   selectWarehouse: (warehouse: string) => void;
   close: (pages: WorkPage[]) => void;
@@ -36,7 +38,18 @@ type WorkContext = {
 
 const Context = createContext<WorkContext | null>(null);
 export const useWorkPages = () => useContext(Context)!;
-export const PageRoute = createContext<{ page: WorkTarget; params: URLSearchParams } | null>(null);
+export function usePageChanges(dirty: boolean) {
+  const { change, state: { current } } = useWorkPages();
+  const { page } = usePageRoute();
+  // An editor can mount with selected devices before its page is registered.
+  useLayoutEffect(() => {
+    if (current === page.id) change(page.id, dirty);
+  }, [change, current, page.id, dirty]);
+}
+
+function protectedPage(page: WorkPage) {
+  return page.dirty || page.paused;
+}
 
 export function WorkPagesProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -45,7 +58,7 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   const [homeScope, selectWarehouse] = useState<string>();
   const initial = useRef<Workspace>(undefined);
   const state = workspace ?? { pages: [] };
-  const dirty = state.pages.some(page => page.dirty);
+  const dirty = state.pages.some(protectedPage);
 
   const navigate = useCallback((href: string) => {
     initial.current ??= readSession();
@@ -75,18 +88,32 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
 
   const change = useCallback((id: string, dirty: boolean) => {
     setWorkspace(previous => {
-      if (!previous || !previous.pages.some(page => page.id === id && page.dirty !== dirty)) return previous;
-      return { ...previous, pages: previous.pages.map(page => page.id === id ? { ...page, dirty } : page) };
+      const item = previous?.pages.find(page => page.id === id);
+      if (!previous || !item || item.dirty === dirty) return previous;
+      return { ...previous, pages: previous.pages.map(page => page === item ? { ...page, dirty } : page) };
     });
   }, []);
 
+  function pause() {
+    setWorkspace(previous => {
+      if (!previous?.current) return previous;
+      const [current, ...others] = previous.pages;
+      return { ...previous, pages: [{ ...current, paused: true }, ...others] };
+    });
+  }
+
   function resume(key: EntryKey, warehouse = "") {
     const href = warehouseHref(key, warehouse);
-    const existing = state.pages.find(page => page.id === key);
+    const existing = state.pages.find(page => {
+      if (page.id === key) return true;
+      if (page.entry !== key) return false;
+      if (key === "workbook" || page.id === "print-preview") return false;
+      return !page.id.startsWith("draft:");
+    });
     if (key === "inventory" && existing && homeScope !== undefined) return scopeInventory(existing.href, homeScope);
     if (key === "purchase") {
       if (homeScope !== undefined) return href;
-      return existing?.href ?? state.pages.find(page => page.id.startsWith("purchase:"))?.href ?? href;
+      return existing?.href ?? href;
     }
     return existing?.href ?? href;
   }
@@ -113,7 +140,7 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   }
 
   function close(pages: WorkPage[]) {
-    if (pages.some(page => page.dirty)) setPending(pages);
+    if (pages.some(protectedPage)) setPending(pages);
     else discard(pages);
   }
 
@@ -121,17 +148,17 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
     discard(state.pages.filter(page => page.id === id), href);
   }
 
-  const unsaved = pending.filter(page => page.dirty);
-  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, change, finish }}>
+  const unsaved = pending.filter(protectedPage);
+  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, change, finish, pause }}>
     {children}
-    {unsaved.length > 0 && <ActionDialog title="采购单有未保存的修改" onClose={() => setPending([])} footer={<>
+    {unsaved.length > 0 && <ActionDialog title="关闭未完成的工作页？" onClose={() => setPending([])} footer={<>
       <button className="work-discard" onClick={() => discard(pending)}>放弃修改</button>
       <button className="button button-primary work-action" onClick={() => {
         setPending([]);
         if (unsaved[0].id !== state.current) router.push(unsaved[0].href, { scroll: false });
       }}>继续编辑</button>
     </>}>
-      <p className="work-warning">「{unsaved.map(page => page.title).join("」、「")}」中的修改尚未保存。放弃后将关闭{pending.length > 1 ? `所选的 ${pending.length} 个工作页` : "这张采购单"}。</p>
+      <p className="work-warning">「{unsaved.map(page => page.title).join("」、「")}」还有未保存或暂放的内容。放弃后将关闭{pending.length > 1 ? `所选的 ${pending.length} 个工作页` : "此工作页"}。</p>
     </ActionDialog>}
   </Context>;
 }
@@ -144,39 +171,48 @@ function ClosePage({ page, dismiss }: { page: WorkPage; dismiss?: () => void }) 
   }}><X size={15} aria-hidden /></button>;
 }
 
-export function WorkPageStrip({ title }: { title: string }) {
+export function WorkPageStrip({ overview, children }: { overview: boolean; children?: ReactNode }) {
   const { state: { pages, current } } = useWorkPages();
-  const route = useContext(PageRoute);
   const rail = useRef<HTMLElement>(null);
-  const active = route?.page.id === current && !!current;
+  const [capacity, setCapacity] = useState(2);
+  const visible = visiblePages(pages, capacity);
   useLayoutEffect(() => {
     const container = rail.current;
-    const item = container?.querySelector<HTMLElement>("[data-current]");
-    if (!container || !item) return;
-    const left = item.offsetLeft;
-    const right = left + item.offsetWidth;
-    if (left < container.scrollLeft) container.scrollLeft = left;
-    else if (right > container.scrollLeft + container.clientWidth) container.scrollLeft = right - container.clientWidth;
-  }, [current, pages.length]);
-  if (!active) return <h1>{title}</h1>;
-  return <nav className="work-rail" aria-label="打开的工作页" ref={rail}>
-    {pages.toSorted((a, b) => a.position - b.position).map(page => <div key={page.id}
-      data-current={page.id === current || undefined} data-previous={page === pages[1] || undefined}>
-      {page.id === current ? <h1 title={page.title}>{page.title}</h1> :
-        <Link scroll={false} prefetch={false} href={page.href} title={page.title}>{page.title}</Link>}
-      {page.dirty && <span className="work-unsaved" title="未保存"><span className="sr-only">未保存</span></span>}
-      <ClosePage page={page} />
-    </div>)}
-  </nav>;
+    if (!container) return;
+    function measure(width: number) {
+      setCapacity(width < 157 ? 1 : Math.max(2, Math.floor(width / 118)));
+    }
+    measure(container.clientWidth);
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width));
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+  return <div className="work-bar">
+    <WorkPageMenu overview={overview} />
+    <nav className="work-rail" aria-label="打开的工作页" ref={rail}>
+      {visible.map(page => <div key={page.id} data-current={page.id === current || undefined}>
+        <Link scroll={false} prefetch={false} href={page.href} title={page.title}
+          aria-current={page.id === current ? "page" : undefined}>{page.title}</Link>
+        {protectedPage(page) && <span className="work-unsaved" title={page.dirty ? "未保存" : "已暂放"}>
+          <span className="sr-only">{page.dirty ? "未保存" : "已暂放"}</span>
+        </span>}
+        <ClosePage page={page} />
+      </div>)}
+    </nav>
+    {children}
+  </div>;
 }
 
-export function WorkPageMenu({ overview }: { overview: boolean }) {
+function WorkPageMenu({ overview }: { overview: boolean }) {
   const { state: { current, pages }, close } = useWorkPages();
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const others = pages.filter(page => page.id !== current);
-  const saved = pages.filter(page => !page.dirty);
+  const saved = pages.filter(page => !protectedPage(page));
+  const term = query.trim().toLowerCase();
+  const matches = pages.filter(page => `${page.title} ${entries[page.entry].label}`.toLowerCase().includes(term));
 
   useEffect(() => {
     if (!open) return;
@@ -203,18 +239,24 @@ export function WorkPageMenu({ overview }: { overview: boolean }) {
     if (open && event.key === "Escape") dismiss();
   }}>
     <button ref={trigger} type="button" className="work-trigger" aria-expanded={open} aria-label={`工作页 ${pages.length}`}
-      onClick={() => setOpen(!open)}><PanelsTopLeft size={17} aria-hidden /><span>工作页</span>{pages.length}<ChevronDown size={14} aria-hidden /></button>
+      onClick={() => { setQuery(""); setOpen(!open); }}><PanelsTopLeft size={17} aria-hidden /><span>工作页</span>{pages.length}<ChevronDown size={14} aria-hidden /></button>
     {open && <nav className="work-menu" aria-label="管理工作页">
+      {pages.length > 5 && <label className="work-find"><Search size={16} /><input type="search" value={query}
+        onChange={event => setQuery(event.target.value)} placeholder="查找工作页或单号" aria-label="查找工作页或单号" /></label>}
       <div className="work-menu-list">
-        <div><Link href={home} scroll={false} aria-current={overview ? "page" : undefined} onNavigate={() => setOpen(false)}>经营总览</Link></div>
-        {pages.map(page => <div key={page.id}>
-          <Link href={page.href} prefetch={false} scroll={false} aria-current={current === page.id ? "page" : undefined} onNavigate={() => setOpen(false)}>
-            <span>{page.title}</span>{page.dirty && <small>未保存</small>}
-          </Link>
-          <ClosePage page={page} dismiss={dismiss} />
-        </div>)}
+        {!term && <div><Link href={home} scroll={false} aria-current={overview ? "page" : undefined} onNavigate={() => setOpen(false)}><House size={16} />经营总览</Link></div>}
+        {matches.map(page => {
+          const Icon = entries[page.entry].icon;
+          return <div key={page.id}>
+            <Link href={page.href} prefetch={false} scroll={false} aria-current={current === page.id ? "page" : undefined} onNavigate={() => setOpen(false)}>
+              <Icon size={16} /><span title={page.title}>{page.title}</span>{protectedPage(page) && <small>{page.dirty ? "未保存" : "已暂放"}</small>}
+            </Link>
+            <ClosePage page={page} dismiss={dismiss} />
+          </div>;
+        })}
+        {!matches.length && <p role="status">没有匹配的工作页</p>}
       </div>
-      {pages.length > 0 && <footer>
+      {!term && <footer>
         <button disabled={!others.length} onClick={() => { dismiss(); close(others); }}>关闭其他</button>
         <button disabled={!saved.length} onClick={() => { dismiss(); close(saved); }}>关闭已保存页面</button>
       </footer>}

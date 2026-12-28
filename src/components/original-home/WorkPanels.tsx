@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Activity, memo, useLayoutEffect, useRef, type ReactNode } from "react";
 import { workTarget } from "./home-entries";
-import { PageRoute, useWorkPages } from "./WorkPages";
+import { PageRoute } from "./page-route";
+import { useWorkPages } from "./WorkPages";
 import { visitPage, type WorkPage } from "./work-pages";
 
 const BusinessPage = dynamic(() => import("../business/BusinessPage").then(module => module.PageContent));
@@ -35,14 +36,14 @@ export function PagePosition({ children }: { children: ReactNode }) {
   }}>{children}</div>;
 }
 
-const Panel = memo(function Panel({ page }: { page: WorkPage }) {
+const Panel = memo(function Panel({ page, switchPage }: { page: WorkPage; switchPage: () => void }) {
   const params = new URLSearchParams(page.href.split("?")[1]);
-  return <PageRoute value={{ page, params }}>
-    <PagePosition><BusinessPage entry={page.entry} params={params} /></PagePosition>
+  return <PageRoute value={{ page, params, switchPage }}>
+    <PagePosition><BusinessPage /></PagePosition>
   </PageRoute>;
 });
 
-export function WorkPanels() {
+export function WorkPanels({ switchPage }: { switchPage: () => void }) {
   const path = usePathname();
   const query = useSearchParams().toString();
   const href = query ? `${path}?${query}` : path;
@@ -50,7 +51,7 @@ export function WorkPanels() {
   const { pages, current } = visitPage(state, workTarget(href));
   useLayoutEffect(() => navigate(href), [href, navigate]);
 
-  return pages.map(page => page.mounted && <Activity key={page.position} mode={page.id === current ? "visible" : "hidden"}>
-    <Panel page={page} />
+  return pages.toSorted((a, b) => a.position - b.position).map(page => page.mounted && <Activity key={page.position} mode={page.id === current ? "visible" : "hidden"}>
+    <Panel page={page} switchPage={switchPage} />
   </Activity>);
 }

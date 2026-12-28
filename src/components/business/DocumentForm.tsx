@@ -1,6 +1,7 @@
 import { ArrowRight, History, RotateCcw, Trash2, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { usePageRoute } from "../original-home/page-route";
+import { useId, useState } from "react";
+import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
 import type { Device } from "../original-home/inventory-totals";
@@ -48,7 +49,7 @@ function SaleReview({ header, lines, amount, cost, close, finish, history }: {
   }
   return <ActionDialog wide title={confirmed ? `已出库 · ${confirmed}` : "核对销售单"} onClose={confirmed ? finish : close} footer={confirmed ? <>
     <button className="desk-secondary" onClick={() => history(confirmed)}>出库历史</button>
-    <IntentLink className="desk-secondary" href={entryHref("records", { search: confirmed, view: "orders" })}>查看销售记录</IntentLink>
+    <IntentLink className="desk-secondary" href={entryHref("records", { search: confirmed, view: "orders" })} onNavigate={finish}>查看销售记录</IntentLink>
     <button className="button button-primary work-action" onClick={finish}>开下一单</button>
   </> : <>
     <button className="desk-secondary" onClick={close}>继续编辑</button>
@@ -85,12 +86,15 @@ function BulkPrice({ count, close, apply }: { count: number; close: () => void; 
 }
 
 export function DocumentForm() {
-  const params = useSearchParams();
+  const { params } = usePageRoute();
+  const { resume } = useWorkPages();
+  const priceId = useId();
   const inventory = useSaleStock();
   const [latest] = useSalePreview();
   const initial = [...new Set([params.get("inventoryId") || "", ...(params.get("ids") || "").split(",")].filter(Boolean))];
   const fresh = { channel: channels.find(name => name === params.get("channel")) || "", date: beijingDate(), number: "", tracking: "", remark: "" };
   const [header, setHeader] = useState<Header>(fresh);
+  const [baseline, setBaseline] = useState<Header>(fresh);
   const [lines, setLines] = useState<Line[]>(() => inventory.stock.filter(item => initial.includes(item.code) && !inventory.sold.has(item.code)).map(newLine));
   const [removed, setRemoved] = useState<{ line: Line; index: number }>();
   const [editing, setEditing] = useState<Line>();
@@ -98,8 +102,10 @@ export function DocumentForm() {
     const number = inventory.sold.get(code);
     return number ? `${code} 已出库 · ${number}` : `${code} 未找到或不在可售范围`;
   }).join("，"));
-  const [dialog, setDialog] = useState<"history" | "clear" | "review" | "price" | undefined>(params.has("history") ? "history" : undefined);
-  const [recent, setRecent] = useState(params.get("history") || undefined);
+  const [dialog, setDialog] = useState<"history" | "clear" | "review" | "price">();
+  const [recent, setRecent] = useState<string>();
+  const history = params.get("history");
+  usePageChanges(lines.length > 0 || Object.keys(baseline).some(key => header[key as keyof Header] !== baseline[key as keyof Header]));
   const selected = lines.map(line => line.item.code);
   const cost = lines.reduce((sum, line) => sum + line.item.cost, 0);
   const amount = lines.reduce((sum, line) => sum + (validPrice(line.price) ? Math.round(Number(line.price) * 100) : 0), 0) / 100;
@@ -118,7 +124,9 @@ export function DocumentForm() {
   function reset() {
     setLines([]);
     setRemoved(undefined);
-    setHeader({ ...fresh, channel: header.channel });
+    const empty = { ...fresh, channel: header.channel };
+    setHeader(empty);
+    setBaseline(empty);
     setError("");
     close();
   }
@@ -131,7 +139,7 @@ export function DocumentForm() {
     if (!header.number.trim()) return setError("请填写销售订单号。");
     if (!validDate(header.date)) return setError("请填写有效的销售日期。");
     if (incomplete.length) {
-      document.getElementById(`sale-price-${incomplete[0].item.code}`)?.focus();
+      document.getElementById(`${priceId}-${incomplete[0].item.code}`)?.focus();
       return setError(`请核对 ${incomplete.length} 台设备的成交价，可填 0 元，最多两位小数。`);
     }
     setDialog("review");
@@ -144,7 +152,7 @@ export function DocumentForm() {
         最近出库 {latest.number}{latest.status === "已撤销" && " · 已撤销"}
       </button>}
       <button className="work-tool" onClick={() => setDialog("history")}><History size={16} />出库历史</button>
-      <IntentLink href={entryHref("records")} className="work-tool">销售记录<ArrowRight size={15} /></IntentLink>
+      <IntentLink href={resume("records")} className="work-tool">销售记录<ArrowRight size={15} /></IntentLink>
     </div>
     <div className="desk-fields sale-head">
       <label>销售渠道<Choice value={header.channel} label="销售渠道" options={channels} onChange={channel => updateHeader({ channel })} /></label>
@@ -179,12 +187,12 @@ export function DocumentForm() {
             </div>
             <div className="sale-identity">{item.code}<small>{item.sn}</small></div>
             <div className="sale-warehouse">{item.warehouse}<small>成本 {money(item.cost)}</small></div>
-            <label className="sale-value"><span>成交价（元）</span><input id={`sale-price-${item.code}`} value={price} inputMode="decimal" aria-label={`成交价 ${item.code}`}
+            <label className="sale-value"><span>成交价（元）</span><input id={`${priceId}-${item.code}`} value={price} inputMode="decimal" aria-label={`成交价 ${item.code}`}
               aria-invalid={price !== "" && !validPrice(price)} placeholder="0.00" onChange={event => updateLine(line, { price: event.target.value })}
               onKeyDown={event => {
                 if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
                 const next = lines[index + 1];
-                if (next) document.getElementById(`sale-price-${next.item.code}`)?.focus();
+                if (next) document.getElementById(`${priceId}-${next.item.code}`)?.focus();
               }} />
               {price && <small>{validPrice(price) ? `毛利 ${money(Number(price) - item.cost)}` : "请检查价格"}</small>}
             </label>
@@ -223,7 +231,11 @@ export function DocumentForm() {
     {dialog === "clear" && <ActionDialog title="清空销售单" onClose={close} footer={<>
       <button className="desk-secondary" onClick={close}>保留单据</button><button className="button button-primary work-action" onClick={reset}>确认清空</button>
     </>}><p className="trade-scope">将清空 {lines.length} 台设备的售价、备注和配置变更，仅保留销售渠道。</p></ActionDialog>}
-    {dialog === "history" && <RecentSales number={recent} close={() => { setRecent(undefined); close(); }} />}
+    {(history || dialog === "history") && <RecentSales key={history} number={history || recent} close={() => {
+      if (history) window.history.replaceState(null, "", entryHref("sale"));
+      setRecent(undefined);
+      close();
+    }} />}
     {dialog === "review" && <SaleReview header={header} lines={lines} cost={cost} amount={amount} close={close} finish={reset}
       history={number => { reset(); showHistory(number); }} />}
   </div>;
