@@ -1,24 +1,15 @@
-import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import { useState } from "react";
 import type { TransferCandidates, TransferPreview, TransferReceipt } from "@/modules/transfers/types";
 import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
-import { ListSearch } from "./ListTools";
+import { ListPages, ListSearch } from "./ListTools";
 import { ActionDialog } from "./WorkControls";
 import { IdChoice, RequestState, Submit, useInventoryWrite, usePreview, WriteError } from "./InventoryRequest";
 import { sameDevices, transferIssue, transferReceiptAddress } from "./inventory-operations";
 
 const path = "/api/transfers";
-
-export function TransferPages({ data, turn }: { data: { page: number; totalPages: number; total: number }; turn: (value: number) => void }) {
-  return <div className="stock-pages">
-    <span>共 {data.total} 条</span>
-    <button className="icon-button" aria-label="上一页" disabled={data.page <= 1} onClick={() => turn(data.page - 1)}><ChevronLeft size={16} /></button>
-    <span>{data.page} / {data.totalPages || 1}</span>
-    <button className="icon-button" aria-label="下一页" disabled={data.page >= data.totalPages} onClick={() => turn(data.page + 1)}><ChevronRight size={16} /></button>
-  </div>;
-}
 
 function TransferReview({ data, target, note }: { data: TransferPreview; target: string; note: string }) {
   const machines = new Map(data.items.map(row => [row.id, row]));
@@ -147,7 +138,7 @@ export function NewTransfer({ initial, close, done, onOpenReceipt }: {
             {item.eligible && !added && <Plus size={16} aria-hidden />}
           </button>;
         })}
-        {!candidates.data.total ? <p className="desk-note" role="status">没有匹配的设备</p> : <TransferPages data={candidates.data} turn={setPage} />}
+        {!candidates.data.total ? <p className="desk-note" role="status">没有匹配的设备</p> : <ListPages data={candidates.data} turn={setPage} />}
       </>}
     </>}
   </ActionDialog>;

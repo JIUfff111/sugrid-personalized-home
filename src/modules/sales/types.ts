@@ -10,6 +10,7 @@ export type SaleWarehouse = { id: string; name: string; code: string; status: st
 export type SaleDevice = {
   id: string; sn: string; itemNumber: string; product: string; config: string;
   warehouseId: string; warehouseName: string; ram: string; storage: string;
+  supplierId?: string; supplierName?: string; purchaseOrderId?: string; purchaseOrderNo?: string;
   productType: string; brand: string; model: string; customStatusName: string; purchasePrice: number;
 };
 

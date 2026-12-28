@@ -13,7 +13,7 @@ import { RecentSales } from "./SaleDetail";
 import { ActionDialog, Choice } from "./WorkControls";
 import { beijingDate, validDate } from "./business-time";
 import { addDevices, lineProfit, money, saleLookup, saleRequest, saleTotals, validPrice, type SaleLine as Line, type SaleHeader as Header } from "./sale-entry";
-import { SalePicker } from "./sale-picker";
+import { StockPicker } from "./StockPicker";
 
 function ConfigEditor({ line, close, apply }: { line: Line; close: () => void; apply: (change?: Line["change"]) => void }) {
   const { ram: originalRam, storage: originalStorage } = line.item;
@@ -220,7 +220,7 @@ function SaleEditor({ initial, desk, seeded }: { initial: SaleDesk; desk?: SaleD
       <label>整单备注<input value={header.remark} onChange={event => updateHeader({ remark: event.target.value })} placeholder="选填" /></label>
     </div>
     {desk && !channels.length && <div className="sale-undo">当前没有启用的销售渠道<IntentLink className="work-tool" href={entryHref("channels")}>新增销售渠道</IntentLink></div>}
-    <SalePicker key={round} suggestions={seeded ? undefined : desk} warehouses={desk?.warehouses ?? initial.warehouses} selected={selected}
+    <StockPicker key={round} suggestions={seeded ? undefined : desk} warehouses={desk?.warehouses ?? initial.warehouses} selected={selected}
       onPending={delta => setPending(count => count + delta)} add={items => {
         setLines(current => addDevices(current, items));
         setRemoved(undefined);

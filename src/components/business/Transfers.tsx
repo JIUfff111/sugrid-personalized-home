@@ -7,11 +7,11 @@ import { useSession } from "../original-home/SessionProvider";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { detailAddress } from "../original-home/work-pages";
-import { ListSearch } from "./ListTools";
+import { ListPages, ListSearch } from "./ListTools";
 import { ActionDialog } from "./WorkControls";
 import { RequestState, Submit, useInventoryWrite, WriteError } from "./InventoryRequest";
 import { availableActions, inventoryPermissions, nextStatus, stages } from "./inventory-operations";
-import { NewTransfer, TransferPages } from "./TransferForm";
+import { NewTransfer } from "./TransferForm";
 
 const statuses = Object.keys(stages) as TransferStatus[];
 const progress: TransferStatus[] = ["pending", "approved", "in_transit", "completed"];
@@ -143,7 +143,7 @@ export function Transfers() {
           <span>{stages[row.status]}<ChevronRight size={16} /></span>
         </button>)}
       </div>
-      <TransferPages data={data} turn={value => navigate({ page: String(value) })} />
+      <ListPages data={data} turn={value => navigate({ page: String(value) })} />
     </> : <div className="work-empty" role="status">{search || status !== "all" ? <>
       没有符合条件的调拨单<button onClick={() => navigate({ search: "", status: "" })}>清空筛选</button>
     </> : "暂无调拨单"}</div>}

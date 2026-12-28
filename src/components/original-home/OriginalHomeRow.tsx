@@ -205,7 +205,8 @@ export default function OriginalHomeRow({ children }: { children: ReactNode }) {
       return;
     }
     if (!canOpen(key)) return;
-    const href = key === "pending" ? entryHref(key, { recordId: orderId || "" }) : resume(key, warehouse);
+    const href = key === "pending" ? entryHref(key, { recordId: orderId || "" })
+      : key === "returns" ? entryHref(key, { status: "returning" }) : resume(key, warehouse);
     router.push(href, { scroll: false });
   };
 

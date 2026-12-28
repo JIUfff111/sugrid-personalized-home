@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import db from "@/lib/db";
-import { conflict, invalid, missing, mutate, pageOf, text } from "./common";
+import { conflict, invalid, missing, mutate, pageOf, text } from "@/lib/trade";
 import type { SalesChannel, SalesChannels } from "./types";
 
 const columns = `id, channelName, COALESCE(channelType,'') AS channelType, COALESCE(contactInfo,'') AS contactInfo,
@@ -38,7 +38,7 @@ export const newVersion = `MAX(strftime('%Y-%m-%d %H:%M:%f','now'),
   COALESCE(strftime('%Y-%m-%d %H:%M:%f',updatedAt,'+0.001 seconds'),''))`;
 
 export function changeChannel(actor: string, method: "POST" | "PATCH" | "DELETE", input: unknown): SalesChannel {
-  return mutate(actor, `channel:${method}`, input, body => {
+  return mutate(actor, `sales:channel:${method}`, input, body => {
     const previous = method === "POST" ? undefined : channel(text(body.id));
     if (previous && previous.updatedAt !== body.expectedUpdatedAt) conflict("渠道已更新，请重新核对");
     if (previous && method === "DELETE") {

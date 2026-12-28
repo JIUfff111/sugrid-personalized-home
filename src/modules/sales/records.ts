@@ -1,5 +1,5 @@
 import db from "@/lib/db";
-import { date, describe, displayTime, invalid, missing, object, pageOf, parse, sum, text, type Data } from "./common";
+import { date, describe, displayTime, invalid, missing, object, pageOf, parse, sum, text, type Data } from "@/lib/trade";
 import type { SalesMachine, SalesOrder, SalesRecords, SalesSummary, SaleWarehouse } from "./types";
 
 type RecordRow = Omit<SalesOrder, keyof SalesSummary | "items"> & { items: string; createdAt: string; totalQuantity: number };

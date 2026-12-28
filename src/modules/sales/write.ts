@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import db from "@/lib/db";
 import { newVersion } from "./channels";
-import { conflict, date, invalid, mutate, object, sum, text, timestamp } from "./common";
-import { blocked, stockById, type Stock } from "./lookup";
+import { conflict, date, invalid, mutate, object, sum, text, timestamp } from "@/lib/trade";
+import { blocked, stockById, type Stock } from "@/modules/inventory/candidates";
 import type { SaleReceipt, SalesMachine } from "./types";
 
 function nextRecordNo(day: string) {
@@ -82,7 +82,7 @@ function closeRegistration(row: Stock, actor: string, id: string, now: string) {
 }
 
 export function createSale(actor: string, input: unknown): SaleReceipt {
-  return mutate(actor, "create", input, body => {
+  return mutate(actor, "sales:create", input, body => {
     const saleOrderNo = text(body.saleOrderNo);
     const channelId = text(body.saleChannelId);
     const saleDate = date(text(body.saleDate));

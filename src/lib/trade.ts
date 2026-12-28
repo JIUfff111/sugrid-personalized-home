@@ -31,16 +31,16 @@ export function missing(message: string): never {
 
 export function mutate<T>(actorId: string, action: string, payload: unknown, execute: (input: Data) => T) {
   if (!object(payload)) invalid("请求内容无效");
-  return runOperation({ actorId, action: `sales:${action}`, operationId: payload.operationId, payload, authorize() {
+  return runOperation({ actorId, action, operationId: payload.operationId, payload, authorize() {
     const active = db.prepare("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND status = 'active'").get(actorId);
-    if (!active) throw new AuthError("FORBIDDEN", "当前账号无权办理销售业务");
+    if (!active) throw new AuthError("FORBIDDEN", "当前账号无权办理此业务");
   } }, () => execute(payload));
 }
 
-export function date(value: string) {
+export function date(value: string, label = "销售日期") {
   const parsed = new Date(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(+parsed) || parsed.toISOString().slice(0, 10) !== value) {
-    invalid("请输入有效的销售日期");
+    invalid(`请输入有效的${label}`);
   }
   return value;
 }

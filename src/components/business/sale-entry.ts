@@ -69,10 +69,10 @@ export function saleRequest(header: SaleHeader, lines: SaleLine[], expectedChann
   };
 }
 
-export function saleLookup(field: "sn" | "inventoryId", values: string[], lookup = true) {
+export function saleLookup(field: "sn" | "inventoryId", values: string[], lookup = true, endpoint = "/api/sales") {
   const query = new URLSearchParams();
   if (lookup) query.set("lookup", "1");
   if (!values.length) query.set("limit", "4");
   for (const value of values) query.append(field, value);
-  return `/api/sales?${query}`;
+  return `${endpoint}${endpoint.includes("?") ? "&" : "?"}${query}`;
 }

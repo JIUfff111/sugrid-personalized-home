@@ -2,7 +2,7 @@
 // affected endpoint so resuming a page also invalidates its previous response.
 const sales = ["/api/sales", "/api/sales-channels", "/api/sales/records"];
 const inventory = [
-  ...sales, "/api/dashboard", "/api/alerts", "/api/inventory", "/api/inventory/edit",
+  ...sales, "/api/returns", "/api/dashboard", "/api/alerts", "/api/inventory", "/api/inventory/edit",
   "/api/inventory/status-definitions", "/api/purchase-orders", "/api/transfers",
 ];
 const revisions = new Map<string, number>();

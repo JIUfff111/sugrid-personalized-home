@@ -28,21 +28,3 @@ export const salesLedger = [
     items: [sold("SC-1081", "5,880"), sold("SC-1268", "5,100")],
   },
 ].sort((a, b) => b.date.localeCompare(a.date));
-
-export const returnLedger = [
-  {
-    number: "TG-1225-03", date: "2026-12-25", supplier: "云海电子", amount: "6,800", status: "退货中", reason: "规格不符",
-    items: [
-      { model: "Xiaomi 15 Pro", sn: "XM15WH1215", order: "CG-1215-06", price: "3,400" },
-      { model: "Xiaomi 15 Pro", sn: "XM15WH1216", order: "CG-1215-06", price: "3,400" },
-    ],
-  },
-  {
-    number: "TG-1223-02", date: "2026-12-23", supplier: "远景数码", amount: "5,400", status: "退货中", reason: "质量问题",
-    items: [{ model: "MacBook Air 13", sn: "MA13SL18002", order: "CG-1218-02", price: "5,400" }],
-  },
-  {
-    number: "TG-1212-01", date: "2026-12-12", supplier: "恒信科技", amount: "3,180", status: "已完成", reason: "多余库存",
-    items: [{ model: "iPad Air 11", sn: "IPA11M1207", order: "CG-1207-01", price: "3,180" }],
-  },
-];

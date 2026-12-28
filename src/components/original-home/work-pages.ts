@@ -57,8 +57,9 @@ function resumePage(page: WorkPage) {
     params.delete("review");
   } else if (page.entry === "sale") {
     params.delete("history");
-  } else if (page.entry === "records") {
+  } else if (page.entry === "records" || page.entry === "returns") {
     params.delete("recordId");
+    if (page.entry === "returns" && !page.dirty) params.delete("inventoryId");
   } else if (page.entry === "history") {
     params.delete("inventoryId");
   }

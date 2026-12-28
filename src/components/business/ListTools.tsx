@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { useWorkPages } from "../original-home/WorkPages";
 import { inventoryScope, type InventoryChange } from "./inventory-view";
@@ -20,6 +20,15 @@ export function updateInventoryFilters(changes: InventoryChange) {
     else if (value) url.searchParams.set(name, value);
   }
   if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+}
+
+export function ListPages({ data, turn }: { data: { page: number; totalPages: number; total: number }; turn: (value: number) => void }) {
+  return <div className="stock-pages">
+    <span>共 {data.total} 条</span>
+    <button className="icon-button" aria-label="上一页" disabled={data.page <= 1} onClick={() => turn(data.page - 1)}><ChevronLeft size={16} /></button>
+    <span>{data.page} / {data.totalPages || 1}</span>
+    <button className="icon-button" aria-label="下一页" disabled={data.page >= data.totalPages} onClick={() => turn(data.page + 1)}><ChevronRight size={16} /></button>
+  </div>;
 }
 
 export function ListSearch({ value, placeholder, change, pasteBatch, clearLabel = "清空筛选" }: {

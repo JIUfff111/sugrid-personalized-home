@@ -3,7 +3,7 @@ import db from "@/lib/db";
 import { OperationError } from "@/lib/operation";
 import { timelineMovements, timelineOrder } from "@/modules/inventory/events";
 import { newVersion } from "./channels";
-import { conflict, invalid, mutate, object, parse, text, timestamp, type Data } from "./common";
+import { conflict, invalid, mutate, object, parse, text, timestamp, type Data } from "@/lib/trade";
 import { saleById } from "./records";
 import type { SaleReceipt, SalesDetail } from "./types";
 
@@ -91,7 +91,7 @@ export function detail(id: string): SalesDetail {
 }
 
 export function cancelSale(actor: string, input: unknown): SaleReceipt {
-  return mutate(actor, "cancel", input, body => {
+  return mutate(actor, "sales:cancel", input, body => {
     const id = text(body.id);
     const reason = text(body.reason);
     if (!id || body.action !== "cancel") invalid("请指定要撤销的销售单");

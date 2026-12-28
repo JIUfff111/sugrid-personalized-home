@@ -1,9 +1,9 @@
 import { detail } from "@/modules/sales/cancel";
 import { records } from "@/modules/sales/records";
-import { salesResponse } from "../response";
+import { adminResponse } from "@/lib/admin-response";
 
 export async function GET(request: Request) {
-  return salesResponse(() => {
+  return adminResponse(() => {
     const params = new URL(request.url).searchParams;
     const id = params.get("id")?.trim();
     if (id) return detail(id);
