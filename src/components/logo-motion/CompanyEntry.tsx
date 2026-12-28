@@ -86,7 +86,7 @@ export function CompanyEntry({ phase, onPhase, forceMotion = false, register }: 
   const origin = useRef<HTMLDivElement>(null);
   const center = useRef<HTMLDivElement>(null);
   const artwork = useRef<HTMLDivElement>(null);
-  const glint = useRef<HTMLElement>(null);
+  const glint = useRef<HTMLDivElement>(null);
   const startBox = useRef<DOMRect | null>(null);
   const inMotion = phase !== "login" && phase !== "home";
 
@@ -136,7 +136,7 @@ export function CompanyEntry({ phase, onPhase, forceMotion = false, register }: 
         glint.current?.style.setProperty("--entry-glint", `${(event.clientX / innerWidth - .5) * 32}vw`);
       } : undefined}>
         {phase !== "home" && <>
-          <div className="entry-light" aria-hidden="true"><div className="entry-field"><OrbitField/><i ref={glint} /></div></div>
+          <OrbitField glint={glint} />
           <div className="entry-center" ref={center} aria-hidden="true" />
         </>}
         <div className="entry-grid">
