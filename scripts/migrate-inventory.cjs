@@ -8,6 +8,7 @@ const { matchesCatalogModel } = require('./sku-catalog/config-variant-aliases.cj
 const { fields: optionFields } = require('./sku-catalog/manual-options.cjs');
 const { storedOptions } = require('./sku-catalog/normalize-options.cjs');
 
+const minimumVersion = 36;
 const targetVersion = 45;
 const tableIntroduced = {
   operation_receipts: 45,
@@ -34,7 +35,7 @@ function verifyDatabase(db) {
   const versions = db.prepare('SELECT version FROM schema_migrations ORDER BY version').pluck().all();
   const version = versions.at(-1);
   // Production skipped 29–31. A maximum version alone cannot prove a complete upgrade history.
-  if (!Number.isInteger(version) || version < 36 || version > targetVersion || versions.length !== version - 3 ||
+  if (!Number.isInteger(version) || version < minimumVersion || version > targetVersion || versions.length !== version - 3 ||
       versions.some((value, index) => value !== (index < 28 ? index + 1 : index + 4))) {
     throw new MigrationError('数据库版本不受支持或迁移历史不完整');
   }
@@ -164,6 +165,36 @@ function upgrade(snapshot, candidate) {
   }
 }
 
+// The Windows updater stops the application and supplies its own private online backup.
+// Only replace that staged file, and only after the same reconciliation as a manual migration.
+function upgradeStagedDatabase(file) {
+  if (!file || !path.isAbsolute(file) || !/^inventory\.migrating-[0-9-]{1,80}\.db$/.test(path.basename(file))) {
+    throw new MigrationError('需要更新服务生成的数据库副本路径');
+  }
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size < 100) throw new MigrationError('数据库副本无效');
+
+  // Reading a WAL-mode backup during the host's inspection can leave empty sidecars.
+  const snapshot = new Database(file, { fileMustExist: true });
+  try {
+    if (snapshot.pragma('journal_mode = DELETE', { simple: true }) !== 'delete') {
+      throw new MigrationError('无法关闭副本的 WAL 模式');
+    }
+  } finally {
+    snapshot.close();
+  }
+  const staging = fs.mkdtempSync(path.join(path.dirname(file), '.inventory-migration-'));
+  const candidate = path.join(staging, 'candidate.db');
+  try {
+    const report = upgrade(file, candidate);
+    fs.renameSync(candidate, file);
+    return report;
+  } finally {
+    for (const suffix of sqliteSuffixes) fs.rmSync(candidate + suffix, { force: true });
+    fs.rmdirSync(staging);
+  }
+}
+
 async function migrateInventory(source, target, { backup = false } = {}) {
   if (!source || !target || !path.isAbsolute(source) || !path.isAbsolute(target)) {
     throw new MigrationError('请提供源库和目标库的绝对路径');
@@ -229,4 +260,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { migrateInventory };
+module.exports = { migrateInventory, upgradeStagedDatabase, minimumVersion, targetVersion };

@@ -286,6 +286,54 @@ test('catalog reconciliation rejects a loss of options even when the model and r
   assert.equal(fs.existsSync(target), false);
 });
 
+function runHostMigration(file) {
+  return execFileSync(process.execPath, [path.resolve(__dirname, '../scripts/init-db.js')], {
+    env: { ...process.env, INVENTORY_DB_PATH: file, INVENTORY_TEST_MODE: '0' },
+    encoding: 'utf8', stdio: 'pipe', windowsHide: true,
+  });
+}
+
+test('Windows host upgrades only its staged WAL backup and can repeat after a lost response', t => {
+  const { source } = files(t);
+  const staged = path.join(path.dirname(source), 'inventory.migrating-123-456.db');
+  const db = fixture(source);
+  revertPurchaseExtensions(db);
+  db.pragma('journal_mode = WAL');
+  db.close();
+  const original = fs.readFileSync(source);
+  fs.copyFileSync(source, staged);
+  assert.match(runHostMigration(staged), /44 → 45/);
+  assert.match(runHostMigration(staged), /45 → 45/);
+  assert.deepEqual(fs.readFileSync(source), original);
+  const result = new Database(staged, { readonly: true, fileMustExist: true });
+  try {
+    assert.equal(result.pragma('journal_mode', { simple: true }), 'delete');
+    assert.deepEqual(result.prepare('SELECT id, totalAmount, revision FROM purchase_orders').all(),
+      [{ id: 'order', totalAmount: 200.25, revision: 1 }]);
+    assert.equal(result.prepare('SELECT count(*) FROM inventory_movements').pluck().get(), 1);
+  } finally { result.close(); }
+});
+
+test('Windows migration fails closed on live paths, missing snapshots, hard links and inconsistent schemas', t => {
+  const { source } = files(t);
+  const live = path.join(path.dirname(source), 'inventory.db');
+  const staged = path.join(path.dirname(source), 'inventory.migrating-123-456.db');
+  const db = fixture(live);
+  db.exec('DELETE FROM schema_migrations WHERE version=37');
+  db.close();
+  const original = fs.readFileSync(live);
+  assert.throws(() => runHostMigration(live));
+  assert.throws(() => runHostMigration(staged));
+  assert.equal(fs.existsSync(staged), false);
+  fs.linkSync(live, staged);
+  assert.throws(() => runHostMigration(staged));
+  fs.unlinkSync(staged);
+  fs.copyFileSync(live, staged);
+  assert.throws(() => runHostMigration(staged));
+  assert.deepEqual(fs.readFileSync(live), original);
+  assert.deepEqual(fs.readFileSync(staged), original);
+});
+
 test('invalid paths, unknown versions, missing tables, broken links and sidecar collisions do not publish', async t => {
   const { source, target } = files(t);
   await assert.rejects(migrateInventory(source, target));
