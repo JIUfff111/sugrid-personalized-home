@@ -31,6 +31,10 @@ export function channelsChanged() {
   invalidate(sales);
 }
 
+export function accountsChanged() {
+  invalidate(["/api/users", "/api/alerts", "/api/purchase-catalog", "/api/rentals", "/api/account/sessions"]);
+}
+
 export function warehousesChanged() {
-  invalidate([...inventory, "/api/warehouses", "/api/warehouses/management", "/api/purchase-catalog"]);
+  invalidate([...inventory, "/api/warehouses", "/api/warehouses/management", "/api/purchase-catalog", "/api/users"]);
 }

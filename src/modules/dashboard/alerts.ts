@@ -68,7 +68,7 @@ export function alerts(user: AuthUser, now = new Date()): AlertsData {
     });
     if (users) items.push({
       id: "users:pending", kind: "users", level: "warning", title: "有新账号待审核",
-      detail: `当前有 ${users} 个注册账号等待管理员审核`, href: "/settings/users",
+      detail: `当前有 ${users} 个注册账号等待管理员审核`, href: "/settings/users?status=pending",
     });
     return { items: items.concat(dueRentals(db, today).map(rentalAlert), unpaidRentals(db, today).map(collectionAlert)) };
   })();

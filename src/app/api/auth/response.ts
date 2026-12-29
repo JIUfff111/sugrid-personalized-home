@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authErrorResponse } from "@/lib/auth";
 import { errorResponse, ErrorCode, successResponse } from "@/lib/api-helpers";
+import { OperationError } from "@/lib/operation";
 import { UsernameTaken } from "@/modules/auth/accounts";
 import { UserValidationError } from "@/modules/auth/identity";
 
@@ -19,6 +20,9 @@ export function authSuccess<T>(data: T, status = 200) {
 }
 
 export function authFailure(error: unknown) {
+  if (error instanceof OperationError) {
+    return NextResponse.json(errorResponse(error.code, error.message, error.details), { status: error.status, headers });
+  }
   if (error instanceof UserValidationError) {
     return NextResponse.json(errorResponse(ErrorCode.VALIDATION_ERROR, error.message), { status: 400, headers });
   }

@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
+import { signOutDevices } from "@/modules/auth/profile";
+import { accountAction } from "../action";
 import { accountSessions, SESSION_COOKIE } from "@/modules/auth/sessions";
 import { authFailure, authSuccess } from "../../auth/response";
 
@@ -11,4 +13,8 @@ export async function GET() {
   } catch (error) {
     return authFailure(error);
   }
+}
+
+export async function DELETE(request: Request) {
+  return accountAction(request, signOutDevices);
 }

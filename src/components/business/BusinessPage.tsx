@@ -31,7 +31,7 @@ function WorkContent({ entry }: { entry: EntryKey }) {
 export function PageContent() {
   const { user, testMode } = useSession();
   const { page } = usePageRoute();
-  const connected = ["account", "inventory", "devices", "history", "analysis", "transfer", "purchase", "orders", "pending", "suppliers", "sku", "print",
+  const connected = ["account", "users", "inventory", "devices", "history", "analysis", "transfer", "purchase", "orders", "pending", "suppliers", "sku", "print",
     "sale", "records", "returns", "rental", "service", "serviceStock", "channels", "warehouses"].includes(page.entry);
   const preview = !connected && testMode && user?.role === "admin";
   return (

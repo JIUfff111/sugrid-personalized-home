@@ -53,9 +53,39 @@ export function createSession(userId: string, device: Device) {
   return token;
 }
 
+export function releaseEdits(userId: string, category?: string) {
+  const filter = category ? " AND workbookId IN (SELECT id FROM workbooks WHERE category = ?)" : "";
+  const args = category ? [userId, category] : [userId];
+  db.prepare(`DELETE FROM workbook_edit_leases WHERE userId = ?${filter}`).run(...args);
+  db.prepare(`DELETE FROM workbook_cell_leases WHERE userId = ?${filter}`).run(...args);
+}
+
+// A revoked session cannot keep either a cell or a workbook reserved.
+export function revokeLogins(userId: string, scope: { only?: string; except?: string } = {}) {
+  const now = new Date().toISOString();
+  const condition = scope.only ? " AND id = ?" : scope.except ? " AND id <> ?" : "";
+  const id = scope.only || scope.except;
+  const revoked = db.prepare(`UPDATE sessions SET revokedAt = ? WHERE userId = ? AND revokedAt IS NULL
+    AND expiresAt > ?${condition}`).run(now, userId, now, ...(id ? [id] : []));
+  if (id) {
+    const valid = "SELECT id FROM sessions WHERE userId = ? AND revokedAt IS NULL AND expiresAt > ?";
+    db.prepare(`DELETE FROM workbook_edit_leases WHERE userId = ? AND sessionId NOT IN (${valid})`).run(userId, userId, now);
+    db.prepare(`DELETE FROM workbook_cell_leases WHERE userId = ? AND sessionId NOT IN (${valid})`).run(userId, userId, now);
+  } else releaseEdits(userId);
+  return revoked.changes;
+}
+
+export function activeSession(token: string) {
+  return db.prepare<[string, string], { id: string; userId: string }>(
+    "SELECT id, userId FROM sessions WHERE tokenHash = ? AND revokedAt IS NULL AND expiresAt > ?",
+  ).get(tokenHash(token), new Date().toISOString());
+}
+
 export function revokeSession(token: string) {
-  db.prepare("UPDATE sessions SET revokedAt = ? WHERE tokenHash = ? AND revokedAt IS NULL")
-    .run(new Date().toISOString(), tokenHash(token));
+  db.transaction(() => {
+    const row = activeSession(token);
+    if (row) revokeLogins(row.userId, { only: row.id });
+  }).immediate();
 }
 
 export function sessionUser(token: string) {

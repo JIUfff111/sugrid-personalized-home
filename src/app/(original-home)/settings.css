@@ -16,6 +16,17 @@
   gap: 4px 18px;
   justify-content: flex-end;
 }
+.member-identity { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.member-identity small, .settings-notice { color: var(--content-muted); font-size: 13px; }
+.settings-notice { padding: 10px var(--gutter); background: var(--content-hover); }
+.settings-users { flex-wrap: wrap; }
+.account-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)) auto; gap: 12px; padding: 0 var(--gutter) 12px; }
+.settings-roles :is(td:first-child, td:nth-child(3)) { max-width: 250px; overflow-wrap: anywhere; }
+.settings-roles :is(td:nth-child(2), td:nth-child(4)) { white-space: nowrap; }
+.settings-roles a.work-tool { display: inline-flex; }
+.settings-roles a.work-tool::after { display: none; }
+.settings-grant.desk-wide .desk-choice { flex: 1; }
+.settings-grant.desk-wide > label { white-space: nowrap; }
 .settings-review { display: grid; gap: 16px; }
 .settings-list li { gap: 16px; padding: 17px var(--gutter); border-top: 1px solid var(--content-rule); }
 .settings-list li > svg { color: var(--content-icon); flex: none; stroke-width: 1.6; }
@@ -162,6 +173,12 @@
   .settings-grid table { min-width: 914px; }
 }
 @media (max-width: 540px) {
+  .account-filters { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .settings-grant.desk-wide { gap: 8px; font-size: 13px; }
+  .settings-grant.desk-wide .desk-choice > button { padding-inline: 9px; }
+  .settings-users .work-tabs > button { font-size: 13px; }
+  .settings-users .work-action { padding-inline: 12px; }
+  .settings-account .settings-missing:nth-child(3) { flex: 1 1 100%; border: 0; padding: 0; }
   .settings-list li > .desk-actions { width: 100%; justify-content: flex-end; }
   .settings-list li > .desk-actions .desk-note { margin-right: auto; }
   .settings-roles td:last-child { width: 110px; }

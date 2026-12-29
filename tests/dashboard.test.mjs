@@ -208,7 +208,7 @@ test("alerts group approvals and rental due dates, preserve service and legacy o
   assert.match(items[0].title, /SF1.*待备货/);
   assert.match(items[0].detail, /2026-10-31 00:00:00/);
   assert.match(items[1].detail, /2 条调拨/);
-  assert.equal(items[2].href, "/settings/users");
+  assert.equal(items[2].href, "/settings/users?status=pending");
   assert.equal(items[3].href, "/rental?orderKey=order%3Arunning");
   assert.match(items[3].detail, /逾期 1 台 · 今日到期 1 台 · 3 天内到期 1 台 · 最早到期 2026-10-31/);
   assert.equal(items[4].href, "/rental?orderKey=legacy%3Alegacy");

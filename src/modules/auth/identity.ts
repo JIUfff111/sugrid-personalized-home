@@ -16,14 +16,19 @@ function credentials(input: unknown) {
   return { username: username.trim(), password, realName };
 }
 
-export async function register(input: unknown) {
+export function registrationFields(input: unknown) {
   const { username, password, realName } = credentials(input);
   if (!/^[\p{L}\p{N}_.-]{3,64}$/u.test(username)) throw new UserValidationError("账号需为 3–64 位字母、数字或 ._-");
   if (password.length < 8) throw new UserValidationError("密码需为 8–200 个字符");
   if (realName != null && (typeof realName !== "string" || realName.trim().length > 80)) {
     throw new UserValidationError("姓名需为 80 个字符以内的文字");
   }
-  return createPendingAccount(username, realName?.trim() ?? "", await hashPassword(password));
+  return { username, realName: realName?.trim() ?? "", password };
+}
+
+export async function register(input: unknown) {
+  const { username, realName, password } = registrationFields(input);
+  return createPendingAccount(username, realName, await hashPassword(password));
 }
 
 export async function signIn(input: unknown, device: ReturnType<typeof requestDevice>) {

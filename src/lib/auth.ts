@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE, sessionUser } from "@/modules/auth/sessions";
+import { publicUser } from "@/modules/auth/accounts";
+import { activeSession, SESSION_COOKIE, sessionUser } from "@/modules/auth/sessions";
 import { errorResponse } from "./api-helpers";
 import db from "./db";
 import type { WorkbookPermissions } from "./workbook-access";
@@ -56,6 +57,28 @@ export async function requireUser() {
 export async function requireRole(...roles: UserRole[]) {
   const user = await requireUser();
   if (roles.length && !roles.includes(user.role)) throw new AuthError("FORBIDDEN", "没有执行此操作的权限");
+  return user;
+}
+
+export type Login = { id: string; userId: string };
+
+export async function requireLogin() {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const login = token && activeSession(token);
+  if (!login) throw new AuthError("UNAUTHORIZED", "登录已失效，请重新登录");
+  return login;
+}
+
+// Re-read session and grants inside the transaction, after any asynchronous work.
+export function loginUser(login: Login, role?: UserRole) {
+  const active = db.prepare(`UPDATE sessions SET lastSeenAt = ? WHERE id = ? AND userId = ?
+    AND revokedAt IS NULL AND expiresAt > ?`);
+  const now = new Date().toISOString();
+  const user = publicUser(login.userId);
+  if (user?.status !== "active" || !USER_ROLES.includes(user.role) || !active.run(now, login.id, login.userId, now).changes) {
+    throw new AuthError("UNAUTHORIZED", "登录已失效，请重新登录");
+  }
+  if (role && role !== user.role) throw new AuthError("FORBIDDEN", "没有执行此操作的权限");
   return user;
 }
 
