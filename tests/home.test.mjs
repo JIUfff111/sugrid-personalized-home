@@ -5,7 +5,7 @@ import { entries, entryHref, resolveEntry, groups, shortcuts, alerts, workTarget
 import { applyReceipt, bindDraft, detailAddress, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
-import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/components/business/stock-columns.ts";
+import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/modules/inventory/columns.ts";
 
 test("sticky work tabs keep contrasting ink over the sheet in both scroll directions", () => {
   assert.deepEqual(mastAppearance(0, true, true), { light: false, opacity: 0 });
@@ -38,6 +38,15 @@ test("one list keeps all inventory conditions and the purchase list stays separa
   assert.equal(workTarget("/inventory?view=transfers").id, "transfer");
   assert.equal(workTarget("/inventory?tab=history").id, "history");
   assert.equal(workTarget("//example.com/orders"), undefined);
+});
+
+test("a movement link keeps its single-device scope when returning from a related document", () => {
+  for (const path of ["/inventory/movements?inventoryId=inv-a", "/inventory?view=movements&inventoryId=inv-a", "/inventory?tab=history&machineId=inv-a"]) {
+    const report = workTarget(path);
+    const state = visitPage(visitPage(restorePages([]), report), workTarget("/rental?rentalId=lease-1"));
+    assert.equal(report.entry, "history");
+    assert.equal(state.pages.find(row => row.entry === "history").href, path);
+  }
 });
 
 test("following inventory and purchase links replaces the detail ID while retaining both lists", () => {

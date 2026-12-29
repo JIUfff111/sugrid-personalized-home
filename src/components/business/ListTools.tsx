@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, Search, X } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
+import { resolveEntry } from "../original-home/home-entries";
 import { useWorkPages } from "../original-home/WorkPages";
 import { inventoryScope, type InventoryChange } from "./inventory-view";
 
@@ -10,10 +11,14 @@ export function updateInventoryFilters(changes: InventoryChange) {
   if (url.pathname === "/inventory" && !url.searchParams.has("status")) {
     url.searchParams.set("status", inventoryScope(url.searchParams).status);
   }
-  url.searchParams.delete("inventoryId");
+  // In the movement report the device is a filter, not a transient detail.
+  if ("machineId" in changes || resolveEntry(url.pathname, url.searchParams) !== "history") {
+    url.searchParams.delete("inventoryId");
+  }
   if ("warehouseId" in changes || "dimension" in changes) url.searchParams.delete("group");
+  if ("warehouseId" in changes || "dimension" in changes || "group" in changes) url.searchParams.delete("reportPage");
   if ("warehouseId" in changes || "brand" in changes) url.searchParams.delete("model");
-  if (!("page" in changes || "dimension" in changes || "metric" in changes || "group" in changes)) url.searchParams.delete("page");
+  if (!("page" in changes || "reportPage" in changes || "dimension" in changes || "metric" in changes || "group" in changes)) url.searchParams.delete("page");
   for (const [name, value] of Object.entries(changes)) {
     url.searchParams.delete(name);
     if (Array.isArray(value)) value.forEach(option => url.searchParams.append(name, option));

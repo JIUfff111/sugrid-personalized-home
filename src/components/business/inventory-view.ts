@@ -22,7 +22,7 @@ export const conditions = {
 };
 export type Field = keyof typeof conditions;
 export const fields = Object.keys(conditions) as Field[];
-export type InventoryChange = Partial<Record<Field | "search" | "business" | "configSearch" | "dimension" | "metric" | "group" | "page" | "pageSize" | "order" | "movementType" | "actor" | "dateFrom" | "dateTo", string>> & {
+export type InventoryChange = Partial<Record<Field | "search" | "business" | "configSearch" | "dimension" | "metric" | "group" | "page" | "pageSize" | "order" | "movementType" | "actor" | "actorId" | "machineId" | "reportPage" | "dateFrom" | "dateTo", string>> & {
   customStatusId?: string[]; sn?: string[];
 };
 
@@ -84,7 +84,7 @@ export function inventoryScope(params: URLSearchParams, all = false) {
 export type InventoryScope = ReturnType<typeof inventoryScope>;
 
 // Only list filters participate in a query. A detail link must leave the underlying list intact.
-export function inventoryRequest(scope: InventoryScope, pagination?: URLSearchParams) {
+export function inventoryParams(scope: InventoryScope, pagination?: URLSearchParams) {
   const query = new URLSearchParams({ status: scope.status });
   for (const field of fields) if (scope.active[field]) query.set(field, scope.active[field]);
   for (const sn of scope.serials) query.append("sn", sn);
@@ -99,7 +99,18 @@ export function inventoryRequest(scope: InventoryScope, pagination?: URLSearchPa
     const value = pagination?.get(name);
     if (value) query.set(name, value);
   }
-  return `/api/inventory?${query}`;
+  return query;
+}
+
+export function inventoryRequest(scope: InventoryScope, pagination?: URLSearchParams) {
+  return `/api/inventory?${inventoryParams(scope, pagination)}`;
+}
+
+export function reportParams(scope: InventoryScope, params: URLSearchParams) {
+  const query = inventoryParams(scope);
+  const order = params.get("order");
+  if (order) query.set("order", order);
+  return query;
 }
 
 export function batchRequest(text: string, warehouseId: string) {
@@ -153,7 +164,7 @@ export function matchDevices(records: Device[], scope: InventoryScope) {
 // The list, report and machine detail all share a single URL scope, including repeated SN and custom status fields.
 export function inventoryHref(params: URLSearchParams, options: { status?: Place; inventoryId?: string; analysis?: boolean; history?: boolean } = {}) {
   const next = new URLSearchParams(params);
-  for (const key of ["inventoryId", "dimension", "metric", "group", "tab", "view"]) next.delete(key);
+  for (const key of ["inventoryId", "dimension", "metric", "group", "reportPage", "tab", "view"]) next.delete(key);
   if (options.status) {
     next.set("status", options.status);
     next.delete("destination");

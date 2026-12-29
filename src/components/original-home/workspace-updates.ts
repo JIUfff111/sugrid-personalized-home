@@ -3,6 +3,7 @@
 const sales = ["/api/sales", "/api/sales-channels", "/api/sales/records"];
 const inventory = [
   ...sales, "/api/returns", "/api/after-sales", "/api/rentals", "/api/dashboard", "/api/alerts", "/api/inventory", "/api/inventory/edit",
+  "/api/inventory/analysis", "/api/inventory/movements",
   "/api/inventory/status-definitions", "/api/purchase-orders", "/api/transfers",
 ];
 const revisions = new Map<string, number>();

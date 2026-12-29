@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  batchRequest, changeSelection, inventoryCapability, inventoryRequest, inventoryScope, lookupBatch, mergeSerials,
+  batchRequest, changeSelection, inventoryCapability, inventoryRequest, inventoryScope, lookupBatch, mergeSerials, reportParams,
 } from "../src/components/business/inventory-view.ts";
-import { columnLayout, defaultSettings, restoreColumns, visibleColumns } from "../src/components/business/stock-columns.ts";
+import { columnLayout, defaultSettings, restoreColumns, visibleColumns } from "../src/modules/inventory/columns.ts";
+
+test("analysis and export preserve list constraints without paging or active dialog state", () => {
+  const params = new URLSearchParams("warehouseId=a&status=all&sn=A&sn=B&customStatusId=one&customStatusId=two&order=cost-asc&page=4&pageSize=50&inventoryId=z&reportPage=2&group=old");
+  const query = reportParams(inventoryScope(params), params);
+  assert.deepEqual(query.getAll("sn"), ["A","B"]);
+  assert.deepEqual(query.getAll("customStatusId"), ["one","two"]);
+  for (const key of ["warehouseId","status","order"]) assert.equal(query.get(key), params.get(key));
+  for (const key of ["page","pageSize","inventoryId","reportPage","group"]) assert.equal(query.has(key), false);
+});
 
 const requestParams = path => new URL(path, "http://localhost").searchParams;
 

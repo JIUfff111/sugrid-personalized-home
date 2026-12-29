@@ -56,6 +56,12 @@ export function fixture(t) {
     actor = user;
     const api = load(`@/app/api/${route.split("?")[0]}/route`);
     const result = await api[method](new Request(`http://localhost/api/${route}`, { method, body: JSON.stringify(body) }));
+    if (result.headers.get("Content-Type")?.startsWith("text/csv")) {
+      assert.equal(result.status, expected);
+      assert.equal(result.headers.get("cache-control"), "no-store");
+      assert.match(result.headers.get("content-disposition"), /attachment.*csv/);
+      return result.text();
+    }
     const response = await result.json();
     assert.equal(result.status, expected, `${method} ${route} ${JSON.stringify(response)}`);
     assert.equal(result.headers.get("cache-control"), "no-store");

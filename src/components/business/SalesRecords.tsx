@@ -1,3 +1,4 @@
+import { downloadCsv } from "@/lib/workspace-api";
 import { ChevronLeft, ChevronRight, Download, Plus, RotateCcw } from "lucide-react";
 import { usePageRoute } from "../original-home/page-route";
 import { useWorkPages } from "../original-home/WorkPages";
@@ -51,18 +52,7 @@ export function SalesRecords() {
     setExporting(true);
     setExportError("");
     try {
-      const response = await fetch(`/api/sales/records?${query}&format=csv`, { cache: "no-store" });
-      if (response.status === 401) window.dispatchEvent(new Event("auth-session-invalid"));
-      if (!response.ok || !response.headers.get("Content-Type")?.includes("text/csv")) {
-        const result = await response.json().catch(() => null);
-        throw new Error(result?.error?.message || "导出失败，请重试");
-      }
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `销售${machines ? "明细" : "订单"}-${beijingDate()}.csv`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      await downloadCsv(`/api/sales/records?${query}&format=csv`, `销售${machines ? "明细" : "订单"}-${beijingDate()}.csv`);
       setReport(undefined);
     } catch (error) {
       setExportError(error instanceof Error ? error.message : "导出失败，请重试");

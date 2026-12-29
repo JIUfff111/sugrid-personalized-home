@@ -1,3 +1,4 @@
+import { csvText } from "@/lib/csv";
 import db from "@/lib/db";
 import { date, describe, displayTime, invalid, missing, object, pageOf, parse, sum, text, type Data } from "@/lib/trade";
 import type { SalesMachine, SalesOrder, SalesRecords, SalesSummary, SaleWarehouse } from "./types";
@@ -217,10 +218,5 @@ function csv(items: (SalesMachine | SalesOrder)[], view: string) {
         row.warehouseName, row.itemType === "exchange" ? "换货交付" : "销售出库"],
       ...figures, included ? ("items" in row ? row.quantity : 1) : 0, ...included ? figures : [0, 0, 0], row.remark];
   });
-  function cell(value: string | number) {
-    if (typeof value === "number") return String(value);
-    const safe = /^\s*[=+@-]/.test(value) ? `'${value}` : value;
-    return `"${safe.replaceAll('"', '""')}"`;
-  }
-  return "\ufeff" + [header, ...rows].map(row => row.map(cell).join(",")).join("\r\n");
+  return csvText(header, rows);
 }

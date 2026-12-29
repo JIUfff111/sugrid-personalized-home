@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePageRoute } from "../original-home/page-route";
 import { useSession } from "../original-home/SessionProvider";
 import type { EntryKey } from "../original-home/home-entries";
-import { warehouseOptions } from "../original-home/inventory-totals";
 import { InventoryList } from "./InventoryList";
 
 const TradeDesk = dynamic(() => import("./TradeDesk").then(module => module.TradeDesk));
@@ -16,11 +15,11 @@ const Transfers = dynamic(() => import("./Transfers").then(module => module.Tran
 const Analysis = dynamic(() => import("./Analysis").then(module => module.Analysis));
 const InventoryMovements = dynamic(() => import("./InventoryMovements").then(module => module.InventoryMovements));
 
-function WorkContent({ entry, warehouse }: { entry: EntryKey; warehouse: string }) {
+function WorkContent({ entry }: { entry: EntryKey }) {
   switch (entry) {
     case "inventory": case "devices": return <InventoryList />;
-    case "history": return <InventoryMovements warehouse={warehouse} />;
-    case "analysis": return <Analysis warehouse={warehouse} />;
+    case "history": return <InventoryMovements />;
+    case "analysis": return <Analysis />;
     case "transfer": return <Transfers />;
     case "orders": case "pending": case "purchase": case "sale": case "records": case "returns": return <TradeDesk entry={entry} />;
     case "rental": case "service": case "serviceStock": return <ServiceDesk entry={entry} />;
@@ -31,17 +30,16 @@ function WorkContent({ entry, warehouse }: { entry: EntryKey; warehouse: string 
 
 export function PageContent() {
   const { user, testMode } = useSession();
-  const { page, params } = usePageRoute();
-  const connected = ["account", "inventory", "devices", "transfer", "purchase", "orders", "pending", "suppliers", "sku", "print",
+  const { page } = usePageRoute();
+  const connected = ["account", "inventory", "devices", "history", "analysis", "transfer", "purchase", "orders", "pending", "suppliers", "sku", "print",
     "sale", "records", "returns", "rental", "service", "serviceStock", "channels", "warehouses"].includes(page.entry);
   const preview = !connected && testMode && user?.role === "admin";
-  const warehouse = warehouseOptions.find(name => name === params.get("warehouseId")) || "";
   return (
     <div className="page work-page">
       <h1 className="sr-only">{page.title}</h1>
       {preview && <p className="workspace-preview">功能预览 · 此页使用演示数据，操作仅在本次预览中生效</p>}
       <section className="work-sheet" aria-label={page.title}>
-        {connected || preview ? <WorkContent entry={page.entry} warehouse={warehouse} />
+        {connected || preview ? <WorkContent entry={page.entry} />
           : <p className="dashboard-empty" role="status">{page.title}暂未接入业务数据</p>}
       </section>
       <footer className="work-footer">

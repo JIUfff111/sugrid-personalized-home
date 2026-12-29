@@ -4,7 +4,7 @@ export class RequestError extends Error {
   }
 }
 
-export async function requestData<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function workspaceRequest(path: string, options: RequestInit) {
   let response: Response;
   try {
     response = await fetch(path, { ...options, cache: "no-store" });
@@ -12,6 +12,25 @@ export async function requestData<T>(path: string, options: RequestInit = {}): P
     throw new RequestError(0, "网络连接中断，请重试");
   }
   if (response.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event("auth-session-invalid"));
+  return response;
+}
+
+export async function downloadCsv(path: string, filename: string, options: RequestInit = {}) {
+  const response = await workspaceRequest(path, options);
+  if (!response.ok || !response.headers.get("Content-Type")?.includes("text/csv")) {
+    const result = await response.json().catch(() => null);
+    throw new RequestError(response.status, result?.error?.message || "导出失败，请重试");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function requestData<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await workspaceRequest(path, options);
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.success) throw new RequestError(response.status, body?.error?.message || "服务暂时不可用，请重试", body?.error?.details);
   return body.data as T;

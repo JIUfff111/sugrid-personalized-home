@@ -65,10 +65,10 @@ export function resolveEntry(path: string, query: Pick<URLSearchParams, "get">):
   if (path === "/transfers") return "transfer";
   if (path === "/after-sales/stock") return "serviceStock";
   if (path === "/sales/customer-return") return "service";
-  if (path === "/inventory/movements") return "inventory";
+  if (path === "/inventory/movements") return "history";
   if (path === "/inventory") {
     if (query.get("view") === "transfers") return "transfer";
-    if (query.get("tab") === "history") return "history";
+    if (query.get("tab") === "history" || query.get("view") === "movements") return "history";
     const status = query.get("status");
     if (status === "current_stock") return "inventory";
     return status || query.get("inventoryId") || query.get("sn") ? "devices" : "inventory";

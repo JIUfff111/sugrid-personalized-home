@@ -1,5 +1,5 @@
 import db from "@/lib/db";
-import { assertInventoryView, warehouseScope, type SessionUser } from "@/lib/auth";
+import { assertInventoryView, AuthError, warehouseScope, type SessionUser } from "@/lib/auth";
 import { beijingDate } from "@/modules/dashboard/period";
 import { deviceEvents, movementLabel } from "./events";
 import { destinations, positions, type Destination } from "./position";
@@ -161,6 +161,31 @@ export function readInventory(user: SessionUser, params: URLSearchParams, now = 
       filters: inventoryFilters(all), ...overview(all, warehouse, canViewAmount),
     };
   })();
+}
+
+// Reports use the list's exact scope and stable order, independent of screen pagination.
+// Bound the timeline lookup to a batch even when exporting the entire inventory.
+export function* reportRows(user: SessionUser, params: URLSearchParams, today: string) {
+  assertInventoryView(user);
+  if (user.role === "viewer") throw new AuthError("FORBIDDEN", "只读账号无法分析或导出库存");
+  const scope = warehouseScope(user, params.get("warehouseId"), "i");
+  const query = inventoryQuery(params, true);
+  type ReportItem = Item & { cents: number };
+  const source = db.prepare<string[], ReportItem>(`${machines(scope, user.role)}
+    SELECT *, ROUND(cost * 100) AS cents FROM machines ${query.clause} ORDER BY ${query.order}`);
+  function* expand(batch: ReportItem[]) {
+    const history = recentEntries(batch.filter(row => row.place === "current_stock").map(row => row.id));
+    for (const row of batch) yield { item: present(row, today, history), cents: row.cents };
+  }
+  let batch: ReportItem[] = [];
+  for (const item of source.iterate(...scope.params, ...query.values)) {
+    batch.push(item);
+    if (batch.length === 500) {
+      yield* expand(batch);
+      batch = [];
+    }
+  }
+  yield* expand(batch);
 }
 
 export type InventoryData = ReturnType<typeof readInventory>;

@@ -36,6 +36,15 @@
 .report-body .analysis-device strong { text-align: right; font-variant-numeric: tabular-nums; }
 .report-body .analysis-device small { margin-top: 3px; }
 
+.inventory-checks.export-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px 14px; padding-top: 12px; }
+.export-fields label { overflow-wrap: anywhere; }
+.export-fields .desk-check { flex-shrink: 0; }
+.report-body .analysis-device { color: inherit; text-decoration: none; }
+.report-body .analysis-device:focus-visible { outline-offset: -2px; }
+.report-body .stock-pages { padding-inline: 0; }
+.movement-table .profile-link { position: relative; z-index: 1; font-size: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.movement-table .profile-link:hover { color: var(--action-to); }
+.movement-table .movement-note { max-width: 32ch; white-space: normal; }
 .movement-tools { gap: 10px; padding-bottom: 8px; }
 .movement-tools .list-search { width: clamp(256px, 30vw, 408px); margin: 0; }
 .movement-tools .desk-choice { width: 150px; }
@@ -75,6 +84,7 @@
   .movement-tools .desk-choice { width: 138px; }
 }
 @media (max-width: 760px) {
+  .inventory-checks.export-fields { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .report-body .analysis-bar { padding-block: 7px; margin-top: 5px; }
   .report-body section + section { scroll-margin-top: calc(var(--mast) + 8px); }
   .movement-tools { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
@@ -86,6 +96,7 @@
   .movement-table small { line-height: 1.45; }
 }
 @media (max-width: 540px) {
+  .inventory-checks.export-fields { grid-template-columns: repeat(2,minmax(0,1fr)); font-size: 13px; }
   .report-tools { gap: 8px; }
   .report-tools .desk-choice > button, .movement-tools .desk-choice > button { padding-inline: 9px; font-size: 13px; }
   .report-tools .work-tool { font-size: 13px; }

@@ -67,8 +67,6 @@ function resumePage(page: WorkPage) {
   } else if (page.entry === "service" || page.entry === "serviceStock") {
     params.delete("recordId");
     params.delete("panel");
-  } else if (page.entry === "history") {
-    params.delete("inventoryId");
   }
   const href = params.size ? `${path}?${params}` : path;
   return page.href === href ? page : { ...page, href };

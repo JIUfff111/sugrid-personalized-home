@@ -1,5 +1,5 @@
 import dynamic from "next/dynamic";
-import { ArrowRight, ArrowUpRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, Tags, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Columns3, FileDown, Tags, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { InventoryData } from "@/modules/inventory/read";
 import { usePageRoute } from "../original-home/page-route";
@@ -8,19 +8,20 @@ import { entryHref } from "../original-home/home-entries";
 import { useSession } from "../original-home/SessionProvider";
 import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { detailAddress } from "../original-home/work-pages";
-import { useWorkspaceData } from "../original-home/use-workspace-data";
+import { useWarehouses, useWorkspaceData } from "../original-home/use-workspace-data";
 import { updateInventoryFilters } from "./ListTools";
 import { ActionDialog, Choice } from "./WorkControls";
 import { InventoryFilters, resetInventory } from "./InventoryFilters";
 import {
   changeSelection, hasInventoryFilters, inventoryCapability, inventoryHref, inventoryRequest, inventoryScope,
-  placeKeys, places, type Place,
+  placeKeys, places, reportParams, type Place,
 } from "./inventory-view";
 import { StockTable } from "./StockTable";
 import { InventoryLabels } from "./InventoryLabels";
 import { hasInventoryChanges, inventoryPermissions, type InventoryOperation } from "./inventory-operations";
 import "./inventory-operations.css";
 
+const InventoryExport = dynamic(() => import("./InventoryExport").then(module => module.InventoryExport));
 const InventoryEdit = dynamic(() => import("./InventoryEdit").then(module => module.InventoryEdit));
 const InventoryStatus = dynamic(() => import("./InventoryStatus").then(module => module.InventoryStatus));
 const StatusDirectory = dynamic(() => import("./InventoryStatus").then(module => module.StatusDirectory));
@@ -114,7 +115,9 @@ function DeviceDetails({ id, close, start }: { id: string; close: () => void; st
           {rights.asset && operational && item.status === "in_stock" && <button onClick={() => open("asset")}>资产变更</button>}
           <button onClick={() => open("history")}>修改记录</button>
         </div>
-        <h3 className="desk-lead">流转履历</h3>
+        <div className="desk-caption"><h3 className="desk-lead">流转履历</h3>
+          {canOpen("history") && <IntentLink className="profile-link" href={entryHref("history", { machineId: item.id })}>全部流转<ArrowUpRight size={14} /></IntentLink>}
+        </div>
         {data.events.length ? <ol className="device-timeline" aria-label="最近 50 条设备流转履历">
           {data.events.map(event => <li key={event.id}>
             <time>{event.time}</time><strong>{event.action}</strong><span>{event.location}</span><span>{event.actor}</span>
@@ -169,8 +172,10 @@ export function InventoryList() {
   const params = new URLSearchParams(route.params);
   const scope = inventoryScope(params);
   if (!params.has("status")) params.set("status", scope.status);
-  const { user, canOpen, testMode } = useSession();
-  const [panel, setPanel] = useState<"selection" | "settings">();
+  const { user, canOpen } = useSession();
+  const warehouses = useWarehouses();
+  const warehouse = warehouses.find(row => row.id === scope.active.warehouseId)?.name || "全部仓库";
+  const [panel, setPanel] = useState<"selection" | "settings" | "export">();
   const [selection, setSelection] = useState<string[]>([]);
   const [operation, start] = useState<InventoryOperation>();
   usePageChanges(hasInventoryChanges(operation));
@@ -218,7 +223,8 @@ export function InventoryList() {
     <div className="work-toolbar inventory-top">
       <Places counts={data?.stats.places} status={scope.status} select={changePlace} />
       <div className="inventory-tools">
-        {testMode && user?.role === "admin" && canOpen("analysis") && <IntentLink className="work-tool" href="/inventory/analysis"><ChartNoAxesCombined size={16} />库存分析（演示）</IntentLink>}
+        {canOpen("analysis") && <IntentLink className="work-tool" href={inventoryHref(params, { analysis: true })}><ChartNoAxesCombined size={16} />库存分析</IntentLink>}
+        {user && user.role !== "viewer" && <button className="work-tool" disabled={!data?.total && !selection.length} onClick={() => setPanel("export")}><FileDown size={16} />导出</button>}
         {inventoryPermissions(user).admin && <button className="work-tool" onClick={() => start({ kind: "directory", ids: [] })}><Tags size={16} />状态管理</button>}
         <button className="work-tool" onClick={() => setPanel("settings")}><Columns3 size={16} />表格设置</button>
       </div>
@@ -258,6 +264,8 @@ export function InventoryList() {
       <button className="icon-button" aria-label="下一页" disabled={page >= pages} onClick={() => turnPage(page + 1)}><ChevronRight size={16} /></button>
     </div>}
     {!operation && detail && <DeviceDetails key={detail} id={detail} start={start} close={() => window.history.replaceState(null, "", inventoryHref(params))} />}
+    {panel === "export" && <InventoryExport total={data?.total ?? 0} ids={selection} close={close}
+      label={`${warehouse} · ${places[scope.status]}`} query={reportParams(scope, params).toString()} />}
     {!operation && panel === "selection" && selection.length > 0 && <SelectionReview ids={selection} start={start} close={close} remove={ids => {
       select(ids, false);
       if (ids.length === selection.length) close();

@@ -26,6 +26,11 @@ export const timelineMovements = `(
 // second use insertion order, including sales written without milliseconds.
 export const timelineOrder = "datetime(m.eventTime) DESC, m.sequence DESC";
 
+export const managerMovementScope = `EXISTS (
+  SELECT 1 FROM user_warehouses a JOIN warehouses w ON w.id = a.warehouseId
+  WHERE a.userId = ? AND w.status = 'active' AND w.id IN (m.warehouseId, m.fromWarehouseId, m.toWarehouseId)
+)`;
+
 // The caller has already resolved the machine in the current inventory scope.
 // A manager additionally needs a warehouse link to each historical movement.
 export function deviceEvents(user: SessionUser, inventoryId: string) {
@@ -39,10 +44,7 @@ export function deviceEvents(user: SessionUser, inventoryId: string) {
     LEFT JOIN warehouses target ON target.id = m.toWarehouseId
     LEFT JOIN warehouses warehouse ON warehouse.id = m.warehouseId
     LEFT JOIN users u ON u.id = m.actorId
-    WHERE m.inventoryId = ? ${manager ? `AND EXISTS (
-      SELECT 1 FROM user_warehouses a JOIN warehouses w ON w.id = a.warehouseId
-      WHERE a.userId = ? AND w.status = 'active' AND w.id IN (m.warehouseId, m.fromWarehouseId, m.toWarehouseId)
-    )` : ""}
+    WHERE m.inventoryId = ? ${manager ? `AND ${managerMovementScope}` : ""}
     ORDER BY ${timelineOrder} LIMIT 50
   `).all(...(manager ? [inventoryId, user.id] : [inventoryId]));
   return movements.map(({ id, time, origin, target, warehouse, actor, event }) => {

@@ -1,3 +1,4 @@
+import { csvResponse } from "@/lib/csv";
 import { detail } from "@/modules/sales/cancel";
 import { records } from "@/modules/sales/records";
 import { adminResponse } from "@/lib/admin-response";
@@ -10,9 +11,6 @@ export async function GET(request: Request) {
     const report = records(params);
     if (typeof report !== "string") return report;
     const view = params.get("view") === "orders" ? "orders" : "machines";
-    return new Response(report, { headers: {
-      "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
-      "Content-Disposition": `attachment; filename="sales-${view}.csv"`,
-    } });
+    return csvResponse(report, `sales-${view}`);
   });
 }

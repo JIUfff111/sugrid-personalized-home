@@ -1,14 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { inventoryTotal, warehouseOptions } from "./inventory-totals";
-
-const sampleWarehouses = warehouseOptions.map(name => ({ id: name, name }));
 
 export function WarehousePicker({ value, onChange, count, warehouses }: {
   value: string; onChange: (id: string) => void; count?: (id: string) => number | undefined;
-  warehouses?: { id: string; name: string }[];
+  warehouses: { id: string; name: string }[];
 }) {
-  const choices = [{ id: "", name: "全部仓库" }, ...(warehouses ?? sampleWarehouses)];
+  const choices = [{ id: "", name: "全部仓库" }, ...warehouses];
   const options = choices.map(option => option.id);
   const selectedIndex = Math.max(0, options.indexOf(value));
   const label = choices[selectedIndex].name;
@@ -64,7 +61,7 @@ export function WarehousePicker({ value, onChange, count, warehouses }: {
       <ul id={listId} role="listbox" aria-label="库存仓库" className="scope-options" aria-hidden={!expanded}
         onMouseDown={event => event.preventDefault()}>
         {choices.map(({ id, name }, index) => {
-          const amount = count ? count(id) : !warehouses ? inventoryTotal(id) : undefined;
+          const amount = count?.(id);
           return <li key={id} id={`${listId}-${index}`} role="option" aria-selected={id === value}
             data-active={active === index} onPointerMove={() => setActive(index)} onClick={() => choose(id)}>
             {id === value && <Check size={17} aria-hidden="true" />}

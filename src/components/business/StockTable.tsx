@@ -1,14 +1,14 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, CircuitBoard, Laptop, Smartphone, Tablet } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { InventoryItem } from "@/modules/inventory/read";
-import { useSession } from "../original-home/SessionProvider";
+import { useStockPreferences } from "./stock-preferences";
 import { inventoryCapability } from "./inventory-view";
 import { ActionDialog, Choice } from "./WorkControls";
 import {
   checkWidth, clampWidth, columnDefinitions, columnGroups, columnLayout, defaultSettings, detailWidth, restoreColumns,
   maxFrozen, maxWidth, minWidth, swapColumns, toggleColumn, visibleColumns,
   type ColumnKey, type StockColumn, type StockTableSettings,
-} from "./stock-columns";
+} from "@/modules/inventory/columns";
 
 type SortKey = "cost" | "date";
 export type StockTableProps = {
@@ -175,16 +175,8 @@ function ResizeHandle({ column, resize }: { column: StockColumn; resize: (width:
 }
 
 export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, settingsOpen, closeSettings, sort, sortBy }: StockTableProps) {
-  const { user, testMode } = useSession();
-  const viewer = user?.role === "viewer";
-  const preferenceKey = `sugrid.inventory.columns.v1.${testMode}.${user?.id}.${user?.role}`;
-  const [settings, setSettings] = useState(() => {
-    try {
-      return restoreColumns(JSON.parse(localStorage.getItem(preferenceKey) || "null"), !viewer);
-    } catch {
-      return restoreColumns(null, !viewer);
-    }
-  });
+  const { preferenceKey, readSettings, viewer } = useStockPreferences();
+  const [settings, setSettings] = useState(readSettings);
   useEffect(() => {
     try { localStorage.setItem(preferenceKey, JSON.stringify(settings)); } catch { /* Storage may be disabled. */ }
   }, [preferenceKey, settings]);
