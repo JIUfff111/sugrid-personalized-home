@@ -6,8 +6,9 @@ const {
   formatScreenDisplay,
   normalizeList,
   normalizeSku,
+  storedOptions,
 } = require('./sku-catalog/normalize-options.cjs');
-const { modelNameAliases, sameCatalogModelName } = require('./sku-catalog/config-variant-aliases.cjs');
+const { matchesCatalogModel, modelNameAliases, sameCatalogModelName } = require('./sku-catalog/config-variant-aliases.cjs');
 
 const optionFormatters = {
   cpuOptions: formatCPUDisplay,
@@ -23,16 +24,6 @@ function getSkuId(sku) {
   return `builtin_sku_${createHash('sha256').update(identity).digest('hex').slice(0, 24)}`;
 }
 
-function parseOptions(value) {
-  if (value == null || value === '') return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string') ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function findIdentityRows(db, sku, model) {
   const yearClause = sku.year == null ? 'year IS NULL' : 'year = ?';
   const params = [sku.productType, sku.brand, model, ...(sku.year == null ? [] : [sku.year])];
@@ -45,7 +36,12 @@ function findIdentityRows(db, sku, model) {
 
 function selectExistingSku(db, sku, id) {
   const byId = db.prepare('SELECT * FROM skus WHERE id = ?').get(id);
-  if (byId) return { row: byId, legacyName: null };
+  if (byId) {
+    // The original ID survives local edits. Only merge into the same model.
+    if (byId.productType !== sku.productType || byId.brand !== sku.brand || byId.year !== sku.year ||
+        !matchesCatalogModel(byId.model, sku)) return { blocked: true };
+    return { row: byId, legacyName: null };
+  }
 
   for (const model of [sku.model, ...modelNameAliases(sku)]) {
     const rows = findIdentityRows(db, sku, model);
@@ -83,14 +79,14 @@ function mergeExistingSku(db, row, sku) {
   }
 
   for (const [field, formatter] of Object.entries(optionFormatters)) {
-    const current = parseOptions(row[field]);
+    const current = storedOptions(row[field]);
     if (current === null) continue;
-    const merged = normalizeList([...current, ...(sku[field] || [])], formatter);
-    const serialized = JSON.stringify(merged);
-    if (serialized !== row[field]) {
-      values[field] = serialized;
-      changed = true;
-    }
+    // Display normalization can collapse two local screens with different refresh rates.
+    const existing = new Set(current.map(formatter));
+    const additions = normalizeList(sku[field], formatter).filter(value => !existing.has(value));
+    if (!additions.length) continue;
+    values[field] = JSON.stringify([...current, ...additions]);
+    changed = true;
   }
   if (!changed) return false;
 

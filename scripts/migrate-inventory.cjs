@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Database = require('better-sqlite3');
 const { initDatabase } = require('./database.cjs');
+const { matchesCatalogModel } = require('./sku-catalog/config-variant-aliases.cjs');
+const { fields: optionFields } = require('./sku-catalog/manual-options.cjs');
+const { storedOptions } = require('./sku-catalog/normalize-options.cjs');
 
 const targetVersion = 45;
 const tableIntroduced = {
@@ -88,17 +91,33 @@ function summary(db) {
   `).get();
 }
 
-function mutableCatalogColumn(table, name, version) {
-  if (table === 'skus' && version < 44) return name === 'model' || name === 'updatedAt' || name.endsWith('Options');
-  if (table === 'manual_skus' && version < 42) return name === 'updatedAt' || name.endsWith('Options');
-  return false;
-}
-
 function quote(name) {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
+function compareField(table, field, version) {
+  const column = quote(field);
+  const equal = `dst.${column} IS src.${column} COLLATE BINARY`;
+  const syncBuiltin = table === 'skus' && version < 44;
+  const syncManual = table === 'manual_skus' && version < 42;
+  if (!syncBuiltin && !syncManual) return equal;
+  if (field === 'updatedAt') return null;
+  if (syncBuiltin && field === 'model') {
+    return `(${equal} OR catalog_alias(src.model, dst.model, src.productType, src.brand, src.year))`;
+  }
+  if (optionFields.includes(field)) return `(${equal} OR options_appended(src.${column}, dst.${column}))`;
+  return equal;
+}
+
 function compareRows(db, version, schema) {
+  db.function('catalog_alias', (previous, model, productType, brand, year) =>
+    Number(matchesCatalogModel(previous, { model, productType, brand, year })));
+  db.function('options_appended', (before, after) => {
+    const original = storedOptions(before);
+    const updated = storedOptions(after);
+    return Number(original !== null && updated !== null && updated.length > original.length &&
+      original.every((value, index) => updated[index] === value));
+  });
   const counts = {};
   const tables = db.prepare("SELECT name FROM original.sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' ORDER BY name").pluck().all();
   for (const table of tables) {
@@ -110,8 +129,7 @@ function compareRows(db, version, schema) {
 
     // Match every old row on its original columns, including IDs, references, soft deletes and binary workbooks.
     const fields = db.prepare("SELECT name FROM pragma_table_info(?, 'original')").pluck().all(table);
-    const predicate = fields.filter(field => !mutableCatalogColumn(table, field, version))
-      .map(field => `dst.${quote(field)} IS src.${quote(field)} COLLATE BINARY`).join(' AND ');
+    const predicate = fields.map(field => compareField(table, field, version)).filter(Boolean).join(' AND ');
     const mismatch = db.prepare(`SELECT 1 FROM original.${name} src WHERE NOT EXISTS
       (SELECT 1 FROM main.${name} dst WHERE ${predicate}) LIMIT 1`).get();
     if (mismatch) throw new MigrationError('原始记录、金额或关联关系核对失败');

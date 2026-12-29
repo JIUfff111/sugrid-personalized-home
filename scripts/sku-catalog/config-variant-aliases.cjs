@@ -50,6 +50,11 @@ function sameCatalogModelName(left, right, year) {
   return compact(left) === compact(right);
 }
 
+function matchesCatalogModel(previous, sku) {
+  return previous === sku.model || modelNameAliases(sku).includes(previous) ||
+    sameCatalogModelName(previous, sku.model, sku.year);
+}
+
 function repairCatalogModelNames(catalog) {
   for (const entry of legacyModelNames) {
     const legacy = catalog.skus.find((sku) =>
@@ -60,4 +65,4 @@ function repairCatalogModelNames(catalog) {
   for (const sku of catalog.skus) sku.model = canonicalModelName(sku.model, sku.year);
 }
 
-module.exports = { canonicalModelName, modelNameAliases, repairCatalogModelNames, sameCatalogModelName };
+module.exports = { canonicalModelName, matchesCatalogModel, modelNameAliases, repairCatalogModelNames, sameCatalogModelName };

@@ -8,6 +8,7 @@ const path = require('node:path');
 const test = require('node:test');
 const Database = require('better-sqlite3');
 const { initDatabase } = require('../scripts/database.cjs');
+const { syncBuiltinSkuCatalog } = require('../scripts/builtin-sku-seed.cjs');
 const { migrateInventory } = require('../scripts/migrate-inventory.cjs');
 
 function files(t) {
@@ -238,6 +239,51 @@ test('the migration CLI upgrades a synthetic v36 copy through v45 and preserves 
   const original = fs.readFileSync(target);
   await assert.rejects(migrateInventory(source, target), /已存在/);
   assert.deepEqual(fs.readFileSync(target), original);
+});
+
+test('catalog updates retain local model edits, distinct display variants and unrecognized manual options', async t => {
+  const { source, target } = files(t);
+  const db = fixture(source);
+  const screens = ['15in 1920x1080 144Hz', '14in 1920x1080 90Hz'];
+  const mixed = '[8,"12GB"]';
+  let renamed, customized;
+  try {
+    syncBuiltinSkuCatalog(db);
+    [renamed, customized] = db.prepare(`SELECT id FROM skus WHERE id LIKE 'builtin_sku_%' ORDER BY id LIMIT 2`).pluck().all();
+    db.prepare('UPDATE skus SET model=? WHERE id=?').run('本地修订机型', renamed);
+    db.prepare('UPDATE skus SET screenOptions=? WHERE id=?').run(JSON.stringify(screens), customized);
+    db.prepare('UPDATE manual_skus SET ramOptions=? WHERE id=?').run(mixed, 'manual');
+    revertPurchaseExtensions(db);
+    db.exec(`DELETE FROM schema_migrations WHERE version>41;
+      ALTER TABLE manual_skus DROP COLUMN colorOptions;
+      ALTER TABLE skus DROP COLUMN colorOptions;
+      ALTER TABLE purchase_items DROP COLUMN color;
+      ALTER TABLE inventory DROP COLUMN color;`);
+  } finally { db.close(); }
+
+  await migrateInventory(source, target);
+  const result = new Database(target, { readonly: true, fileMustExist: true });
+  try {
+    assert.equal(result.prepare('SELECT model FROM skus WHERE id=?').pluck().get(renamed), '本地修订机型');
+    const options = JSON.parse(result.prepare('SELECT screenOptions FROM skus WHERE id=?').pluck().get(customized));
+    assert.deepEqual(options.slice(0, screens.length), screens);
+    assert.equal(result.prepare('SELECT ramOptions FROM manual_skus WHERE id=?').pluck().get('manual'), mixed);
+    assert.deepEqual(JSON.parse(result.prepare('SELECT storageOptions FROM manual_skus WHERE id=?').pluck().get('manual')), ['512GB']);
+  } finally { result.close(); }
+});
+
+test('catalog reconciliation rejects a loss of options even when the model and row count are unchanged', async t => {
+  const { source, target } = files(t);
+  const db = fixture(source);
+  try {
+    revertPurchaseExtensions(db);
+    db.exec(`DELETE FROM schema_migrations WHERE version=44;
+      UPDATE skus SET ramOptions='["12GB","16GB"]';
+      CREATE TRIGGER lose_local_option AFTER UPDATE ON warehouses BEGIN
+        UPDATE skus SET ramOptions='["16GB"]' WHERE id='local-sku'; END;`);
+  } finally { db.close(); }
+  await assert.rejects(migrateInventory(source, target), /核对失败/);
+  assert.equal(fs.existsSync(target), false);
 });
 
 test('invalid paths, unknown versions, missing tables, broken links and sidecar collisions do not publish', async t => {

@@ -1,4 +1,4 @@
-const { formatCPUDisplay, formatGPUDisplay, formatScreenDisplay } = require('./normalize-options.cjs');
+const { formatCPUDisplay, formatGPUDisplay, formatScreenDisplay, storedOptions } = require('./normalize-options.cjs');
 
 const fields = ['cpuOptions', 'ramOptions', 'gpuOptions', 'storageOptions', 'screenOptions', 'colorOptions'];
 const MAX_OPTIONS_PER_FIELD = 1000;
@@ -61,7 +61,8 @@ function mergeManualSKUOptions(db, item, actorId, now, formatters = defaultForma
   const updates = [];
   const params = [];
   for (const field of fields) {
-    const options = parseManualSKUOptions(row[field]);
+    const options = storedOptions(row[field]);
+    if (options === null) continue;
     const value = formatters[field](String(values[field] ?? '').trim());
     if (value.length > 160 && actorId !== null) throw new Error(`${field} 单项不能超过 160 个字符`);
     if (value && value.length <= 160 && !options.some(option => formatters[field](option.trim()).toLocaleLowerCase() === value.toLocaleLowerCase())) {
