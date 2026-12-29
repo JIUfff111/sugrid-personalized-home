@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { validatePath, candidateMetadata } = require('../scripts/build-windows.cjs');
+const { validatePath, candidateMetadata, checkBuildLink } = require('../scripts/build-windows.cjs');
 
 test('Windows candidate excludes private data, environment files and ambiguous Windows paths', () => {
   for (const name of ['data/a', 'Backups/private.json', '.env.production', '../escape', 'a\\b', 'a/NUL.js',
@@ -16,11 +16,26 @@ test('Windows candidate excludes private data, environment files and ambiguous W
   validatePath('node_modules/exceljs/lib/doc/data-validation.js');
 });
 
+test('only internal Next.js package aliases can be materialized in the Windows runtime', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sugrid-alias-'));
+  const standalone = path.join(folder, 'standalone');
+  const dependency = path.join(standalone, 'node_modules/better-sqlite3');
+  const alias = path.join(standalone, '.next/node_modules/better-sqlite3-90e2652d1716b047');
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.mkdirSync(path.dirname(alias), { recursive: true });
+  fs.mkdirSync(dependency, { recursive: true });
+  fs.symlinkSync(dependency, alias, 'junction');
+  checkBuildLink(standalone, alias);
+  fs.unlinkSync(alias);
+  fs.symlinkSync(folder, alias, 'junction');
+  assert.throws(() => checkBuildLink(standalone, alias), /链接/);
+});
+
 test('Windows upgrade manifest reconciles schema range, native module, web assets and sorted file hashes', t => {
   const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'sugrid-runtime-'));
   t.after(() => fs.rmSync(runtime, { recursive: true, force: true }));
   fs.cpSync(path.resolve(__dirname, '../scripts'), path.join(runtime, 'scripts'), { recursive: true });
-  const native = 'node_modules/better-sqlite3/build/Release/better_sqlite3.node';
+  const native = 'node_modules/better-sqlite3/prebuilds/win32-x64.node';
   for (const name of ['node.exe', 'server.js', 'public/brand/songcheng-logo.svg', '.next/BUILD_ID',
     '.next/static/app.css', '.next/static/app.js', native]) {
     const file = path.join(runtime, name);
@@ -39,5 +54,5 @@ test('Windows upgrade manifest reconciles schema range, native module, web asset
   fs.appendFileSync(path.join(runtime, 'scripts/database.cjs'), '\nmigrate(46,');
   assert.throws(() => candidateMetadata(runtime, commit), /迁移版本/);
   fs.unlinkSync(path.join(runtime, native));
-  assert.throws(() => candidateMetadata(runtime, commit), /better_sqlite3/);
+  assert.throws(() => candidateMetadata(runtime, commit), /win32-x64.node/);
 });

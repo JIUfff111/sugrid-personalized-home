@@ -31,6 +31,17 @@ function validatePath(name) {
   }
 }
 
+// Turbopack aliases external packages under .next/node_modules. Materialize only
+// those aliases which resolve to the matching dependency inside this build.
+function checkBuildLink(standalone, file) {
+  if (!fs.lstatSync(file).isSymbolicLink()) return;
+  const relative = path.relative(standalone, file).split(path.sep).join('/');
+  const alias = /^\.next\/node_modules\/(.+)-[a-f0-9]{16}$/.exec(relative);
+  if (!alias || fs.realpathSync(file) !== path.join(standalone, 'node_modules', alias[1])) {
+    throw new Error(`运行包不支持链接 ${file}`);
+  }
+}
+
 function candidateMetadata(runtime, commitSha) {
   const files = [];
   const paths = new Set();
@@ -52,7 +63,7 @@ function candidateMetadata(runtime, commitSha) {
   collect(runtime, '');
   files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
   for (const name of ['server.js', 'node.exe', '.next/BUILD_ID', 'public/brand/songcheng-logo.svg',
-    'node_modules/better-sqlite3/build/Release/better_sqlite3.node', ...migrationFiles.map(file => `scripts/${file}`)]) {
+    'node_modules/better-sqlite3/prebuilds/win32-x64.node', ...migrationFiles.map(file => `scripts/${file}`)]) {
     if (!paths.has(name.toLowerCase())) throw new Error(`候选包缺少 ${name}`);
   }
   for (const extension of ['.js', '.css']) {
@@ -81,12 +92,13 @@ function build() {
   fs.mkdirSync(output, { recursive: true });
   const candidate = fs.mkdtempSync(path.join(output, 'windows-'));
   const runtime = path.join(candidate, 'inventory');
+  const standalone = path.join(root, '.next/standalone');
   function copy(from, to) {
     const destination = path.join(runtime, to);
     fs.cpSync(path.join(root, from), destination, {
-      recursive: true,
+      recursive: true, dereference: true,
       filter(file) {
-        if (fs.lstatSync(file).isSymbolicLink()) throw new Error(`运行包不支持链接 ${file}`);
+        checkBuildLink(standalone, file);
         const name = path.relative(path.join(root, from), file);
         if (name) validatePath(path.join(to, name).split(path.sep).join('/'));
         return true;
@@ -106,4 +118,4 @@ function build() {
 
 if (require.main === module) build();
 
-module.exports = { validatePath, candidateMetadata };
+module.exports = { validatePath, candidateMetadata, checkBuildLink };
