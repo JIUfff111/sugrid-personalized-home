@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { prepareTauriResourceDirectories } from '../scripts/prepare-tauri-resources.mjs';
+import { checkReleaseEnvironment, prepareTauriResourceDirectories, stageServiceBinary } from '../scripts/prepare-tauri-resources.mjs';
 
 const page = readFileSync(new URL('../src-tauri/installer-safe-upgrade.nsi', import.meta.url), 'utf8');
 const hooks = readFileSync(new URL('../src-tauri/installer-hooks.nsh', import.meta.url), 'utf8');
@@ -42,11 +42,44 @@ test('a clean checkout prepares both Tauri resource folders without changing sta
   }
 });
 
+test('a production build rejects a missing verification key or an active QA environment', () => {
+  const release = { SUGRID_INVENTORY_VERIFY_KEY_HEX: 'ab'.repeat(32) };
+  assert.throws(() => checkReleaseEnvironment({}), /验签公钥/);
+  assert.throws(() => checkReleaseEnvironment({ SUGRID_INVENTORY_VERIFY_KEY_HEX: 'wrong' }), /验签公钥/);
+  assert.throws(() => checkReleaseEnvironment({ ...release, SUGRID_UPDATER_QA_ROOT: 'test' }), /正式构建环境/);
+  assert.doesNotThrow(() => checkReleaseEnvironment(release));
+});
+
+test('a custom Cargo target stages only the newly built service binaries', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'sugrid-target-'));
+  const env = { CARGO_TARGET_DIR: 'fresh-target', SUGRID_INVENTORY_VERIFY_KEY_HEX: 'ab'.repeat(32) };
+  try {
+    const release = path.join(root, env.CARGO_TARGET_DIR, 'release');
+    const stale = path.join(root, 'src-tauri', 'target', 'release');
+    await mkdir(release, { recursive: true });
+    await mkdir(stale, { recursive: true });
+    for (const [kind, name] of [['service-host', 'service'], ['updater', 'updater']]) {
+      const file = `sugrid-inventory-${name}.exe`;
+      await writeFile(path.join(stale, file), 'old');
+      await assert.rejects(stageServiceBinary(kind, root, env), { code: 'ENOENT' });
+      await writeFile(path.join(release, file), 'new');
+      await stageServiceBinary(kind, root, env);
+      assert.equal(await readFile(path.join(root, 'src-tauri', 'resources', kind, file), 'utf8'), 'new');
+    }
+  } finally {
+    assert.equal(path.dirname(path.resolve(root)), path.resolve(tmpdir()));
+    assert.match(path.basename(root), /^sugrid-target-/);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('NSIS upgrades and same-version repairs skip the old uninstaller', () => {
   assert.equal(config.bundle.windows.allowDowngrades, false);
   assert.equal(config.bundle.windows.nsis.template, 'installer-safe-upgrade.nsi');
   assert.equal(config.bundle.windows.nsis.installerHooks, 'installer-hooks.nsh');
   assert.equal(config.bundle.windows.nsis.installMode, 'perMachine');
+  assert.match(page, /\$\(chooseHowToInstall\)/);
+  assert.doesNotMatch(page, /choowHowToInstall/);
   const reinstall = functionBody(page, 'PageReinstall');
   assert.ok(reinstall, 'Missing PageReinstall');
   const nsisBranch = reinstall.indexOf('$' + '{If} $WixMode = 0');

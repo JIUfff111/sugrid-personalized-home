@@ -1,0 +1,43 @@
+# 溯格服务器管理器
+
+此目录独立构建 Windows 桌面程序、库存服务宿主和库存更新器。管理器使用 `manager-v` 发布线，库存网站使用 `inventory-v` 发布线。两者均从 `JIUfff111/sugrid-inventory` 查询发布记录。当前管理器开发版本为 `0.3.0-dev.1`。
+
+## 本地预览
+
+在本目录执行以下命令。打开 `http://127.0.0.1:3007/` 可查看六个页面和确认框。浏览器显示示例数据，维护命令仅在 Tauri 桌面程序中可用。
+
+```powershell
+npm ci
+npm run dev
+```
+
+桌面端在 Windows 上使用 WebView2、Rust MSVC 和 Visual Studio C++ 构建工具。首次编译前用 `node scripts/prepare-tauri-resources.mjs` 建立资源目录。常规检查如下。
+
+```powershell
+npm run lint
+npm test
+npm run test:installer
+npm run build
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+```
+
+## 安装与数据
+
+升级既有安装时先更新管理器，再用管理器安装对应的签名网站包。安装器沿用 `cc.sugrid.servermanager`、`SUGRIDInventory`、`SUGRIDInventoryUpdater` 和原安装目录。库存服务使用端口 `3000`，安装库位于 `%ProgramData%\SUGRID\Inventory\data\inventory.db`。源码部署的数据库由工作台项目单独管理。
+
+安装器记录原服务状态，检查有无待恢复事务，再更新管理程序与服务宿主。已登记的维护账号和网站运行目录沿用原配置。服务注册成功后才登记管理器版本。已安装更高版本时拒绝降级。
+
+网站更新先核对包签名、文件清单和数据库版本范围。停服后备份当前数据，迁移副本，切换应用和数据库，再校验服务实例、版本与数据库健康。恢复旧备份通过管理器的「数据库与备份」提交。旧宿主的直接 `restore` 命令已禁用。自动恢复时若健康检查失败，更新器保留事务记录供排查。
+
+`npm run desktop:build` 用于正式打包。构建环境需配置对应发布线的 `SUGRID_INVENTORY_VERIFY_KEY_HEX` 验签公钥并清除 `SUGRID_UPDATER_QA_ROOT`。构建脚本从当前 Cargo 目标目录取宿主和更新器，安装器包含这两个组件。网站包单独构建和签名。
+
+## 隔离验收
+
+`updater-qa` 使用 `SUGRIDInventoryQA`、`SUGRIDInventoryUpdaterQA`、独立管道和端口 `3300`。构建前创建独立目录并将其绝对路径传给 `SUGRID_UPDATER_QA_ROOT`，配置专用测试验签公钥。三项程序须使用同一套测试参数。服务就绪后可运行真实管道测试。
+
+```powershell
+cargo test --locked --features updater-qa,tauri/custom-protocol --manifest-path src-tauri/Cargo.toml
+cargo test --locked --lib --features updater-qa,tauri/custom-protocol --manifest-path src-tauri/Cargo.toml live_manager_reads -- --ignored
+```
+
+本轮 Windows 验收使用含交易数据的 V36 测试库和目标 V45 的测试签名网站包。覆盖迁移与切换中断、取消、健康校验失败、跨版本备份恢复、运行及停服状态下的安装和注册失败。核对 17 张业务表的原字段、采购草稿、库存流水、完整性和外键。当前网站候选包支持的已有库版本范围为 36 至 45，空库首次安装需单独提供初始化支持。正式发布还需使用发布签名和正式发行配置验收。

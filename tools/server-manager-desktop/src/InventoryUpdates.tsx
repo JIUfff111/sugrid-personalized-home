@@ -1,0 +1,409 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge, Button, useConfirmation } from "./DesktopUI";
+import { choosePackage, invoke } from "./manager-api";
+import {
+  ArrowDownToLine,
+  CircleHelp,
+  ExternalLink,
+  LoaderCircle,
+  RefreshCw,
+  ShieldCheck,
+  Upload,
+  XCircle,
+} from "lucide-react";
+import { maintenanceAccess } from "./manager-display";
+import {
+  canCancelOperation,
+  createStatusReader,
+  describeOperation,
+  isNewerRelease,
+  type UpdaterStatus,
+} from "./update-progress";
+
+export interface InventoryCache {
+  state: "idle" | "checking" | "cached" | "empty" | "offline" | "failed";
+  version: string | null;
+  message: string;
+}
+
+interface InventoryRelease {
+  latestVersion: string;
+  releaseUrl: string;
+  releaseNotes: string | null;
+  updateAvailable: boolean;
+  message: string;
+}
+
+interface UpdateProps {
+  canManage: boolean;
+  maintenanceBusy: boolean;
+  pollPaused: boolean;
+  updaterAvailable: boolean;
+  currentVersion: string | null;
+  cache: InventoryCache;
+  prefetchBusy: boolean;
+  onPrefetch: () => Promise<void>;
+  onInstall: (action: () => Promise<UpdaterStatus>) => Promise<void>;
+}
+
+const updateSteps = [
+  ["copying", "准备文件"],
+  ["verifying", "验证签名"],
+  ["backing_up", "备份数据库"],
+  ["migrating", "升级副本"],
+  ["switching", "切换版本"],
+  ["starting", "启动服务"],
+  ["health_check", "健康检查"],
+  ["complete", "完成"],
+];
+
+function errorText(reason: unknown) {
+  if (typeof reason === "string") return reason;
+  return reason instanceof Error ? reason.message : "操作失败，请查看更新服务日志。";
+}
+
+function cacheTitle(cache: InventoryCache) {
+  switch (cache.state) {
+    case "cached":
+      return "正式包已验签并缓存";
+    case "offline":
+      return "网络不可用";
+    case "failed":
+      return cache.version ? "下载失败，已保留原缓存" : "缓存失败";
+    case "empty":
+      return "尚无库存包缓存";
+    default:
+      return "正在查找正式库存包";
+  }
+}
+
+function UpdateSteps({ stage }: { stage: string | null }) {
+  const active = updateSteps.findIndex(([key]) => key === (stage === "verified" ? "verifying" : stage));
+  if (active < 0) return null;
+  return (
+    <ol className="integrated-progress-steps" aria-label="库存更新进度">
+      {updateSteps.map(([key, label], index) => (
+        <li
+          key={key}
+          className={index <= active ? "is-reached" : ""}
+          aria-current={index === active ? "step" : undefined}
+        >
+          <i />
+          <span>{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function InventoryUpdates({
+  canManage,
+  maintenanceBusy,
+  pollPaused,
+  updaterAvailable,
+  currentVersion,
+  cache,
+  prefetchBusy,
+  onPrefetch,
+  onInstall,
+}: UpdateProps) {
+  const confirm = useConfirmation();
+  const [release, setRelease] = useState<InventoryRelease | null>(null);
+  const [releaseError, setReleaseError] = useState("");
+  const [checkingRelease, setCheckingRelease] = useState(false);
+  const checking = useRef(false);
+  const [status, setStatus] = useState<UpdaterStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [cancelRequested, setCancelRequested] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState("");
+
+  const acceptStatus = useCallback((next: UpdaterStatus) => {
+    setStatus(next);
+    setStatusError("");
+    setCancelRequested((id) => (next.state === "running" && next.operationId === id ? id : null));
+  }, []);
+  const [reader] = useState(() =>
+    createStatusReader(
+      () => invoke<UpdaterStatus>("integrated_updater_status"),
+      acceptStatus,
+      (reason) => {
+        setStatus(null);
+        setStatusError(errorText(reason));
+      },
+    ),
+  );
+
+  const checkRelease = useCallback(async () => {
+    if (checking.current) return;
+    checking.current = true;
+    setCheckingRelease(true);
+    setReleaseError("");
+    try {
+      setRelease(await invoke<InventoryRelease>("integrated_check_inventory_update"));
+    } catch (reason) {
+      setRelease(null);
+      setReleaseError(errorText(reason));
+    } finally {
+      checking.current = false;
+      setCheckingRelease(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkRelease();
+  }, [checkRelease]);
+
+  useEffect(() => {
+    if (!updaterAvailable) {
+      setStatus(null);
+      setStatusError("");
+      return;
+    }
+    if (pollPaused || busy) return;
+    void reader.refresh();
+    const timer = window.setInterval(reader.refresh, 1500);
+    return () => {
+      window.clearInterval(timer);
+      reader.invalidate();
+    };
+  }, [reader, pollPaused, busy, updaterAvailable]);
+
+  const running = status?.state === "running";
+  const installedVersion = status?.inventoryVersion ?? currentVersion;
+  const serviceReady = updaterAvailable && !statusError && status?.available === true;
+  const awaitingStatus = Boolean(status?.operationId && !status.state);
+  const maintenanceAllowed = maintenanceAccess(
+    canManage,
+    awaitingStatus ? null : status?.canManage,
+    status?.operationHistoryError,
+  );
+  const installBlocked =
+    !serviceReady ||
+    !maintenanceAllowed ||
+    awaitingStatus ||
+    maintenanceBusy ||
+    running ||
+    Boolean(busy) ||
+    pollPaused;
+  const onlineUpdateAvailable =
+    release?.updateAvailable && isNewerRelease(release.latestVersion, installedVersion);
+  const cachedUpdateAvailable = isNewerRelease(cache.version, installedVersion);
+  const canCancel =
+    status?.operationId && serviceReady && canCancelOperation(status, status.operationId, canManage);
+  const operation = status?.operationId && serviceReady ? describeOperation(status, cancelRequested) : null;
+
+  async function installOnline() {
+    if (!release || !onlineUpdateAvailable || installBlocked) return;
+    const confirmed = await confirm({
+      title: `安装库存版本 ${release.latestVersion}？`,
+      description:
+        "后台会校验签名并备份当前数据，在副本上完成升级。切换期间服务暂时停止，健康检查通过后完成更新。",
+      confirmLabel: "开始更新",
+    });
+    if (confirmed)
+      await onInstall(() =>
+        invoke<UpdaterStatus>("integrated_install_inventory_online", { version: release.latestVersion }),
+      );
+  }
+
+  async function installCached() {
+    if (!cachedUpdateAvailable || installBlocked) return;
+    const confirmed = await confirm({
+      title: `安装缓存版本 ${cache.version}？`,
+      description: "后台会再次校验发布签名，备份当前数据并升级数据副本。切换期间服务暂时停止。",
+      confirmLabel: "安装缓存版本",
+    });
+    if (confirmed)
+      await onInstall(() =>
+        invoke<UpdaterStatus>("integrated_install_inventory_cached", { version: cache.version }),
+      );
+  }
+
+  async function importOffline() {
+    if (installBlocked) return;
+    try {
+      const selected = await choosePackage();
+      if (typeof selected !== "string") return;
+      const filename = selected.split(/[\\/]/).pop() ?? selected;
+      const confirmed = await confirm({
+        title: "安装离线签名包？",
+        description: `已选择 ${filename}。后台将验证发布签名，备份并升级数据副本，切换期间服务暂时停止。`,
+        confirmLabel: "安装签名包",
+      });
+      if (confirmed)
+        await onInstall(() => invoke<UpdaterStatus>("integrated_install_inventory_file", { path: selected }));
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+  }
+
+  async function cancel() {
+    if (!canCancel || !status?.operationId || cancelRequested === status.operationId) return;
+    reader.invalidate();
+    setBusy(true);
+    setError("");
+    try {
+      const next = await invoke<UpdaterStatus>("integrated_cancel_inventory_update", {
+        operationId: status.operationId,
+      });
+      setCancelRequested(status.operationId);
+      acceptStatus(next);
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const cacheFailed = cache.state === "failed" || cache.state === "offline";
+  const CacheIcon =
+    cache.state === "checking"
+      ? LoaderCircle
+      : cache.version
+        ? ShieldCheck
+        : cacheFailed
+          ? XCircle
+          : CircleHelp;
+  return (
+    <section className="integrated-section integrated-update-panel">
+      <div className="integrated-section-heading">
+        <div>
+          <h2>库存系统</h2>
+          <span>库存系统与服务器管理器独立更新</span>
+        </div>
+        <Badge className={installedVersion ? "integrated-badge-good" : "integrated-badge-muted"}>
+          {installedVersion ? `当前 ${installedVersion}` : "版本待核验"}
+        </Badge>
+      </div>
+      {statusError && (
+        <div className="integrated-alert" role="alert">
+          <XCircle size={16} />
+          <span>无法读取更新服务状态，正在重试。{statusError}</span>
+        </div>
+      )}
+      {error && (
+        <div className="integrated-alert" role="alert">
+          <XCircle size={16} />
+          <span>{error}</span>
+          <button type="button" onClick={() => setError("")}>
+            关闭
+          </button>
+        </div>
+      )}
+      {operation && status && (
+        <div className="integrated-progress" role="status" aria-live="polite">
+          <div>
+            <strong>{operation.title}</strong>
+            <span>{operation.detail}</span>
+          </div>
+          {running && status.operationKind === "inventory_update" && <UpdateSteps stage={status.stage} />}
+          {canCancel && cancelRequested !== status.operationId && (
+            <Button
+              appearance="subtle"
+              size="small"
+              onClick={() => void cancel()}
+              disabled={Boolean(busy) || pollPaused}
+            >
+              {busy ? "正在请求取消…" : "切换前取消"}
+            </Button>
+          )}
+          {status.error && (
+            <div className="integrated-inline-help">
+              <CircleHelp size={15} />
+              <span>{status.error}</span>
+            </div>
+          )}
+        </div>
+      )}
+      {checkingRelease && <p>正在查询已发布的库存版本…</p>}
+      {releaseError && <p role="status">在线版本查询失败。{releaseError}</p>}
+      {!checkingRelease && release && (
+        <p>
+          {release.latestVersion === installedVersion
+            ? "当前库存系统已是最新正式版本。"
+            : onlineUpdateAvailable
+              ? release.message
+              : `已发布的正式版本为 ${release.latestVersion}。`}
+        </p>
+      )}
+      <div className={`integrated-cache-state is-${cache.state}`} role="status">
+        <CacheIcon size={18} className={cache.state === "checking" ? "spin" : undefined} />
+        <div>
+          <strong>
+            {cacheTitle(cache)}
+            {cache.version && ` · ${cache.version}`}
+          </strong>
+          <span>
+            {cache.version && !cachedUpdateAvailable && cache.state !== "checking"
+              ? "当前版本无需安装此缓存。"
+              : cache.message}
+          </span>
+        </div>
+      </div>
+      {release?.releaseNotes && <pre className="integrated-release-notes">{release.releaseNotes}</pre>}
+      <div className="integrated-control-bar">
+        <Button
+          icon={<RefreshCw size={15} className={checkingRelease ? "spin" : undefined} />}
+          onClick={() => void checkRelease()}
+          disabled={checkingRelease}
+        >
+          检查库存版本
+        </Button>
+        <Button
+          icon={prefetchBusy ? <LoaderCircle className="spin" size={15} /> : <ArrowDownToLine size={15} />}
+          onClick={() => void onPrefetch()}
+          disabled={prefetchBusy || Boolean(busy) || awaitingStatus || maintenanceBusy || running}
+        >
+          缓存最新正式包
+        </Button>
+        {maintenanceAllowed && (
+          <>
+            {cachedUpdateAvailable && (
+              <Button
+                appearance="primary"
+                icon={<ShieldCheck size={15} />}
+                onClick={() => void installCached()}
+                disabled={installBlocked || prefetchBusy}
+              >
+                安装已缓存版本
+              </Button>
+            )}
+            {onlineUpdateAvailable && release?.latestVersion !== cache.version && (
+              <Button
+                appearance="primary"
+                icon={<ArrowDownToLine size={15} />}
+                onClick={() => void installOnline()}
+                disabled={installBlocked || prefetchBusy || checkingRelease}
+              >
+                {installedVersion ? "在线安装更新" : "在线安装库存系统"}
+              </Button>
+            )}
+            <Button
+              icon={<Upload size={15} />}
+              onClick={() => void importOffline()}
+              disabled={installBlocked}
+            >
+              导入签名包
+            </Button>
+          </>
+        )}
+        {release?.releaseUrl && (
+          <Button
+            appearance="subtle"
+            icon={<ExternalLink size={15} />}
+            onClick={() => window.open(release.releaseUrl, "_blank", "noopener,noreferrer")}
+          >
+            查看发布记录
+          </Button>
+        )}
+      </div>
+      {serviceReady && !maintenanceAllowed && (
+        <div className="integrated-inline-help">
+          <CircleHelp size={15} />
+          <span>当前无法执行库存维护，请检查维护权限和操作记录状态。</span>
+        </div>
+      )}
+    </section>
+  );
+}
