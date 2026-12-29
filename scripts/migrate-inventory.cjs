@@ -146,7 +146,7 @@ function upgrade(snapshot, candidate) {
   }
 }
 
-async function migrateInventory(source, target) {
+async function migrateInventory(source, target, { backup = false } = {}) {
   if (!source || !target || !path.isAbsolute(source) || !path.isAbsolute(target)) {
     throw new MigrationError('请提供源库和目标库的绝对路径');
   }
@@ -157,24 +157,35 @@ async function migrateInventory(source, target) {
   }
   const destination = path.resolve(target);
   checkDestination(destination);
+  const backupPath = destination + '.before-upgrade.db';
+  if (backup) checkDestination(backupPath);
   const parent = path.dirname(destination);
   fs.mkdirSync(parent, { recursive: true });
   const staging = fs.mkdtempSync(path.join(parent, '.inventory-migration-'));
   const snapshot = path.join(staging, 'snapshot.db');
   const candidate = path.join(staging, 'candidate.db');
+  let db;
   try {
-    const db = new Database(sourceFile, { readonly: true, fileMustExist: true });
-    try {
-      await db.backup(snapshot);
-    } finally {
-      db.close();
-    }
+    db = new Database(sourceFile, { readonly: true, fileMustExist: true });
+    // data_version is meaningful only on the same open connection. Reject a
+    // live source even if the backup happened to include a concurrent commit.
+    const initial = db.pragma('data_version', { simple: true });
+    await db.backup(snapshot);
     const report = upgrade(snapshot, candidate);
+    if (backup) {
+      checkDestination(backupPath);
+      fs.linkSync(snapshot, backupPath);
+      report.backupFile = path.basename(backupPath);
+    }
     checkDestination(destination);
+    if (initial !== db.pragma('data_version', { simple: true })) {
+      throw new MigrationError('迁移期间源库有新的写入。请停止旧版写入后，使用新的目标路径重新迁移');
+    }
     // A same-volume hard link publishes the closed image atomically and fails if a competing run won.
     fs.linkSync(candidate, destination);
     return report;
   } finally {
+    db?.close();
     for (const file of [candidate, snapshot]) {
       for (const suffix of sqliteSuffixes) fs.rmSync(file + suffix, { force: true });
     }
@@ -183,12 +194,13 @@ async function migrateInventory(source, target) {
 }
 
 async function main(args) {
-  if (args.length !== 4 || args[0] !== '--source' || args[2] !== '--target') {
-    throw new MigrationError('用法 node scripts/migrate-inventory.cjs --source <旧库绝对路径> --target <新库绝对路径>');
+  const backup = args.length === 5 && args[4] === '--backup';
+  if ((!backup && args.length !== 4) || args[0] !== '--source' || args[2] !== '--target') {
+    throw new MigrationError('用法 node scripts/migrate-inventory.cjs --source <旧库绝对路径> --target <新库绝对路径> [--backup]');
   }
   // Keep legacy migration progress separate from the machine-readable reconciliation report.
   console.log = console.error;
-  const result = await migrateInventory(args[1], args[3]);
+  const result = await migrateInventory(args[1], args[3], { backup });
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }
 

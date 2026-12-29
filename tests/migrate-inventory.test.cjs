@@ -50,6 +50,86 @@ function revertPurchaseExtensions(db) {
     DELETE FROM schema_migrations WHERE version=45;`);
 }
 
+function historicalTransactions(db) {
+  db.exec(`
+    INSERT INTO warehouses(id,code,name) VALUES('west','W','西仓');
+    INSERT INTO transfers(id,transferNo,sourceWarehouseId,targetWarehouseId,status,createdBy)
+      VALUES('route','DB-001','warehouse_main','west','completed','operator');
+    INSERT INTO transfer_items(id,transferId,inventoryId,sn,status) VALUES('shipment','route','machine','QA-SN-1','completed');
+    INSERT INTO rental_orders(id,rentalNo,customerName,customerPhone,customerAddress,rentalStartDate,rentalEndDate,rentalType,createdBy)
+      VALUES('lease','ZL-01','体验','0','西区','2026-12-03','2026-12-10','fixed','operator');
+    INSERT INTO rental_records(id,rentalNo,rentalOrderId,inventoryId,sn,brand,model,config,purchasePrice,customerName,customerPhone,
+      customerAddress,rentalStartDate,rentalEndDate,rentalType,rentalUnitPrice,rentalDuration,rentalTotalPrice,deposit,createdBy)
+      VALUES('r1','ZL-01-01','lease','machine','QA-SN-1','测试品牌','机器','{}',200.25,'体验','0','西区','2026-12-03',
+        '2026-12-10','fixed',210.05,1,210.05,3000,'operator');
+    UPDATE inventory SET warehouseId='west',status='renting',rentalRecordId='r1' WHERE id='machine';
+    INSERT INTO label_templates(id,templateName,templateType,width,height,fields,createdBy)
+      VALUES('legacy','历史模板','inventory',60,40,'[{"key":"sn","visible":true}]','operator');
+  `);
+}
+
+function settlement(db) {
+  db.exec(`
+    INSERT INTO rental_order_settlements(id,paymentPlan,createdAt,updatedBy,updatedAt)
+      VALUES('lease','prepaid','2026-12-03','operator','2026-12-04');
+    INSERT INTO rental_settlement_entries(id,rentalOrderId,kind,amountCents,occurredOn,operationId,requestData,actorId,createdAt,reversesEntryId)
+      VALUES('a','lease','payment',10000,'2026-12-03','a','{}','operator','2026-12-03',NULL),
+            ('b','lease','payment',11005,'2026-12-03','b','{}','operator','2026-12-03',NULL),
+            ('c','lease','reversal',0,'2026-12-04','c','{}','operator','2026-12-04','b');
+  `);
+}
+
+test('v44 backup restores the original ledger and a second migration preserves the same links', async t => {
+  const { source, target } = files(t);
+  const db = fixture(source);
+  try {
+    revertPurchaseExtensions(db);
+    historicalTransactions(db);
+    settlement(db);
+  } finally { db.close(); }
+  const report = await migrateInventory(source, target, { backup: true });
+  const backup = path.join(path.dirname(target), report.backupFile);
+  const restored = target + '.restored.db';
+  fs.copyFileSync(backup, restored, fs.constants.COPYFILE_EXCL);
+  const retry = target + '.second.db';
+  assert.deepEqual((await migrateInventory(restored, retry)).tables, report.tables);
+  for (const [file, version] of [[restored, 44], [target, 45], [retry, 45]]) {
+    const check = new Database(file, { readonly: true, fileMustExist: true });
+    try {
+      assert.equal(check.pragma('integrity_check', { simple: true }), 'ok');
+      assert.deepEqual(check.pragma('foreign_key_check'), []);
+      assert.equal(check.prepare('SELECT max(version) FROM schema_migrations').pluck().get(), version);
+      assert.deepEqual(check.prepare(`SELECT t.transferId, i.warehouseId, r.deposit, r.rentalTotalPrice, sum(s.amountCents) AS paid
+        FROM transfer_items t JOIN inventory i ON i.id=t.inventoryId JOIN rental_records r ON i.rentalRecordId=r.id
+        JOIN rental_settlement_entries s ON s.rentalOrderId=r.rentalOrderId AND s.kind='payment'
+        WHERE NOT EXISTS(SELECT 1 FROM rental_settlement_entries u WHERE u.reversesEntryId=s.id) GROUP BY r.id`).get(),
+      { transferId: 'route', warehouseId: 'west', deposit: 3000, rentalTotalPrice: 210.05, paid: 10000 });
+      assert.equal(check.prepare('SELECT fields FROM label_templates WHERE id=?').pluck().get('legacy'), '[{"key":"sn","visible":true}]');
+    } finally { check.close(); }
+  }
+  const other = target + '.other.db';
+  fs.writeFileSync(other + '.before-upgrade.db', 'existing');
+  await assert.rejects(migrateInventory(source, other, { backup: true }), /已存在/);
+  assert.equal(fs.existsSync(other), false);
+  assert.equal(fs.readFileSync(other + '.before-upgrade.db', 'utf8'), 'existing');
+});
+
+test('a commit on the source during migration prevents publication of a stale copy', async t => {
+  const { source, target } = files(t);
+  const writer = fixture(source);
+  try {
+    writer.pragma('journal_mode=WAL');
+    const pending = migrateInventory(source, target);
+    writer.exec("UPDATE inventory SET remark='late commit' WHERE id='machine'");
+    await assert.rejects(pending, /新的写入/);
+    assert.equal(fs.existsSync(target), false);
+    await migrateInventory(source, target);
+    const result = new Database(target, { readonly: true });
+    try { assert.equal(result.prepare('SELECT remark FROM inventory').pluck().get(), 'late commit'); }
+    finally { result.close(); }
+  } finally { writer.close(); }
+});
+
 test('an open WAL database transfers committed data including binary workbooks, excluding uncommitted writes', async t => {
   const { source, target } = files(t);
   const db = fixture(source);
@@ -127,7 +207,12 @@ test('the migration CLI upgrades a synthetic v36 copy through v45 and preserves 
   } finally { db.close(); }
   const oldFile = fs.readFileSync(source);
   const report = JSON.parse(execFileSync(process.execPath, [require.resolve('../scripts/migrate-inventory.cjs'),
-    '--source', source, '--target', target], { encoding: 'utf8', stdio: 'pipe' }));
+    '--source', source, '--target', target, '--backup'], { encoding: 'utf8', stdio: 'pipe' }));
+  const originalBackup = new Database(path.join(path.dirname(target), report.backupFile), { readonly: true, fileMustExist: true });
+  try {
+    assert.equal(originalBackup.prepare('SELECT MAX(version) FROM schema_migrations').pluck().get(), 36);
+    assert.equal(originalBackup.prepare('SELECT reservedReplacementId FROM after_sale_records').pluck().get(), 'machine');
+  } finally { originalBackup.close(); }
   assert.deepEqual(fs.readFileSync(source), oldFile);
   assert.equal(report.sourceVersion, 36);
   assert.equal(report.targetVersion, 45);
