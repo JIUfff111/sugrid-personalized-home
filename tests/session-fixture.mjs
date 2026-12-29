@@ -58,7 +58,8 @@ export function sessionFixture(t, overrides = {}, file = ":memory:") {
     const payload = await response.json();
     assert.equal(response.status, status, `${method} ${path}: ${payload.error?.message || response.status}`);
     assert.equal(payload.success, status < 400);
-    for (const cookie of response.cookies.getAll()) jar.set(cookie.name, cookie);
+    // Inventory reports also use standard Response objects without a Next.js cookie store.
+    for (const cookie of response.cookies?.getAll() ?? []) jar.set(cookie.name, cookie);
     return payload.data ?? payload.error;
   }
   return { db, jar, login, selectSession, load, call, sessions };

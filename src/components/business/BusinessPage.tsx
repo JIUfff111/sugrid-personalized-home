@@ -31,20 +31,15 @@ function WorkContent({ entry }: { entry: EntryKey }) {
 export function PageContent() {
   const { user, testMode } = useSession();
   const { page } = usePageRoute();
-  const connected = ["workbook", "account", "users", "inventory", "devices", "history", "analysis", "transfer", "purchase", "orders", "pending", "suppliers", "sku", "print",
-    "sale", "records", "returns", "rental", "service", "serviceStock", "channels", "warehouses"].includes(page.entry);
-  const preview = !connected && testMode && user?.role === "admin";
   return (
     <div className="page work-page">
       <h1 className="sr-only">{page.title}</h1>
-      {preview && <p className="workspace-preview">功能预览 · 此页使用演示数据，操作仅在本次预览中生效</p>}
       <section className="work-sheet" aria-label={page.title}>
-        {connected || preview ? <WorkContent entry={page.entry} />
-          : <p className="dashboard-empty" role="status">{page.title}暂未接入业务数据</p>}
+        <WorkContent entry={page.entry} />
       </section>
       <footer className="work-footer">
         {user?.role === "admin" && <Link href="/" scroll={false}>经营总览</Link>}
-        {testMode && <span>{preview ? "演示数据" : "测试环境"}</span>}
+        {testMode && <span>测试环境</span>}
       </footer>
     </div>
   );

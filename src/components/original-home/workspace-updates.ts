@@ -42,3 +42,8 @@ export function accountsChanged() {
 export function warehousesChanged() {
   invalidate([...inventory, "/api/warehouses", "/api/warehouses/management", "/api/purchase-catalog", "/api/users"]);
 }
+
+export function managedDataChanged() {
+  invalidate([...inventory, "/api/warehouses", "/api/warehouses/management", "/api/purchase-catalog", "/api/users",
+    "/api/account/sessions", "/api/suppliers", "/api/manual-skus", "/api/label-templates", "/api/workbooks"]);
+}

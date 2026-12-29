@@ -25,7 +25,7 @@ function invalid(message: string): never {
   throw new OperationError(message, 400, "VALIDATION_ERROR");
 }
 
-function assertCanDisable(id: string) {
+export function assertCanDisable(id: string) {
   const stock = db.prepare(`SELECT 1 FROM inventory WHERE warehouseId=? AND deleted=0
     AND status NOT IN ('sold','returned') LIMIT 1`).get(id);
   if (stock) invalid("该仓库仍有未清设备，请先核对设备去向");
