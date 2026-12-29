@@ -2104,9 +2104,53 @@ mod service_host {
         Ok(())
     }
 
+    #[derive(Debug, PartialEq)]
+    struct HostStartup {
+        start_type: ServiceStartType,
+        start_now: bool,
+    }
+
+    fn host_startup(
+        before_install: Option<&Path>,
+        registered: Option<ServiceStartType>,
+        inventory_ready: bool,
+    ) -> Result<HostStartup, String> {
+        // A standalone install-host invocation retains the original install policy.
+        let Some(before_install) = before_install else {
+            return Ok(HostStartup {
+                start_type: if inventory_ready {
+                    ServiceStartType::AutoStart
+                } else {
+                    ServiceStartType::OnDemand
+                },
+                start_now: inventory_ready,
+            });
+        };
+        // The manager captured this state before stopping the old updater, which
+        // can already have stopped the inventory service by the time we run.
+        match (before_install.to_str(), registered) {
+            (Some("running"), Some(start_type)) if inventory_ready => Ok(HostStartup {
+                start_type,
+                start_now: true,
+            }),
+            (Some("running"), Some(_)) => Err(
+                "Cannot restart inventory: the installed runtime or database is missing.".into(),
+            ),
+            (Some("stopped"), Some(start_type)) => Ok(HostStartup {
+                start_type,
+                start_now: false,
+            }),
+            (Some("missing"), None) => Ok(HostStartup {
+                start_type: ServiceStartType::OnDemand,
+                start_now: false,
+            }),
+            _ => Err("Invalid installer state or inventory service registration changed.".into()),
+        }
+    }
+
     // The manager installer carries only the service host. Inventory runtime and
     // the ProgramData database belong to the separately released product.
-    fn install_host_only() -> Result<(), String> {
+    fn install_host_only(before_install: Option<&Path>) -> Result<(), String> {
         let paths = current_paths()?;
         let active_transaction = paths
             .program_data
@@ -2118,6 +2162,16 @@ mod service_host {
         {
             return Err("Inventory update or recovery is active; finish it before upgrading the service host.".into());
         }
+        let manager = service_manager(ServiceManagerAccess::CONNECT)?;
+        let previous_start_type = open_optional_service(&manager, ServiceAccess::QUERY_CONFIG)?
+            .map(|service| service.query_config().map(|config| config.start_type))
+            .transpose()
+            .map_err(|error| format!("Cannot read the inventory service configuration: {error}"))?;
+        let startup = host_startup(
+            before_install,
+            previous_start_type,
+            inventory_runtime_available(&paths) && paths.database.is_file(),
+        )?;
         fs::create_dir_all(&paths.program_data)
             .map_err(|error| acl_io_failure("create-program-data-root", &error))?;
         set_data_permissions(&paths)?;
@@ -2157,28 +2211,27 @@ mod service_host {
         )
         .map_err(|error| format!("Could not write host version: {error}"))?;
 
-        let service_existed = service_installed()?;
         let was_running = stop_service_if_running()?;
+        let resume_on_failure = if before_install.is_some() {
+            startup.start_now
+        } else {
+            was_running
+        };
         let had_target = target.exists();
         let mut activated = false;
+        let mut preserved_previous = false;
         let result = (|| {
             if had_target {
                 fs::rename(&target, &previous)
                     .map_err(|error| format!("Could not preserve old service host: {error}"))?;
+                preserved_previous = true;
             }
             fs::rename(&stage, &target)
                 .map_err(|error| format!("Could not activate new service host: {error}"))?;
             activated = true;
             apply_runtime_acl_policy(&paths.program_data)?;
-            install_windows_service(
-                &paths,
-                if inventory_runtime_available(&paths) && paths.database.is_file() {
-                    ServiceStartType::AutoStart
-                } else {
-                    ServiceStartType::OnDemand
-                },
-            )?;
-            if inventory_runtime_available(&paths) && paths.database.is_file() {
+            install_windows_service(&paths, startup.start_type)?;
+            if startup.start_now {
                 start_and_wait_healthy(&paths)?;
             }
             Ok::<(), String>(())
@@ -2188,28 +2241,27 @@ mod service_host {
             if activated {
                 let _ = fs::remove_dir_all(&target);
             }
-            let restore_result = if had_target {
+            let restore_result = if preserved_previous {
                 fs::rename(&previous, &target)
                     .map_err(|restore| format!("Could not restore old service host: {restore}"))
             } else {
                 Ok(())
             };
             let _ = fs::remove_dir_all(&stage);
-            let service_result = if service_existed && had_target {
-                install_windows_service(&paths, ServiceStartType::AutoStart).and_then(|_| {
-                    if was_running
-                        && inventory_runtime_available(&paths)
-                        && paths.database.is_file()
-                    {
-                        start_and_wait_healthy(&paths)
-                    } else {
-                        Ok(())
-                    }
-                })
-            } else if !service_existed {
-                remove_service_registration_only()
+            let service_result = if let Some(start_type) = previous_start_type {
+                if !had_target || restore_result.is_err() {
+                    Err("Previous service host is unavailable; service restart skipped.".into())
+                } else {
+                    install_windows_service(&paths, start_type).and_then(|_| {
+                        if resume_on_failure {
+                            start_and_wait_healthy(&paths)
+                        } else {
+                            Ok(())
+                        }
+                    })
+                }
             } else {
-                Ok(())
+                remove_service_registration_only()
             };
             return Err(format!(
                 "Host-only installation failed: {error}; runtime recovery: {}; service recovery: {}",
@@ -2230,86 +2282,6 @@ mod service_host {
         // files, the database, or its backups. Keep the installed host binary
         // for a safe subsequent repair or reinstall as well.
         remove_service_registration_only()
-    }
-
-    fn restore_backup(backup_path: &Path) -> Result<String, String> {
-        let paths = current_paths()?;
-        let canonical_backup = backup_path
-            .canonicalize()
-            .map_err(|error| format!("Backup file is unavailable: {error}"))?;
-        let canonical_dir = paths
-            .backups
-            .canonicalize()
-            .map_err(|error| error.to_string())?;
-        if !canonical_backup.starts_with(&canonical_dir)
-            || canonical_backup
-                .extension()
-                .is_none_or(|extension| extension != "db")
-        {
-            return Err(
-                "Restore is limited to verified SQLite backups inside the SUGRID backup folder."
-                    .into(),
-            );
-        }
-        inspect_database(&canonical_backup)?;
-        let was_running = stop_service_if_running()?;
-        let safety = paths
-            .backups
-            .join(format!("inventory.before-restore-{}.db", now_stamp()));
-        online_backup(&paths.database, &safety)?;
-        if let Err(error) = write_backup_manifest(&paths.backups) {
-            append_log(
-                &paths,
-                &format!("Backup listing could not be refreshed: {error}"),
-            );
-        }
-        let stage = paths
-            .database
-            .with_file_name(format!("inventory.restore-{}.db", std::process::id()));
-        if stage.exists() {
-            fs::remove_file(&stage).map_err(|error| error.to_string())?;
-        }
-        online_backup(&canonical_backup, &stage)?;
-        verify_critical_rows(&canonical_backup, &stage)?;
-
-        let wal = PathBuf::from(format!("{}-wal", paths.database.display()));
-        let shm = PathBuf::from(format!("{}-shm", paths.database.display()));
-        let _ = fs::remove_file(&wal);
-        let _ = fs::remove_file(&shm);
-        let rollback = paths
-            .database
-            .with_file_name(format!("inventory.rollback-{}.db", std::process::id()));
-        fs::rename(&paths.database, &rollback)
-            .map_err(|error| format!("Could not preserve the current database: {error}"))?;
-        if let Err(error) = fs::rename(&stage, &paths.database) {
-            let _ = fs::rename(&rollback, &paths.database);
-            return Err(format!("Could not activate the selected backup: {error}"));
-        }
-        if let Err(error) = inspect_database(&paths.database)
-            .and_then(|_| verify_critical_rows(&canonical_backup, &paths.database))
-        {
-            let _ = fs::remove_file(&paths.database);
-            let _ = fs::rename(&rollback, &paths.database);
-            return Err(format!(
-                "Restored database validation failed; the previous database was put back: {error}"
-            ));
-        }
-        fs::remove_file(&rollback).map_err(|error| {
-            format!("Database restored, but temporary rollback file could not be removed: {error}")
-        })?;
-        if was_running {
-            let service = open_service(ServiceAccess::QUERY_STATUS | ServiceAccess::START)?;
-            service.start::<OsString>(&[]).map_err(|error| {
-                format!(
-                    "Database restored and validated, but the service could not restart: {error}"
-                )
-            })?;
-            start_and_wait_healthy(&paths)?;
-        }
-        Ok(format!(
-            "Database restored successfully. Safety backup: {}",
-            safety.display()
-        ))
     }
 
     define_windows_service!(ffi_service_main, service_main);
@@ -2567,7 +2539,7 @@ mod service_host {
         }
     }
 
-    fn dispatch(command: &str, legacy_config: Option<&Path>) -> Result<String, String> {
+    fn dispatch(command: &str, argument: Option<&Path>) -> Result<String, String> {
         match command {
             "enable-autostart" => {
                 let paths = current_paths()?;
@@ -2585,7 +2557,7 @@ mod service_host {
                 Ok("Inventory Windows service is configured for manual startup.".into())
             }
             "install-host" => {
-                install_host_only()?;
+                install_host_only(argument)?;
                 Ok("Windows service host installed; inventory runtime was preserved.".into())
             }
             "prepare-data-permissions" => {
@@ -2595,7 +2567,7 @@ mod service_host {
             }
             "install" => {
                 let config =
-                    legacy_config.ok_or("Installer must pass the previous manager config path.")?;
+                    argument.ok_or("Installer must pass the previous manager config path.")?;
                 install(config)?;
                 Ok("Windows service installed, database verified, and health check passed.".into())
             }
@@ -2636,10 +2608,10 @@ mod service_host {
                 start_and_wait_healthy(&paths)?;
                 Ok("Windows inventory service is running and healthy.".into())
             }
-            "restore" => {
-                let backup = legacy_config.ok_or("Restore requires the selected backup path.")?;
-                restore_backup(backup)
-            }
+            "restore" => Err(
+                "Direct restore is disabled. Use Database and Backups in SUGRID Server Manager."
+                    .into(),
+            ),
             "backup" => {
                 let paths = current_paths()?;
                 let (backup, manifest_warning) =
@@ -2708,6 +2680,56 @@ mod service_host {
         use std::sync::atomic::{AtomicU64, Ordering};
 
         static NEXT: AtomicU64 = AtomicU64::new(1);
+
+        #[test]
+        fn manager_upgrade_preserves_start_type_and_pre_updater_running_state() {
+            for start_type in [ServiceStartType::AutoStart, ServiceStartType::OnDemand] {
+                let running = host_startup(Some(Path::new("running")), Some(start_type), true)
+                    .unwrap();
+                assert!(running.start_now);
+                assert_eq!(running.start_type, start_type);
+                let stopped = host_startup(Some(Path::new("stopped")), Some(start_type), true)
+                    .unwrap();
+                assert!(!stopped.start_now);
+                assert_eq!(stopped.start_type, start_type);
+            }
+            let disabled = host_startup(
+                Some(Path::new("stopped")),
+                Some(ServiceStartType::Disabled),
+                true,
+            )
+            .unwrap();
+            assert!(!disabled.start_now);
+            assert_eq!(disabled.start_type, ServiceStartType::Disabled);
+        }
+
+        #[test]
+        fn host_install_rejects_unstable_snapshots_and_preserves_legacy_invocations() {
+            let registered = Some(ServiceStartType::AutoStart);
+            let missing = Some(Path::new("missing"));
+            let running = Some(Path::new("running"));
+            assert!(host_startup(missing, registered, true).is_err());
+            assert!(host_startup(running, None, true).is_err());
+            assert!(host_startup(running, registered, false).is_err());
+            assert!(host_startup(Some(Path::new("paused")), registered, true).is_err());
+            for ready in [false, true] {
+                let new = host_startup(missing, None, ready).unwrap();
+                assert!(!new.start_now);
+                assert_eq!(new.start_type, ServiceStartType::OnDemand);
+                assert_eq!(host_startup(None, None, ready).unwrap().start_now, ready);
+            }
+        }
+
+        #[test]
+        fn legacy_restore_is_refused_before_accessing_services_or_backup_files() {
+            for argument in [None, Some(Path::new("inventory.before-update-123.db"))] {
+                assert!(
+                    dispatch("restore", argument)
+                        .unwrap_err()
+                        .contains("Direct restore is disabled")
+                );
+            }
+        }
 
         #[test]
         fn stop_waits_for_migration_and_never_resends_an_accepted_control() {
