@@ -5,6 +5,14 @@ const clock = new Intl.DateTimeFormat("sv-SE", {
   timeStyle: "medium",
 });
 
+export function activityTime(value: string | null) {
+  if (!value) return "未记录";
+  // Legacy local timestamps already use Beijing wall time.
+  if (/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)) return value;
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) ? clock.format(instant) : "未记录";
+}
+
 export function beijingTime() {
   return clock.format(new Date());
 }

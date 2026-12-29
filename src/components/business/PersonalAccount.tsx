@@ -1,3 +1,4 @@
+import { activityTime } from "./business-time";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, KeyRound, Laptop, Monitor, Smartphone } from "lucide-react";
 import type { SessionUser } from "@/lib/auth";
@@ -12,7 +13,6 @@ import { useWorkspaceData } from "../original-home/use-workspace-data";
 type Activity = { sessions: ReturnType<typeof accountSessions> } | ReturnType<typeof loginHistory>;
 type Device = ReturnType<typeof accountSessions>[number];
 type AccountAction = "修改姓名" | "修改密码" | "退出其他设备" | "退出全部设备" | Device;
-const clock = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium" });
 
 function inventoryScope(user: SessionUser) {
   if (!user.canViewInventory) return "无库存查看权限";
@@ -21,14 +21,6 @@ function inventoryScope(user: SessionUser) {
     : "全部仓库";
   if (!scope) return "未分配启用仓库";
   return `${scope} · 库存${user.canEditInventory ? "可编辑" : "只读"}`;
-}
-
-function activityTime(value: string | null) {
-  if (!value) return "未记录";
-  // Legacy local timestamps already use Beijing wall time.
-  if (/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)) return value;
-  const instant = Date.parse(value);
-  return Number.isFinite(instant) ? clock.format(instant) : "未记录";
 }
 
 function ActivityList({ data, changePage, remove }: { data: Activity; changePage: (page: number) => void; remove: (row: Device) => void }) {

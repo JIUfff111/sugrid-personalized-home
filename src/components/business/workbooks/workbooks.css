@@ -1,0 +1,85 @@
+.settings-library { flex-wrap: wrap; }
+.settings-library .list-search { margin-left: auto; }
+.book-info { min-width: 0; overflow-wrap: anywhere; }
+.book-notice { overflow-wrap: anywhere; }
+.book-notice a { color: var(--action-to); margin-left: 14px; }
+.book-bin { padding: 8px var(--gutter) 18px; font-size: 18px; font-weight: 600; }
+.book-file {
+  display: flex; justify-content: center; align-items: center; gap: 12px; width: 100%;
+  min-height: 100px; padding: 16px; text-align: left; color: var(--content-text);
+  border: 1px dashed var(--content-icon); border-radius: 14px; background: var(--sheet-tint);
+}
+.book-file:hover { color: var(--action-to); border-color: currentColor; }
+.book-file span { overflow-wrap: anywhere; }
+.book-file small, .book-history small { display: block; font-size: 13px; margin-top: 5px; color: var(--content-muted); }
+.book-tools .desk-actions { margin-left: auto; }
+.book-editor .settings-sheet-title { gap: 4px 16px; padding-top: 2px; overflow-wrap: anywhere; }
+.book-status { display: flex; align-items: center; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--content-muted); }
+.book-status[data-warn=true], .book-warning { color: var(--warning-ink, #865211); }
+.book-warning, .book-presence, .book-find, .book-formula, .book-history li {
+  display: flex; align-items: center; gap: 12px; padding: 9px var(--gutter); font-size: 13px;
+  border-top: 1px solid var(--content-rule);
+}
+.book-history li { padding: 12px 0; gap: 20px; }
+.book-history li > div { margin-right: auto; }
+.book-history strong { font-size: 14px; font-weight: 600; }
+.book-warning { flex-wrap: wrap; background: rgb(248 198 93 / 9%); overflow-wrap: anywhere; }
+.book-warning > span { margin-right: auto; }
+.book-find, .book-formula { gap: 5px; padding: 3px 10px; }
+.book-formula input, .book-find input {
+  font-size: 14px; padding: 6px 10px; flex: 1; min-width: 0; min-height: 34px; font-variant-numeric: tabular-nums;
+}
+.book-formula input:first-child {
+  flex: none; width: 80px; border-right: 1px solid var(--content-rule); font-size: 13px;
+  color: var(--content-muted); text-align: center;
+}
+.book-formula .icon-button, .book-find .icon-button { width: 32px; height: 32px; color: var(--content-muted); }
+.book-formula .icon-button:hover, .book-find .icon-button:hover { background-color: var(--content-hover); }
+.book-formula input:focus, .book-find input:focus { background: var(--content-hover); border-radius: 7px; outline: none; }
+.book-formula .icon-button[aria-label="保存单元格"] { color: var(--action-to); }
+.book-find { color: var(--content-muted); }
+.book-viewport, .book-engine {
+  height: clamp(300px, calc(100dvh - 358px), 840px); width: 100%; min-width: 0;
+  background: var(--surface); border-top: 1px solid var(--content-rule);
+}
+.book-viewport { overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; isolation: isolate; }
+.book-scroll { position: relative; min-width: 100%; }
+.book-head, .book-row { position: absolute; left: 0; width: 100%; height: 35px; }
+.book-head { position: sticky; top: 0; z-index: 3; background: var(--mist); }
+.book-axis, .book-head span { display: grid; place-items: center; font-size: 12px; color: var(--content-muted); background: var(--mist); }
+.book-axis { position: sticky; left: 0; z-index: 2; width: 46px; }
+.book-head span:not(.book-axis), .book-row > div { position: absolute; top: 0; }
+.book-row > div, .book-head span, .book-axis { box-sizing: border-box; height: 35px; border: solid var(--content-rule); border-width: 0 1px 1px 0; }
+.book-row > div { font-size: 14px; color: var(--content-strong); }
+.book-row input {
+  width: 100%; height: 100%; min-width: 0; text-align: inherit; color: inherit; font: inherit;
+  padding: 0 9px; border: none; border-radius: 0; background: transparent; outline: none; font-variant-numeric: tabular-nums;
+}
+.book-row [aria-selected=true] { box-shadow: inset 0 0 0 1px var(--action-to); }
+.book-row > div:focus-within { box-shadow: inset 0 0 0 2px var(--action-to); }
+.book-row [data-owned=true] { background-color: rgb(255 246 223); box-shadow: inset 0 0 0 1px #bf8a30; }
+.book-row input[readonly] { cursor: default; }
+.book-head [data-current=true], .book-axis[data-current=true] {
+  color: var(--action-from); font-weight: 600; background: color-mix(in srgb, var(--action-to) 9%, var(--mist));
+}
+.book-tabs { display: flex; align-items: center; gap: 8px; padding: 6px var(--gutter); border-top: 1px solid var(--content-rule); overflow-x: auto; }
+.book-tabs button { font-size: 13px; border-radius: 8px; white-space: nowrap; color: var(--content-muted); padding: 8px 13px; }
+.book-tabs button[aria-selected=true] { color: var(--content-strong); font-weight: 600; background: var(--content-hover); }
+.book-tabs button:hover { color: var(--action-to); }
+.book-presence { color: var(--content-muted); flex-wrap: wrap; }
+.book-rich { position: relative; border-radius: 0 0 17px 17px; overflow: hidden; }
+.book-engine { height: max(380px, calc(100dvh - 265px)); }
+@media (max-width: 760px) {
+  .settings-library .list-search { margin-left: 0; }
+  .book-tools { gap: 2px 12px; }
+  .book-tools .desk-actions { margin-left: 0; justify-content: flex-start; flex-wrap: wrap; }
+  .book-editor .settings-sheet-title { padding-bottom: 10px; }
+  .book-editor .settings-sheet-title h2 { font-size: 17px; }
+  .book-viewport { height: max(280px, calc(100dvh - 390px)); }
+  .book-engine { height: max(395px, calc(100dvh - 300px)); }
+  .book-row input, .book-find input, .book-formula input { font-size: 16px; }
+  .book-formula input:first-child { width: 62px; padding-inline: 0; }
+  .book-history li { gap: 12px; flex-wrap: wrap; }
+  .book-history small, .book-status { font-size: 12px; }
+  .book-tools .work-tool { min-height: 36px; }
+}

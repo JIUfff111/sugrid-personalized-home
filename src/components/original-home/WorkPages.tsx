@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode,
+  createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode,
 } from "react";
 import { ChevronDown, House, PanelsTopLeft, Search, X } from "lucide-react";
 import { ActionDialog } from "../business/WorkControls";
@@ -12,7 +12,9 @@ import { allowedAddress, entries, landingPage, warehouseHref, workTarget, type E
 import { useSession } from "./SessionProvider";
 import { usePageRoute } from "./page-route";
 import { inventoryChanged } from "./use-workspace-data";
-import { applyReceipt, bindDraft, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
+import { requestData } from "@/lib/workspace-api";
+import { subscribeToChanges, workspaceRevision } from "./workspace-updates";
+import { applyReceipt, bindDraft, nameWorkbooks, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage, type WorkPage, type Workspace } from "./work-pages";
 
 function readSession(sessionKey: string, user: SessionUser) {
   try {
@@ -36,6 +38,7 @@ type WorkContext = {
   receive: (source: WorkTarget, href: string) => void;
   saved: (href: string, sourceId: string) => void;
   finish: (id: string, href?: string, inventoryIds?: string[]) => void;
+  onDiscard: (id: string, release?: () => void) => void;
   receipt?: { orderId: string; ids: string[] };
 };
 
@@ -54,6 +57,30 @@ function protectedPage(page: WorkPage) {
   return page.dirty || page.paused;
 }
 
+type BookTitle = { id: string; name: string };
+
+function useBookTitles(workspace: Workspace | undefined, user?: SessionUser) {
+  const [names, setNames] = useState<{ scope: string; titles: BookTitle[] }>();
+  const scope = JSON.stringify([user?.id, user?.workbookPermissions]);
+  const revision = useSyncExternalStore(subscribeToChanges, () => workspaceRevision("/api/workbooks"), () => 0);
+  const keys = JSON.stringify(workspace?.pages.filter(page => page.id.startsWith("book:")).map(page => page.id.slice(5)).sort() ?? []);
+  useEffect(() => {
+    const ids: string[] = JSON.parse(keys);
+    if (!ids.length) return;
+    const controller = new AbortController();
+    const groups: Promise<BookTitle[]>[] = [];
+    for (let start = 0; start < ids.length; start += 50) {
+      const query = new URLSearchParams(ids.slice(start, start + 50).map(id => ["id", id]));
+      groups.push(requestData<BookTitle[]>("/api/workbooks?" + query, { signal: controller.signal }));
+    }
+    Promise.all(groups).then(rows => {
+      if (!controller.signal.aborted) setNames({ scope, titles: rows.flat() });
+    }).catch(() => { /* The editor handles unavailable books and retries. */ });
+    return () => controller.abort();
+  }, [keys, scope, revision]);
+  return useMemo(() => nameWorkbooks(workspace ?? { pages: [] }, names?.scope === scope ? names.titles : []), [workspace, scope, names]);
+}
+
 export function WorkPagesProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, sessionKey } = useSession();
@@ -63,8 +90,28 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   const [completedHref, setCompletedHref] = useState("");
   const [homeScope, selectWarehouse] = useState<string>();
   const initial = useRef<Workspace>(undefined);
-  const state = workspace ?? { pages: [] };
+  const state = useBookTitles(workspace, user);
   const dirty = state.pages.some(protectedPage);
+  // An Activity suspends effects while hidden. Release editor resources only
+  // when the corresponding work page actually closes, including batch closes.
+  const releases = useRef(new Map<string, () => void>());
+  const onDiscard = useCallback((id: string, release?: () => void) => {
+    if (release) releases.current.set(id, release);
+    else releases.current.delete(id);
+  }, []);
+  useEffect(() => {
+    if (!workspace) return;
+    for (const [id, release] of releases.current) {
+      if (workspace.pages.some(page => page.id === id)) continue;
+      releases.current.delete(id);
+      release();
+    }
+  }, [workspace]);
+  useEffect(() => {
+    const leave = () => releases.current.forEach(release => release());
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
 
   const navigate = useCallback((href: string) => {
     if (!user || !sessionKey) return;
@@ -181,7 +228,7 @@ export function WorkPagesProvider({ children }: { children: ReactNode }) {
   }
 
   const unsaved = pending.filter(protectedPage);
-  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, receive, change, finish, pause, receipt }}>
+  return <Context value={{ state, navigate, resume, selectWarehouse, close, saved, receive, change, finish, pause, onDiscard, receipt }}>
     {children}
     {completedHref && <div className="session-warning" role="status">采购单已入库
       <Link href={completedHref} onNavigate={() => setCompletedHref("")}>查看回执</Link>

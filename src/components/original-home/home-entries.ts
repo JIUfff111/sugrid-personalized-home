@@ -123,15 +123,6 @@ export function workspaceKey(user: SessionUser, testMode: boolean) {
 
 export type WorkTarget = { entry: EntryKey; href: string; id: string; title: string };
 
-// Restored pages need their display names before their editors are mounted.
-export const workbookPages = {
-  daily: { id: "daily-26", name: "每日工单 · 12 月" },
-  handover: { id: "daily-25", name: "仓库交接记录" },
-  audit: { id: "daily-24", name: "年末设备核对表" },
-  service: { id: "service-12", name: "售后工单 · 12 月" },
-  followUp: { id: "service-11", name: "售后跟进记录" },
-};
-
 // Purchase numbers are display text. Identity follows the persisted order ID.
 export function workTarget(href: string): WorkTarget | undefined {
   const [path, query] = href.split("?");
@@ -168,8 +159,7 @@ export function workTarget(href: string): WorkTarget | undefined {
   }
   const book = params.get("workbook");
   if (entry === "workbook" && book) {
-    const title = Object.values(workbookPages).find(item => item.id === book)?.name ?? `工作簿 · ${book}`;
-    return { entry, href: url, id: `book:${book}`, title };
+    return { entry, href: url, id: `book:${book}`, title: "工作簿" };
   }
   if (path === "/settings/print/preview") return { entry, href: url, id: "print-preview", title: "标签预览" };
   if (entry === "print") {

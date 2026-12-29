@@ -15,6 +15,16 @@ export function restorePages(targets: WorkTarget[], recent: number[] = []): Work
   return { pages };
 }
 
+// Fetch titles after the current account is authorised. Session storage holds only addresses.
+export function nameWorkbooks(state: Workspace, titles: { id: string; name: string }[]): Workspace {
+  if (!titles.length) return state;
+  const names = new Map(titles.map(row => ["book:" + row.id, row.name]));
+  return { ...state, pages: state.pages.map(page => {
+    const title = names.get(page.id);
+    return title && title !== page.title ? { ...page, title } : page;
+  }) };
+}
+
 export function pageAddresses(pages: WorkPage[]) {
   const ordered = pages.toSorted((a, b) => a.position - b.position);
   return { hrefs: ordered.map(page => page.href), recent: pages.map(page => ordered.indexOf(page)) };

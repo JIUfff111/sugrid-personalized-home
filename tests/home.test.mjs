@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mastAppearance } from "../src/components/original-home/mast-appearance.ts";
 import { entries, entryHref, resolveEntry, groups, shortcuts, alerts, workTarget } from "../src/components/original-home/home-entries.ts";
-import { applyReceipt, bindDraft, detailAddress, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
+import { applyReceipt, bindDraft, detailAddress, nameWorkbooks, pageAddresses, removePages, restorePages, scopeInventory, visiblePages, visitPage } from "../src/components/original-home/work-pages.ts";
 import { archives, findDevices, inventoryTotal, warehouseOptions } from "../src/components/original-home/inventory-totals.ts";
 import { hasInventoryFilters, inventoryHref, inventoryScope, lookupBatch, matchDevices, mergeSerials } from "../src/components/business/inventory-view.ts";
 import { checkWidth, clampWidth, columnLayout, defaultSettings, detailWidth, toggleColumn, visibleColumns } from "../src/modules/inventory/columns.ts";
@@ -148,7 +148,8 @@ test("each sales context, workbook and print surface retains an independent edit
   assert.equal(workTarget("/sales/out?history=XS-1226-03").id, "sale");
 });
 
-test("workbook and label tabs show their names on first visit and before remounting after reload", () => {
+test("workbook titles come from authorised metadata on first visit and before remounting after reload", () => {
+  const titles = [{ id: "daily-26", name: "每日工单 · 12 月" }, { id: "service-11", name: "售后跟进记录" }];
   const cases = [
     ["/data?workbook=daily-26", "每日工单 · 12 月"],
     ["/data?workbook=service-11", "售后跟进记录"],
@@ -158,11 +159,14 @@ test("workbook and label tabs show their names on first visit and before remount
   ];
   let state = restorePages([]);
   for (const [href, name] of cases) {
-    state = visitPage(state, workTarget(href));
+    state = nameWorkbooks(visitPage(state, workTarget(href)), titles);
     assert.equal(state.pages[0].title, name);
   }
   const saved = pageAddresses(state.pages);
-  const restored = restorePages(saved.hrefs.map(workTarget), saved.recent);
+  assert.doesNotMatch(JSON.stringify(saved), /每日工单|售后跟进记录/);
+  const pending = restorePages(saved.hrefs.map(workTarget), saved.recent);
+  assert.equal(pending.pages.find(page => page.id === "book:daily-26").title, "工作簿");
+  const restored = nameWorkbooks(pending, titles);
   assert.deepEqual(restored.pages.map(page => [page.href, page.title]), cases.toReversed());
   assert.ok(restored.pages.every(page => !page.mounted));
 });

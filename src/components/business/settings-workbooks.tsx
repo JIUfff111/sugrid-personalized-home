@@ -1,175 +1,119 @@
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePageRoute } from "../original-home/page-route";
-import { usePageChanges } from "../original-home/WorkPages";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Download, FileSpreadsheet, History, LockKeyhole, Plus, Trash2, Upload } from "lucide-react";
-import { entryHref, workbookPages } from "../original-home/home-entries";
+import { ArrowLeft, FileSpreadsheet, LockKeyhole, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
+import { getWorkbookPermission, type WorkbookCategory } from "@/lib/workbook-access";
+import { categories, type Book } from "@/modules/workbooks/model";
+import type { listBooks } from "@/modules/workbooks/library";
+import { entryHref, workTarget } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
-import { ListSearch } from "./ListTools";
-import { Choice } from "./WorkControls";
-import { ActionReview, Preview } from "./settings-actions";
+import { usePageRoute } from "../original-home/page-route";
+import { useSession } from "../original-home/SessionProvider";
+import { useWorkspaceData } from "../original-home/use-workspace-data";
+import { workbooksChanged } from "../original-home/workspace-updates";
+import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
+import { activityTime } from "./business-time";
+import { RequestState } from "./InventoryRequest";
+import { ListPages, ListSearch } from "./ListTools";
+import { LibraryDialog, type LibraryAction } from "./workbooks/LibraryDialog";
+import "./workbooks/workbooks.css";
 
-const categories = { daily: "每日工单", "after-sales": "售后工单" };
-const contents = {
-  daily: [
-    ["入库日期", "设备编号", "品牌型号", "经办人", "工作内容"],
-    ["2026-12-26", "SC-1028", "MacBook Pro 14", "陈晓", "核对入库标签"],
-    ["2026-12-25", "SC-1125", "ThinkPad X1 Carbon", "许晴", "调拨签收"],
-    ["2026-12-24", "SC-1236", "iPhone 16 Pro", "陈晓", "补录设备信息"],
-    ["2026-12-22", "SC-1251", "iPad Air 11", "许晴", "归还验机"],
-  ],
-  "after-sales": [
-    ["售后单号", "原机 SN", "处理方式", "跟进人", "进度"],
-    ["SH-0328", "MB13BK1204", "维修", "李宁", "已签收，待维修"],
-    ["SH-0327", "IP15WH1203", "换货", "陈晓", "原机待检查"],
-  ],
-};
+const WorkbookEditor = dynamic(() => import("./workbooks/WorkbookEditor").then(module => module.WorkbookEditor), {
+  loading: () => <div className="work-empty" role="status">正在打开工作簿…</div>,
+});
+const groups: WorkbookCategory[] = ["daily", "after-sales"];
+const bookHref = (book: Book) => entryHref("workbook", { workbook: book.id, category: book.category });
 
-type Book = {
-  id: string; name: string; category: keyof typeof categories; version: number;
-  author: string; time: string; lock?: string; readOnly?: boolean; deleted?: boolean;
-};
-
-const books: Book[] = [
-  { ...workbookPages.daily, category: "daily", version: 26, author: "陈晓", time: "2026-12-26 14:22:08" },
-  { ...workbookPages.handover, category: "daily", version: 18, author: "许晴", time: "2026-12-25 17:02:16", lock: "许晴" },
-  { ...workbookPages.audit, category: "daily", version: 32, author: "陈晓", time: "2026-12-26 16:54:56", readOnly: true },
-  { id: "archived", name: "每日工单 · 草稿", category: "daily", version: 2, author: "陈晓", time: "2026-12-16 08:32:01", deleted: true },
-  { ...workbookPages.service, category: "after-sales", version: 12, author: "李宁", time: "2026-12-26 11:09:27", lock: "李宁" },
-  { ...workbookPages.followUp, category: "after-sales", version: 7, author: "陈晓", time: "2026-12-24 09:18:11" },
-];
-
-function accessText(book: Book) {
-  if (book.lock) return `${book.lock} 正在整表编辑 · 只读`;
-  return book.readOnly ? "只读" : "可编辑";
-}
-
-function Sheet({ book }: { book: Book }) {
-  const [action, setAction] = useState("");
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [whole, setWhole] = useState(false);
-  const readOnly = !!book.lock || book.readOnly;
-  const rows = contents[book.category];
-  const back = entryHref("workbook", { category: book.category });
-  const close = () => setAction("");
-  const changes = Object.entries(draft);
-  usePageChanges(changes.length > 0);
-  return <>
-    <div className="work-toolbar settings-bar">
-      <Link href={back} className="work-tool" scroll={false}><ArrowLeft size={16} />返回工作簿</Link>
-      <div className="desk-actions">
-        <button type="button" className="work-tool" onClick={() => setAction("历史版本")}><History size={16} />历史版本</button>
-        <button type="button" className="work-tool" onClick={() => setAction("下载副本")}><Download size={16} />下载副本</button>
-        {!readOnly && <button type="button" className="desk-secondary" aria-pressed={whole} onClick={() => setWhole(!whole)}>
-          {whole ? "释放编辑权" : "整表操作"}
-        </button>}
-      </div>
-    </div>
-    <div className="settings-sheet-title settings-bar">
-      <h2>{book.name}</h2><span className="desk-note">版本 {book.version}　{whole ? "整表编辑预览" : accessText(book)}</span>
-    </div>
-    <div className="settings-grid" tabIndex={0} role="region" aria-label="工作表">
-      <table>
-        <thead><tr><th aria-label="行号" />{["A", "B", "C", "D", "E"].map(letter => <th key={letter} scope="col">{letter}</th>)}</tr></thead>
-        <tbody>{rows.map((row, index) => <tr key={index}>
-          <th scope="row">{index + 1}</th>
-          {row.map((cell, column) => {
-            const address = `${String.fromCharCode(65 + column)}${index + 1}`;
-            return <td key={address}><input aria-label={address} value={draft[address] ?? cell} readOnly={readOnly}
-              onChange={event => {
-                const next = { ...draft, [address]: event.target.value };
-                if (next[address] === cell) delete next[address];
-                setDraft(next);
-              }} /></td>;
-          })}
-        </tr>)}</tbody>
-      </table>
-    </div>
-    <div className="settings-bar work-toolbar">
-      <span className="desk-note" role="status">{readOnly ? "当前工作簿仅供查看" : `本页修改 ${changes.length} 个单元格`}</span>
-      {!!changes.length && <div className="desk-actions">
-        <button type="button" className="work-tool" onClick={() => setDraft({})}>撤销修改</button>
-        <button type="button" className="button button-primary work-action" onClick={() => setAction("核对修改")}>核对修改</button>
-      </div>}
-    </div>
-    {action && <Preview title={action} onClose={close}>
-      <p>{book.name}　版本 {book.version}</p>
-      {action === "历史版本" && <>
-        <p>{book.author} 于 {book.time} 保存当前版本</p>
-        <div className="settings-bar"><span>版本 {book.version - 1}　{book.author}</span>
-          {!readOnly && <button type="button" className="desk-secondary" onClick={() => setAction("恢复历史版本")}>恢复</button>}
-        </div>
-      </>}
-      {action === "恢复历史版本" && <p>将使用版本 {book.version - 1} 的内容生成新版本，保留当前历史记录。</p>}
-      {action === "下载副本" && <p>Excel 工作簿（.xlsx） · {categories[book.category]}</p>}
-      {action === "核对修改" && <dl className="desk-summary">{changes.map(([address, value]) => (
-        <div key={address}><dt>{address}</dt><dd>{value || "清空内容"}</dd></div>
-      ))}</dl>}
-    </Preview>}
-  </>;
-}
-
-function Library({ category }: { category: Book["category"] }) {
-  const [query, setQuery] = useState("");
-  const [recycle, setRecycle] = useState(false);
-  const [action, setAction] = useState<{ title: string; book?: Book }>();
-  const results = books.filter(item => item.category === category && !!item.deleted === recycle && item.name.includes(query.trim()));
-  const close = () => setAction(undefined);
+function Library({ category, allowed }: { category: WorkbookCategory; allowed: WorkbookCategory[] }) {
+  const router = useRouter();
+  const { params, page } = usePageRoute();
+  const { user } = useSession();
+  const { state } = useWorkPages();
+  const admin = user?.role === "admin";
+  const recycle = admin && params.get("deleted") === "1";
+  const query = { category, q: params.get("q") || "", deleted: recycle ? "1" : "", page: params.get("page") || "" };
+  const { data, error, retry } = useWorkspaceData<ReturnType<typeof listBooks>>("/api/workbooks?" + new URLSearchParams(query));
+  const [dialog, setDialog] = useState<LibraryAction>();
+  const [notice, setNotice] = useState<{ message: string; book?: Book }>();
+  const edit = data?.permissions.access === "edit" && getWorkbookPermission(user!, category).access === "edit";
+  usePageChanges(!!dialog);
+  function change(values: Record<string, string>) {
+    setNotice(undefined);
+    window.history.replaceState(null, "", entryHref("workbook", { ...query, page: "", ...values }));
+  }
+  function complete(book: Book, warnings: string[]) {
+    const action = dialog!.action;
+    setDialog(undefined);
+    workbooksChanged();
+    if (action === "create" && workTarget(window.location.pathname + window.location.search)?.id === page.id) {
+      router.push(bookHref(book), { scroll: false });
+      return;
+    }
+    const outcome = { create: "已创建", import: "已导入", rename: "已重命名", recycle: "已移入回收站", restore: "已恢复" };
+    setNotice({ message: [outcome[action] + "「" + book.name + "」", ...warnings].join(" · "), book: book.deletedAt ? undefined : book });
+  }
   return <>
     <div className="work-toolbar settings-library">
       <nav className="work-tabs" aria-label="工作簿分类">
-        {Object.entries(categories).map(([key, label]) => <Link key={key} href={entryHref("workbook", { category: key })}
-          aria-current={key === category ? "page" : undefined}>{label}</Link>)}
+        {allowed.map(key => <Link key={key} href={entryHref("workbook", { category: key, deleted: query.deleted })}
+          aria-current={key === category ? "page" : undefined}>{categories[key]}</Link>)}
       </nav>
-      <ListSearch value={query} change={setQuery} placeholder="搜索工作簿名称" />
-      {!recycle && <>
-        <button className="work-tool" type="button" onClick={() => setAction({ title: "导入 Excel" })}><Upload size={16} />导入 Excel</button>
-        <button className="button button-primary work-action" type="button" onClick={() => setAction({ title: "新建工作簿" })}><Plus size={16} />新建文档</button>
+      <ListSearch value={query.q} change={q => change({ q })} placeholder="搜索工作簿名称" />
+      {edit && !recycle && <>
+        <button className="work-tool" type="button" onClick={() => setDialog({ action: "import" })}><Upload size={16} />导入 Excel</button>
+        <button className="button button-primary work-action" type="button" onClick={() => setDialog({ action: "create" })}><Plus size={16} />新建文档</button>
       </>}
     </div>
-    <ul className="settings-list settings-books">{results.map(book => (
-      <li key={book.id}>
-        <FileSpreadsheet size={23} aria-hidden="true" />
-        <div>
-          <strong>{recycle ? book.name : <IntentLink href={entryHref("workbook", { workbook: book.id })}>{book.name}</IntentLink>}</strong>
-          <small>版本 {book.version}　{book.author}　{book.time}</small>
-        </div>
+    {notice && <p className="settings-notice book-notice" role="status">{notice.message}
+      {notice.book && <IntentLink href={bookHref(notice.book)}>打开工作簿</IntentLink>}</p>}
+    {recycle && <h2 className="book-bin">回收站 · {categories[category]}</h2>}
+    {!data ? <div className="work-empty"><RequestState error={error} message="正在读取工作簿…" retry={retry} /></div> : <>
+      <ul className="settings-list settings-books">{data.items.map(book => {
+        const dirty = state.pages.some(tab => tab.id === "book:" + book.id && tab.dirty);
+        return <li key={book.id}>
+          <FileSpreadsheet size={23} aria-hidden />
+          <div className="book-info">
+            <strong>{recycle ? book.name : <IntentLink href={bookHref(book)}>{book.name}</IntentLink>}</strong>
+            <small>版本 {book.version}　{book.updatedByName}　{activityTime(book.updatedAt)}</small>
+          </div>
+          <div className="desk-actions">
+            {!recycle && <span className="desk-note">{(book.lock || !edit) && <LockKeyhole size={14} />}
+              {book.lock ? book.lock.editorName + " 正在整表编辑" : dirty ? "未保存" : edit ? "可编辑" : "只读"}</span>}
+            {!recycle && edit && !book.lock && <button type="button" className="work-tool" aria-label={"重命名 " + book.name}
+              onClick={() => setDialog({ action: "rename", book })}>重命名</button>}
+            {admin && (recycle ? <button type="button" className="desk-secondary" onClick={() => setDialog({ action: "restore", book })}>恢复</button>
+              : <button type="button" className="work-tool" aria-label={"将" + book.name + "移入回收站"}
+                disabled={dirty || !!book.lock} title={dirty ? "请先处理尚未保存的修改" : "移入回收站"}
+                onClick={() => setDialog({ action: "recycle", book })}><Trash2 size={16} /></button>)}
+          </div>
+        </li>;
+      })}</ul>
+      {!data.items.length && <p className="work-empty" role="status">
+        {query.q ? "没有匹配的工作簿" : recycle ? "回收站为空" : categories[category] + "暂无工作簿"}
+        {query.q && <button type="button" onClick={() => change({ q: "" })}>清空筛选</button>}
+      </p>}
+      <div className="settings-bar work-count">
         <div className="desk-actions">
-          {!recycle && <span className="desk-note">{(book.lock || book.readOnly) && <LockKeyhole size={14} />}{accessText(book)}</span>}
-          {!recycle && !book.readOnly && !book.lock && <button type="button" className="work-tool" onClick={() => setAction({ title: "重命名工作簿", book })}>重命名</button>}
-          {recycle ? <button type="button" className="desk-secondary" onClick={() => setAction({ title: "恢复工作簿", book })}>恢复</button>
-            : <button type="button" className="work-tool" aria-label={`将${book.name}移入回收站`} onClick={() => setAction({ title: "移入回收站", book })}>
-              <Trash2 size={16} />
-            </button>}
+          <button type="button" className="work-tool" onClick={retry}><RefreshCw size={15} />刷新</button>
+          {admin && <button type="button" className="work-tool" onClick={() => change({ q: "", deleted: recycle ? "" : "1" })}>
+            {recycle ? <><ArrowLeft size={15} />返回工作簿</> : <><Trash2 size={15} />回收站</>}
+          </button>}
         </div>
-      </li>
-    ))}</ul>
-    {!results.length && <p className="work-empty" role="status">{query ? "没有匹配的工作簿" : "回收站为空"}
-      {query && <button type="button" onClick={() => setQuery("")}>清空筛选</button>}
-    </p>}
-    <div className="settings-bar work-count">
-      <span>{recycle ? "已移入回收站" : categories[category]}　{results.length} 份</span>
-      <button type="button" className="work-tool" onClick={() => { setQuery(""); setRecycle(!recycle); }}>
-        {recycle ? <><ArrowLeft size={15} />返回工作簿</> : <><Trash2 size={15} />回收站</>}
-      </button>
-    </div>
-    {action && (action.title === "移入回收站" || action.title === "恢复工作簿" ? <Preview title={action.title} onClose={close}>
-      <p>{action.book?.name}　版本 {action.book?.version}</p><p>文档与历史版本将一并保留。</p>
-    </Preview> : <ActionReview title={action.title} onClose={close}>
-      <label className="desk-wide">分类<input name="分类" readOnly value={categories[category]} /></label>
-      {action.title === "导入 Excel" ? <label className="desk-wide">示例文件
-        <Choice label="示例文件" name="示例文件" options={[`${categories[category]}.xlsx`, "设备交接记录.xlsx"]} defaultValue={`${categories[category]}.xlsx`} />
-      </label> : <label className="desk-wide">文档名称<input name="文档名称" placeholder="填写工作簿名称" defaultValue={action.book?.name} /></label>}
-    </ActionReview>)}
+        <ListPages data={data.pagination} turn={value => change({ page: String(value) })} />
+      </div>
+    </>}
+    {dialog && <LibraryDialog category={category} dialog={dialog} cancel={() => setDialog(undefined)}
+      refresh={() => { setDialog(undefined); retry(); }} saved={complete} />}
   </>;
 }
 
 export function Workbooks() {
   const { params } = usePageRoute();
+  const { user } = useSession();
   const id = params.get("workbook");
-  const category = params.get("category") === "after-sales" ? "after-sales" : "daily";
-  if (id === null) return <Library key={category} category={category} />;
-  const book = books.find(item => item.id === id && !item.deleted);
-  if (book) return <Sheet key={id} book={book} />;
-  return <div className="work-empty" role="status">未找到对应工作簿　<Link href={entryHref("workbook", { category })}>返回工作簿</Link></div>;
+  const allowed = groups.filter(group => user && getWorkbookPermission(user, group).access !== "none");
+  const category = allowed.find(key => params.get("category") === key) ?? allowed[0];
+  if (!category) return <p className="work-empty" role="status">当前账号没有可访问的工作簿分类</p>;
+  return id ? <WorkbookEditor key={id} id={id} /> : <Library key={category} category={category} allowed={allowed} />;
 }

@@ -16,8 +16,12 @@ async function workspaceRequest(path: string, options: RequestInit) {
 }
 
 export async function downloadCsv(path: string, filename: string, options: RequestInit = {}) {
+  await downloadFile(path, filename, "text/csv", options);
+}
+
+export async function downloadFile(path: string, filename: string, mime: string, options: RequestInit = {}) {
   const response = await workspaceRequest(path, options);
-  if (!response.ok || !response.headers.get("Content-Type")?.includes("text/csv")) {
+  if (!response.ok || !response.headers.get("Content-Type")?.includes(mime)) {
     const result = await response.json().catch(() => null);
     throw new RequestError(response.status, result?.error?.message || "导出失败，请重试");
   }
@@ -27,6 +31,8 @@ export async function downloadCsv(path: string, filename: string, options: Reque
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  const warnings = response.headers.get("X-Export-Warnings");
+  return warnings ? JSON.parse(decodeURIComponent(warnings)) as string[] : [];
 }
 
 export async function requestData<T>(path: string, options: RequestInit = {}): Promise<T> {

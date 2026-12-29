@@ -118,15 +118,7 @@
 .settings-missing { overflow-wrap: anywhere; }
 
 .settings-sheet-title { padding: 0 var(--gutter) 14px; }
-.settings-grid { overflow: auto; scrollbar-width: thin; }
-.settings-grid table { min-width: 780px; width: 100%; border-collapse: collapse; table-layout: fixed; }
-.settings-grid th, .settings-grid td { border: 1px solid var(--content-rule); }
-.settings-grid th { color: var(--content-muted); background: var(--mist); font-size: 12px; font-weight: 400; height: 36px; }
-.settings-grid th:first-child { width: 44px; border-left: none; }
-.settings-grid tr > :last-child { border-right: none; }
-.settings-grid input { width: 100%; padding: 13px 12px; }
-.settings-grid input:focus { outline: 2px solid var(--action-to); outline-offset: -2px; background: var(--content-selected); }
-.settings-grid tbody tr:first-child input { color: var(--content-strong); font-weight: 600; }
+
 .settings-bar.work-count { padding-block: 10px; }
 .settings-bar.work-count .work-tool { font-size: 13px; }
 .settings-books .desk-actions { gap: 8px 20px; }
@@ -169,8 +161,7 @@
   .settings-roles .desk-actions { gap: 0 8px; }
   .settings-roles .work-tool { font-size: 13px; }
   .settings-library .work-tabs { width: 100%; }
-  .settings-grid input { font-size: 16px; }
-  .settings-grid table { min-width: 914px; }
+
 }
 @media (max-width: 540px) {
   .account-filters { grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -186,7 +177,7 @@
   .settings-bar .desk-actions { gap: 4px 12px; }
   .settings-bar .work-tool, .settings-roles td, .settings-users .work-tabs a { font-size: 13px; }
   .settings-users .work-action { margin-left: auto; }
-  .settings-grid input { padding-inline: 9px; }
+
   .settings-format li button { min-height: 40px; min-width: 40px; }
   .settings-monogram { width: 44px; }
 }

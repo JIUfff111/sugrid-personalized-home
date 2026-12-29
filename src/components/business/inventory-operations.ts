@@ -39,10 +39,14 @@ export function sameDevices(expected: string[], actual: string[]) {
   return actual.length === expected.length && ids.size === expected.length && expected.every(id => ids.delete(id));
 }
 
+export function requestId() {
+  return crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
+}
+
 // A timeout can occur after commit. The next attempt replays the same serialized request.
 export function operationBody(payload: object, pending: string) {
   if (pending) return pending;
-  const operationId = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const operationId = requestId();
   return JSON.stringify({ ...payload, operationId });
 }
 
