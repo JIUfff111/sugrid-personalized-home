@@ -2276,6 +2276,23 @@ mod service_host {
             .map_err(|error| error.to_string())
     }
 
+    // The HTTP listener precedes commit. Keep a SQLite writer reservation in the
+    // host (not the updater) so even an updater crash cannot expose a writable
+    // database which recovery is about to discard. Health probes can still read.
+    fn activation_guard(database: &Path, journal: &Path) -> Result<Option<Connection>, String> {
+        if !journal
+            .try_exists()
+            .map_err(|e| format!("Cannot check pending activation: {e}"))?
+        {
+            return Ok(None);
+        }
+        let db = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)
+            .map_err(|e| format!("Cannot protect the staged database: {e}"))?;
+        db.execute_batch("PRAGMA journal_mode=WAL; BEGIN IMMEDIATE;")
+            .map_err(|e| format!("Cannot reserve database writes during activation: {e}"))?;
+        Ok(Some(db))
+    }
+
     fn launch_inventory(paths: &Paths) -> Result<std::process::Child, String> {
         let log_path = paths.logs.join("service.log");
         let _ = fs::create_dir_all(&paths.logs);
@@ -2352,8 +2369,11 @@ mod service_host {
             return migration.map(|_| ());
         }
 
+        let journal = paths.program_data.join("updater/active-transaction.json");
+        let mut write_guard = None;
         let startup = (|| {
             ensure_port_available(PORT)?;
+            write_guard = activation_guard(&paths.database, &journal)?;
             append_service_host_log("Port 3000 is available.");
             let instance = new_service_instance(&paths)?;
             append_service_host_log("Service identity recorded.");
@@ -2416,6 +2436,13 @@ mod service_host {
         );
 
         loop {
+            if write_guard.is_some() && matches!(journal.try_exists(), Ok(false)) {
+                drop(write_guard.take());
+                append_log(
+                    &paths,
+                    "Inventory transaction committed. Database writes enabled.",
+                );
+            }
             match shutdown_rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                     set_status(
@@ -2897,6 +2924,32 @@ mod service_host {
                 )
             };
             assert_eq!(result, ffi::SQLITE_OK);
+        }
+
+        #[test]
+        fn pending_activation_allows_health_reads_but_rejects_writes_until_commit() {
+            let base = temp_dir("activation");
+            let path = base.join("inventory.db");
+            let journal = base.join("active-transaction.json");
+            let db = Connection::open(&path).unwrap();
+            db.execute_batch("CREATE TABLE items(id INTEGER PRIMARY KEY)")
+                .unwrap();
+            db.busy_timeout(Duration::ZERO).unwrap();
+            assert!(activation_guard(&path, &journal).unwrap().is_none());
+            fs::write(&journal, "pending").unwrap();
+            let guard = activation_guard(&path, &journal).unwrap().unwrap();
+            db.execute_batch("PRAGMA journal_mode=WAL; SELECT id FROM items;")
+                .unwrap();
+            let error = db.execute("INSERT INTO items VALUES(1)", []).unwrap_err();
+            assert_eq!(
+                error.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy)
+            );
+            fs::remove_file(&journal).unwrap();
+            drop(guard);
+            assert_eq!(db.execute("INSERT INTO items VALUES(1)", []).unwrap(), 1);
+            drop(db);
+            fs::remove_dir_all(base).unwrap();
         }
 
         fn runtime_paths_for_test(root: &Path) -> Paths {

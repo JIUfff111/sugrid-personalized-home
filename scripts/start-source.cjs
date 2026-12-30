@@ -7,6 +7,9 @@ function sourceStart(root, env, args = []) {
   const data = path.join(root, 'data');
   const ready = path.join(data, 'source.json');
   const pending = path.join(data, 'source-pending.json');
+  if (fs.existsSync(path.join(data, 'source-managed.json'))) {
+    throw new Error('此目录已交给服务器管理器，请在管理器核对接管结果并启动库存系统。');
+  }
   const activating = env.SUGRID_SOURCE_ACTIVATION === ready;
   if (!activating && !fs.existsSync(ready)) {
     if (fs.existsSync(pending) || fs.existsSync(path.join(data, 'upgrade-report.json'))) {

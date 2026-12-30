@@ -137,6 +137,8 @@ struct Request {
     id: u64,
     command: String,
     package_path: Option<String>,
+    source_root: Option<String>,
+    fingerprint: Option<String>,
     initial_admin_hash: Option<String>,
     backup_name: Option<String>,
     destination: Option<String>,
@@ -591,6 +593,18 @@ fn handle_client(file: &mut File, pipe: HANDLE, state: &Arc<State>) -> Result<()
     let request: Request =
         serde_json::from_slice(&bytes).map_err(|_| "Malformed updater request.")?;
     let response = match token_identity(pipe) {
+        Ok((sid, admin))
+            if matches!(
+                request.command.as_str(),
+                "inspect-source" | "adopt-source" | "resume-source"
+            ) && can_manage(&sid, admin) =>
+        {
+            let id = request.id;
+            match operations::source_handoff::handle(pipe, request, state) {
+                Ok(value) => Response::ok(id, value),
+                Err(error) => Response::error(id, error),
+            }
+        }
         Ok((sid, admin)) if request.command == "export-backup" => {
             let result = if can_manage(&sid, admin) {
                 match (
@@ -624,7 +638,7 @@ impl ClientImpersonation {
     fn begin(pipe: HANDLE) -> Result<Self, String> {
         if unsafe { ImpersonateNamedPipeClient(pipe) } == 0 {
             Err(win_err(
-                "Cannot impersonate the authenticated backup export client",
+                "Cannot impersonate the authenticated maintenance client",
             ))
         } else {
             Ok(Self)
@@ -1188,16 +1202,20 @@ fn dispatch_permitted(request: Request, permitted: bool, state: &Arc<State>) -> 
     let result = match request.command.as_str() {
         "status" => status(state, permitted),
         "install" | "backup" | "restore" | "cancel" | "start" | "stop" | "export-backup"
-        | "check-database"
+        | "check-database" | "inspect-source" | "adopt-source" | "resume-source"
             if !permitted =>
         {
             Err("This Windows account cannot manage inventory service updates.".into())
         }
         "check-database" => operations::check_database_integrity(),
+        "install" if request.source_root.is_some() || request.fingerprint.is_some() => {
+            Err("请使用接管入口并核对来源。".into())
+        }
         "install" => start_install(
             state,
             request.package_path.as_deref(),
             request.initial_admin_hash,
+            None,
         ),
         "backup" => start_backup(state),
         "restore" => start_restore(state, request.backup_name.as_deref()),
@@ -1245,6 +1263,9 @@ mod tests {
         let state = Arc::new(State::new());
         for command in [
             "install",
+            "adopt-source",
+            "inspect-source",
+            "resume-source",
             "backup",
             "restore",
             "cancel",
@@ -1258,6 +1279,8 @@ mod tests {
                     id: 7,
                     command: command.into(),
                     package_path: None,
+                    source_root: None,
+                    fingerprint: None,
                     initial_admin_hash: None,
                     backup_name: None,
                     destination: None,

@@ -34,6 +34,8 @@ pub fn run() {
             integrated::integrated_cached_inventory,
             integrated::integrated_prefetch_inventory,
             integrated::integrated_updater_status,
+            integrated::integrated_inspect_source,
+            integrated::integrated_resume_source,
             integrated::integrated_install_inventory_online,
             integrated::integrated_install_inventory_cached,
             integrated::integrated_install_inventory_file,

@@ -311,7 +311,9 @@ fn updater_request_value(command: &str, fields: serde_json::Value) -> AppResult<
     pipe.write_all(&bytes)
         .map_err(|error| format!("无法向库存更新服务发送请求：{error}"))?;
     let timeout = match command {
-        "check-database" | "export-backup" => Duration::from_secs(600),
+        "check-database" | "export-backup" | "inspect-source" | "resume-source" => {
+            Duration::from_secs(600)
+        }
         // The service host may wait up to 90 seconds for a safe stop.
         "start" | "stop" => Duration::from_secs(120),
         _ => Duration::from_secs(5),
@@ -1107,9 +1109,65 @@ fn install_fields(
     Ok(fields)
 }
 
-fn install_inventory(path: &Path, initial_admin_hash: Option<String>) -> AppResult<UpdaterStatus> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SourceHandoff {
+    source_root: String,
+    fingerprint: String,
+}
+
+fn ensure_handoff_allowed(status: &UpdaterStatus) -> AppResult<()> {
+    if !status.available
+        || !status.can_manage
+        || status.operation_history_error.is_some()
+        || status.inventory_version.is_some()
+        || status.database_exists != Some(false)
+        || status.state.as_deref() == Some("running")
+    {
+        return Err("请确认维护权限，接管仅适用于空安装且没有其他维护任务的服务器。".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn integrated_inspect_source(source_root: String) -> AppResult<serde_json::Value> {
+    ensure_handoff_allowed(&updater_status()?)?;
+    updater_request_value(
+        "inspect-source",
+        serde_json::json!({"sourceRoot":source_root}),
+    )
+}
+
+#[tauri::command]
+pub async fn integrated_resume_source(source_root: String, fingerprint: String) -> AppResult<()> {
+    ensure_handoff_allowed(&updater_status()?)?;
+    updater_request_value(
+        "resume-source",
+        serde_json::json!({"sourceRoot":source_root,"fingerprint":fingerprint}),
+    )?;
+    Ok(())
+}
+
+fn install_inventory(
+    path: &Path,
+    initial_admin_hash: Option<String>,
+    source_handoff: Option<SourceHandoff>,
+) -> AppResult<UpdaterStatus> {
     // Recheck after downloading or verifying the package. A concurrent install may have finished.
-    let fields = install_fields(&updater_status()?, path, initial_admin_hash)?;
+    let status = updater_status()?;
+    if let Some(source) = source_handoff {
+        ensure_handoff_allowed(&status)?;
+        if initial_admin_hash.is_some() {
+            return Err("接管保留原账号，请重新选择安装方式。".into());
+        }
+        return updater_request(
+            "adopt-source",
+            serde_json::json!({
+                "packagePath":path,"sourceRoot":source.source_root,"fingerprint":source.fingerprint
+            }),
+        );
+    }
+    let fields = install_fields(&status, path, initial_admin_hash)?;
     updater_request("install", fields)
 }
 
@@ -1118,6 +1176,7 @@ pub async fn integrated_install_inventory_online(
     app: AppHandle,
     version: String,
     initial_admin_hash: Option<String>,
+    source_handoff: Option<SourceHandoff>,
 ) -> AppResult<UpdaterStatus> {
     if !updater_status()?.can_manage {
         return Err("当前 Windows 账号没有库存更新权限。".into());
@@ -1127,7 +1186,7 @@ pub async fn integrated_install_inventory_online(
         return Err("库存 Release 已变化，请重新检查版本。".into());
     }
     let package_path = ensure_inventory_cached(&app, &release, &asset).await?;
-    install_inventory(&package_path, initial_admin_hash)
+    install_inventory(&package_path, initial_admin_hash, source_handoff)
 }
 
 #[tauri::command]
@@ -1135,6 +1194,7 @@ pub async fn integrated_install_inventory_cached(
     app: AppHandle,
     version: String,
     initial_admin_hash: Option<String>,
+    source_handoff: Option<SourceHandoff>,
 ) -> AppResult<UpdaterStatus> {
     if !updater_status()?.can_manage {
         return Err("当前 Windows 账号没有库存更新权限。".into());
@@ -1155,13 +1215,14 @@ pub async fn integrated_install_inventory_cached(
         })
         .ok_or("本机没有指定版本的已缓存库存包。")?;
     verify_cached_package_async(path.clone(), version, digest).await?;
-    install_inventory(&path, initial_admin_hash)
+    install_inventory(&path, initial_admin_hash, source_handoff)
 }
 
 #[tauri::command]
 pub async fn integrated_install_inventory_file(
     path: String,
     initial_admin_hash: Option<String>,
+    source_handoff: Option<SourceHandoff>,
 ) -> AppResult<UpdaterStatus> {
     if !updater_status()?.can_manage {
         return Err("当前 Windows 账号没有库存更新权限。".into());
@@ -1174,7 +1235,7 @@ pub async fn integrated_install_inventory_file(
     {
         return Err("请选择有效的库存签名 ZIP 包。".into());
     }
-    install_inventory(&path, initial_admin_hash)
+    install_inventory(&path, initial_admin_hash, source_handoff)
 }
 
 #[tauri::command]
@@ -1353,6 +1414,30 @@ pub async fn integrated_restore_backup(name: String) -> AppResult<UpdaterStatus>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_handoff_requires_a_verified_empty_managed_destination() {
+        let mut status = UpdaterStatus {
+            available: true,
+            can_manage: true,
+            database_exists: Some(false),
+            ..Default::default()
+        };
+        assert!(ensure_handoff_allowed(&status).is_ok());
+        status.database_exists = None;
+        assert!(ensure_handoff_allowed(&status).is_err());
+        status.database_exists = Some(true);
+        assert!(ensure_handoff_allowed(&status).is_err());
+        status.database_exists = Some(false);
+        status.state = Some("running".into());
+        assert!(ensure_handoff_allowed(&status).is_err());
+        status.state = None;
+        status.inventory_version = Some("0.2.1".into());
+        assert!(ensure_handoff_allowed(&status).is_err());
+        status.inventory_version = None;
+        status.can_manage = false;
+        assert!(ensure_handoff_allowed(&status).is_err());
+    }
 
     #[test]
     fn admin_setup_is_exclusive_to_a_confirmed_first_install() {

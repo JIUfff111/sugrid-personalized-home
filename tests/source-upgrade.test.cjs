@@ -114,6 +114,22 @@ test('a late commit to the old ledger or a directory replacement blocks activati
   assert.ok(fs.existsSync(root));
 });
 
+test('manager handoff blocks a second writer even if the old startup configuration is copied back', t => {
+  const { root } = fixture(t);
+  const data = path.join(root, 'data');
+  fs.mkdirSync(data);
+  const ready = path.join(data, 'source.json');
+  const parked = path.join(data, 'source-managed.json');
+  const config = JSON.stringify({ hostname: '127.0.0.1', port: 3125, testMode: true, cookieSecure: '' });
+  fs.writeFileSync(parked, config);
+  assert.throws(() => sourceStart(root, {}), /服务器管理器/);
+  fs.writeFileSync(ready, config);
+  assert.throws(() => sourceStart(root, {}), /服务器管理器/);
+  assert.throws(() => sourceStart(root, { SUGRID_SOURCE_ACTIVATION: ready }), /服务器管理器/);
+  fs.unlinkSync(parked);
+  assert.deepEqual(sourceStart(root, {}), ['--hostname', '127.0.0.1', '--port', '3125']);
+});
+
 test('npm start refuses pending copies and pins the accepted copy even if the old shell still points elsewhere', t => {
   const { root, database } = fixture(t);
   const data = path.join(root, 'data');

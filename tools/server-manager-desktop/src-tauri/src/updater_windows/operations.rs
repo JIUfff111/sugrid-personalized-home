@@ -35,7 +35,11 @@ const INVENTORY_PORT: u16 = 3000;
 const INVENTORY_PORT: u16 = 3300;
 const MAX_PACKAGE_BYTES: u64 = 1024 * 1024 * 1024;
 
+#[path = "source_handoff.rs"]
+pub(super) mod source_handoff;
+
 struct Prepared {
+    handoff: Option<source_handoff::Source>,
     job: PathBuf,
     verified: VerifiedPackage,
     operation_id: String,
@@ -110,10 +114,13 @@ fn write_journal(journal: &TransactionJournal) -> Result<(), String> {
     if !validate_operation_id(&journal.operation_id) || journal.format_version != 1 {
         return Err("Invalid updater transaction identifier.".into());
     }
+    let path = journal_path()?;
     write_atomic(
-        &journal_path()?,
+        &path,
         &serde_json::to_vec(journal).map_err(|error| error.to_string())?,
-    )
+    )?;
+    // The service host opens the transaction marker read-only until commit.
+    set_exact_acl(&path, "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;LS)")
 }
 
 fn read_journal() -> Result<Option<TransactionJournal>, String> {
@@ -815,6 +822,7 @@ fn prepare_install(
     source: &Path,
     operation_id: String,
     initial_admin_hash: Option<String>,
+    handoff: Option<source_handoff::Source>,
 ) -> Result<Prepared, String> {
     ensure_no_pending_recovery()?;
     if !source.is_file() {
@@ -827,7 +835,10 @@ fn prepare_install(
         return Err("Inventory package size is outside the allowed range.".into());
     }
     let database = database_path()?;
-    let first_install = initial_admin_hash.is_some();
+    let first_install = initial_admin_hash.is_some() || handoff.is_some();
+    if handoff.is_some() && initial_admin_hash.is_some() {
+        return Err("接管原库和新建管理员不能同时执行。".into());
+    }
     validate_install_mode(&root()?, first_install)?;
     let database_bytes = match fs::metadata(&database) {
         Ok(metadata) => {
@@ -841,7 +852,12 @@ fn prepare_install(
             ));
         }
     };
-    check_disk_space(size, database_bytes)?;
+    let source_size = handoff
+        .as_ref()
+        .map(|source| source.size())
+        .transpose()?
+        .unwrap_or(database_bytes);
+    check_disk_space(size, source_size)?;
     let public_key = embedded_public_key()?;
     let job = updater_root()?.join("jobs").join(&operation_id);
     fs::create_dir_all(job.parent().ok_or("Invalid staging path.")?)
@@ -863,7 +879,17 @@ fn prepare_install(
         let verified = verify_and_extract(&copied, &job.join("extracted"), public_key)?;
         ensure_newer_version(installed_version()?.as_ref(), &verified.manifest.version)?;
         validate_install_mode(&root()?, first_install)?;
-        if first_install {
+        if let Some(source) = &handoff {
+            let folder = job.join("handoff");
+            fs::create_dir(&folder).map_err(|e| e.to_string())?;
+            let snapshot = folder.join(source_handoff::backup_name(&operation_id));
+            source.snapshot(&snapshot)?;
+            check_schema_compatibility(
+                database_schema_version(&snapshot)?,
+                verified.manifest.database_schema_version,
+                verified.manifest.min_supported_database_schema_version,
+            )?;
+        } else if first_install {
             if !verified
                 .runtime
                 .join("scripts/initialize-inventory.cjs")
@@ -882,6 +908,7 @@ fn prepare_install(
         }
         protect_runtime(&verified.runtime)?;
         Ok(Prepared {
+            handoff,
             job: job.clone(),
             verified,
             operation_id,
@@ -894,10 +921,11 @@ fn prepare_install(
     prepared
 }
 
-pub fn start_install(
+pub(super) fn start_install(
     state: &Arc<State>,
     package_path: Option<&str>,
     initial_admin_hash: Option<String>,
+    handoff: Option<source_handoff::Source>,
 ) -> Result<Value, String> {
     ensure_no_pending_recovery()?;
     let source = PathBuf::from(package_path.ok_or("Select an inventory ZIP package.")?);
@@ -906,7 +934,7 @@ pub fn start_install(
     let id = operation_id.clone();
     thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let prepared = prepare_install(&source, id.clone(), initial_admin_hash)?;
+            let prepared = prepare_install(&source, id.clone(), initial_admin_hash, handoff)?;
             set_stage(&worker, "verified");
             install_worker(&worker, &prepared)
         }))
@@ -1146,6 +1174,9 @@ fn restore_transaction_files(base: &Path, journal: &TransactionJournal) -> Resul
         }
     }
 
+    if !journal.old_database_exists && !journal.restore_only {
+        source_handoff::rollback_backup(&job, base, &journal.operation_id)?;
+    }
     if journal.old_database_exists {
         inspected_database(&database)?;
     }
@@ -1257,7 +1288,11 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
     let old_metadata = prepared.job.join("old-version.json");
     let metadata = metadata_path()?;
     let old_runtime_exists = old_runtime.exists();
-    let first_install = prepared.initial_admin_hash.is_some();
+    let first_install = prepared.initial_admin_hash.is_some() || prepared.handoff.is_some();
+    let snapshot = prepared
+        .job
+        .join("handoff")
+        .join(source_handoff::backup_name(&prepared.operation_id));
     validate_install_mode(&root()?, first_install)?;
     let old_database_exists = !first_install;
     let old_metadata_exists = metadata.exists();
@@ -1272,6 +1307,7 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
     };
     write_journal(&journal)?;
     let mut maintenance = None;
+    let mut parked = false;
     let result = (|| {
         run_host("stop")?;
         maintenance = Some(Maintenance::start()?);
@@ -1281,6 +1317,8 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
         if old_database_exists {
             recorded_backup(&database, "before-update")?;
             online_backup(&database, &stage_db)?;
+        } else if prepared.handoff.is_some() {
+            online_backup(&snapshot, &stage_db)?;
         }
         check_cancelled(state)?;
         set_stage(state, "migrating");
@@ -1296,6 +1334,17 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
         )?;
         if first_install {
             require_fresh_install(&root()?, Some(&stage_db))?;
+        }
+        if let Some(source) = &prepared.handoff {
+            if source_handoff::business_counts(&snapshot)?
+                != source_handoff::business_counts(&stage_db)?
+            {
+                return Err("接管副本的账号、库存或采购单数量有变化。".into());
+            }
+            source.record_intent(&prepared.job)?;
+            source.park(true)?;
+            parked = true;
+            source_handoff::publish_backup(&prepared.job, &root()?, &prepared.operation_id)?;
         }
         super::begin_switch(state)?;
         if old_runtime_exists {
@@ -1354,10 +1403,18 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
         return match recover_interrupted_transaction(|| Ok(())) {
             Ok(_) => {
                 set_stage(state, "rolled_back");
+                if parked && let Some(source) = &prepared.handoff {
+                    source.park(false).map_err(|restore| {
+                        format!("{error}；服务已回退，命令行配置待核对：{restore}")
+                    })?;
+                    source_handoff::clear_recovery();
+                }
                 if error == "cancelled" {
                     return Err(error);
                 }
-                let outcome = if !journal.old_runtime_exists {
+                let outcome = if prepared.handoff.is_some() {
+                    "接管已回退，请核对原命令行目录后重试。"
+                } else if !journal.old_runtime_exists {
                     "first inventory installation was rolled back; service remains stopped"
                 } else if journal.was_running {
                     "previous inventory version was restored and passed its health check"
@@ -1373,6 +1430,7 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
     }
     if result.is_ok() {
         if first_install {
+            source_handoff::clear_recovery();
             if let Err(error) = remove_file_if_present(&stage_db) {
                 super::append_updater_log(&error);
             }
@@ -1681,7 +1739,7 @@ mod tests {
 
     static NEXT: AtomicU64 = AtomicU64::new(1);
 
-    fn test_root() -> PathBuf {
+    pub(super) fn test_root() -> PathBuf {
         let root = std::env::temp_dir().join(format!(
             "sugrid-updater-transaction-{}-{}",
             std::process::id(),
