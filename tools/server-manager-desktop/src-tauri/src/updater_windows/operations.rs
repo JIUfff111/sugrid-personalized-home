@@ -765,6 +765,16 @@ fn ensure_newer_version(current: Option<&InstalledVersion>, next: &str) -> Resul
 
 // Missing data on an installed server calls for recovery, never automatic initialization.
 fn require_fresh_install(base: &Path, staged: Option<&Path>) -> Result<(), String> {
+    for name in ["data", "backups"] {
+        if !base.join(name).is_dir() {
+            return Err("请先完成库存服务安装，再初始化数据库。".into());
+        }
+    }
+    check_installation_empty(base, staged)
+}
+
+// The backup timer can start before the service host creates its data directories.
+fn check_installation_empty(base: &Path, staged: Option<&Path>) -> Result<(), String> {
     let blocked = "发现已有安装、数据文件或备份，请先核对并恢复原数据库。";
     for name in ["inventory", "inventory-version.json"] {
         if base
@@ -776,7 +786,11 @@ fn require_fresh_install(base: &Path, staged: Option<&Path>) -> Result<(), Strin
         }
     }
     for name in ["data", "backups"] {
-        let entries = fs::read_dir(base.join(name)).map_err(|error| error.to_string())?;
+        let entries = match fs::read_dir(base.join(name)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.to_string()),
+        };
         for entry in entries {
             let path = entry.map_err(|error| error.to_string())?.path();
             if Some(path.as_path()) != staged {
@@ -1401,7 +1415,11 @@ pub fn run_scheduled_backup(
     {
         return Err("Automatic backup label is invalid.".into());
     }
-    let expected = root()?.join("backups");
+    let base = root()?;
+    if check_installation_empty(&base, None).is_ok() {
+        return Ok(());
+    }
+    let expected = base.join("backups");
     fs::create_dir_all(&expected).map_err(|error| error.to_string())?;
     let canonical_directory = fs::canonicalize(directory)
         .map_err(|error| format!("Cannot verify automatic backup directory: {error}"))?;
@@ -1847,6 +1865,26 @@ mod tests {
         fs::write(&source, vec![0u8; metadata.len() as usize]).unwrap();
         assert!(selected_backup_path_at(&backups, name).is_err());
 
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn automatic_backup_waits_only_for_a_new_installation() {
+        let base = test_root();
+        assert!(check_installation_empty(&base, None).is_ok());
+        assert!(require_fresh_install(&base, None).is_err());
+        fs::create_dir_all(base.join("data")).unwrap();
+        fs::create_dir_all(base.join("backups")).unwrap();
+        assert!(check_installation_empty(&base, None).is_ok());
+        for marker in [
+            "inventory-version.json",
+            "backups/old.db",
+            "data/inventory.db",
+        ] {
+            fs::write(base.join(marker), "existing").unwrap();
+            assert!(check_installation_empty(&base, None).is_err());
+            fs::remove_file(base.join(marker)).unwrap();
+        }
         fs::remove_dir_all(base).unwrap();
     }
 
