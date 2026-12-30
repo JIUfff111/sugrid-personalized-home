@@ -1,7 +1,12 @@
 #![cfg_attr(all(windows, not(feature = "updater-qa")), windows_subsystem = "windows")]
 
 #[cfg(windows)]
+#[path = "../host_acl.rs"]
+mod host_acl;
+
+#[cfg(windows)]
 mod service_host {
+    use super::host_acl as acl;
     use rusqlite::{Connection, OpenFlags, backup::Backup, ffi};
     use serde::{Deserialize, Serialize};
     use std::{
@@ -319,14 +324,7 @@ mod service_host {
         let path = install_diagnostic_path(root);
         if fs::create_dir_all(root).is_ok() && fs::write(&path, &summary).is_ok() {
             // The summary contains no database data, credentials, or local paths.
-            let grant = hidden_command("icacls.exe")
-                .args([
-                    path.to_string_lossy().as_ref(),
-                    "/grant:r",
-                    "BUILTIN\\Users:(R)",
-                ])
-                .output();
-            if grant.is_ok_and(|output| output.status.success()) {
+            if acl::grant_metadata_read(&path).is_ok() {
                 return Some(path);
             }
             let _ = fs::remove_file(&path);
@@ -745,22 +743,10 @@ mod service_host {
             serde_json::to_vec_pretty(&items).map_err(|error| error.to_string())?,
         )
         .map_err(|error| format!("Could not stage backup manifest: {error}"))?;
-        let output = hidden_command("icacls.exe")
-            .args([
-                temporary.to_string_lossy().as_ref(),
-                "/grant:r",
-                "BUILTIN\\Users:(R)",
-            ])
-            .output()
-            .map_err(|error| {
-                let _ = fs::remove_file(&temporary);
-                format!("Could not allow the manager to read backup metadata: {error}")
-            })?;
-        if !output.status.success() {
+        if let Err(error) = acl::grant_metadata_read(&temporary) {
             let _ = fs::remove_file(&temporary);
             return Err(format!(
-                "Could not allow the manager to read backup metadata: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
+                "Could not allow the manager to read backup metadata: {error}"
             ));
         }
         if let Err(error) = replace_manifest_file(&temporary, &manifest) {
@@ -1142,17 +1128,8 @@ mod service_host {
         Ok(())
     }
 
-    fn grant_local_service_modify(path: &Path) -> Result<(), String> {
-        run_path_icacls(
-            "grant-runtime-cache-modify",
-            path,
-            &["/grant:r", "NT AUTHORITY\\LOCAL SERVICE:(OI)(CI)(M)"],
-        )?;
-        run_path_icacls(
-            "enable-runtime-cache-inheritance",
-            path,
-            &["/inheritance:e", "/T"],
-        )
+    fn acl_failure(operation: &str, error: io::Error) -> String {
+        acl_command_failure(operation, "win32", Some(1), error.raw_os_error())
     }
 
     fn acl_command_failure(
@@ -1186,32 +1163,37 @@ mod service_host {
     }
 
     fn ensure_no_reparse_points(root: &Path) -> Result<(), String> {
+        visit_tree(root, &mut |_| Ok(()))
+    }
+
+    fn visit_tree(
+        path: &Path,
+        action: &mut impl FnMut(&Path) -> Result<(), String>,
+    ) -> Result<(), String> {
         use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
-        fn visit(path: &Path) -> Result<(), String> {
-            let metadata = fs::symlink_metadata(path)
-                .map_err(|error| acl_io_failure("inspect-program-data-entry", &error))?;
-            if metadata.file_attributes() & 0x400 != 0 {
-                return Err(acl_command_failure(
-                    "reject-program-data-reparse-point",
-                    "filesystem",
-                    Some(1),
-                    None,
-                ));
-            }
-            if metadata.is_dir() {
-                for entry in fs::read_dir(path)
-                    .map_err(|error| acl_io_failure("list-program-data-entry", &error))?
-                {
-                    let entry =
-                        entry.map_err(|error| acl_io_failure("read-program-data-entry", &error))?;
-                    visit(&entry.path())?;
-                }
-            }
-            Ok(())
+        let metadata = fs::symlink_metadata(path)
+            .map_err(|error| acl_io_failure("inspect-program-data-entry", &error))?;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(acl_command_failure(
+                "reject-program-data-reparse-point",
+                "filesystem",
+                Some(1),
+                None,
+            ));
         }
-
-        visit(root)
+        action(path)?;
+        if metadata.is_dir() {
+            for entry in fs::read_dir(path)
+                .map_err(|error| acl_io_failure("list-program-data-entry", &error))?
+            {
+                let entry =
+                    entry.map_err(|error| acl_io_failure("read-program-data-entry", &error))?;
+                visit_tree(&entry.path(), action)?;
+            }
+        }
+        Ok(())
     }
 
     fn output_reports_access_denied(output: &[u8]) -> bool {
@@ -1267,58 +1249,62 @@ mod service_host {
         ))
     }
 
-    fn run_path_icacls(operation: &str, path: &Path, options: &[&str]) -> Result<(), String> {
-        let mut args = vec![path.as_os_str().to_owned()];
-        args.extend(options.iter().map(OsString::from));
-        run_hidden_checked(operation, "icacls.exe", &args)
-    }
-
     struct AclSnapshot {
         path: PathBuf,
-        complete: bool,
-        exit_code: Option<i32>,
+        failure: Option<String>,
+    }
+
+    fn private_snapshot_file(path: &Path) -> Result<fs::File, String> {
+        let file = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(path)
+            .map_err(|error| acl_io_failure("create-acl-snapshot", &error))?;
+        acl::replace(path, acl::PRIVATE)
+            .map_err(|error| acl_failure("secure-acl-snapshot", error))?;
+        Ok(file)
     }
 
     fn save_acl_snapshot(root: &Path) -> Result<AclSnapshot, String> {
+        use std::os::windows::ffi::OsStrExt;
+        let parent = root.parent().ok_or("Missing ACL snapshot base directory")?;
         let path = std::env::temp_dir().join(format!(
             "sugrid-inventory-acl-{}-{}.acl",
-            now_stamp(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
             std::process::id()
         ));
-        let args = vec![
-            root.as_os_str().to_owned(),
-            OsString::from("/save"),
-            path.as_os_str().to_owned(),
-            OsString::from("/T"),
-            OsString::from("/C"),
-        ];
-        let output = hidden_command("icacls.exe")
-            .args(&args)
-            .output()
-            .map_err(|error| {
-                acl_command_failure("save-acl-snapshot", "icacls", None, error.raw_os_error())
-            })?;
-        let metadata = fs::metadata(&path).map_err(|error| {
-            acl_command_failure(
-                "save-acl-snapshot",
-                "icacls",
-                output.status.code(),
-                error.raw_os_error(),
-            )
+        let mut output = io::BufWriter::new(private_snapshot_file(&path)?);
+        let write_error = |error: io::Error| acl_io_failure("save-acl-snapshot", &error);
+        // Retain the existing restore format: UTF-16LE BOM followed by pairs
+        // of root-relative file names and DACL-only SDDL on separate lines.
+        output.write_all(&[0xff, 0xfe]).map_err(write_error)?;
+        let mut failure = None;
+        visit_tree(root, &mut |entry| {
+            let security = match acl::sddl(entry) {
+                Ok(value) => value,
+                Err(error) => {
+                    failure.get_or_insert_with(|| acl_failure("save-acl-snapshot", error));
+                    return Ok(());
+                }
+            };
+            let name = entry
+                .strip_prefix(parent)
+                .map_err(|_| "Invalid ACL snapshot entry")?;
+            let bytes = name
+                .as_os_str()
+                .encode_wide()
+                .chain([13, 10])
+                .chain(security)
+                .chain([13, 10])
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<_>>();
+            output.write_all(&bytes).map_err(write_error)
         })?;
-        if metadata.len() == 0 {
-            return Err(acl_command_failure(
-                "save-acl-snapshot",
-                "icacls",
-                output.status.code(),
-                None,
-            ));
-        }
-        Ok(AclSnapshot {
-            path,
-            complete: output.status.success(),
-            exit_code: output.status.code(),
-        })
+        output.flush().map_err(write_error)?;
+        Ok(AclSnapshot { path, failure })
     }
 
     fn retain_acl_snapshot(snapshot: &AclSnapshot, paths: &Paths) -> Result<(), String> {
@@ -1327,18 +1313,13 @@ mod service_host {
             now_stamp(),
             std::process::id()
         ));
-        fs::copy(&snapshot.path, &retained)
+        let mut destination = private_snapshot_file(&retained)?;
+        let mut source = fs::File::open(&snapshot.path)
+            .map_err(|error| acl_io_failure("open-acl-snapshot", &error))?;
+        io::copy(&mut source, &mut destination)
+            .and_then(|_| destination.sync_all())
             .map_err(|error| acl_io_failure("retain-acl-snapshot", &error))?;
-        run_path_icacls(
-            "secure-acl-snapshot",
-            &retained,
-            &[
-                "/inheritance:r",
-                "/grant:r",
-                "SYSTEM:(F)",
-                "BUILTIN\\Administrators:(F)",
-            ],
-        )?;
+        drop(source);
         let _ = fs::remove_file(&snapshot.path);
         Ok(())
     }
@@ -1359,83 +1340,35 @@ mod service_host {
     fn apply_data_acl_policy(root: &Path) -> Result<(), String> {
         // The updater owns its private jobs and operator settings. Resetting
         // the whole root would erase their protected ACLs during host upgrades.
-        run_path_icacls(
-            "set-program-data-root-acl",
-            root,
-            &[
-                "/inheritance:r",
-                "/grant:r",
-                "SYSTEM:(OI)(CI)(F)",
-                "BUILTIN\\Administrators:(OI)(CI)(F)",
-                "NT AUTHORITY\\LOCAL SERVICE:(OI)(CI)(RX)",
-            ],
-        )?;
-        run_path_icacls(
-            "grant-root-directory-listing",
-            root,
-            &["/grant:r", "BUILTIN\\Users:(RX)"],
-        )?;
-
-        for (directory, operation) in [
-            ("data", "grant-data-directory-access"),
-            ("logs", "grant-log-directory-access"),
+        acl::grant_directory(root, acl::ROOT)
+            .map_err(|error| acl_failure("set-program-data-root-acl", error))?;
+        for (directory, policy, operation) in [
+            ("data", acl::DATA, "grant-data-directory-access"),
+            ("logs", acl::LOGS, "grant-log-directory-access"),
+            ("backups", acl::BACKUPS, "grant-backup-directory-access"),
         ] {
             let path = root.join(directory);
             fs::create_dir_all(&path).map_err(|error| {
                 acl_io_failure(&format!("create-{directory}-directory"), &error)
             })?;
-            run_path_icacls(
-                &format!("reset-{directory}-descendant-acls"),
-                &path,
-                &["/reset", "/T"],
-            )?;
-            run_path_icacls(
-                operation,
-                &path,
-                &[
-                    "/inheritance:r",
-                    "/grant:r",
-                    "SYSTEM:(OI)(CI)(F)",
-                    "BUILTIN\\Administrators:(OI)(CI)(F)",
-                    "NT AUTHORITY\\LOCAL SERVICE:(OI)(CI)(M)",
-                ],
-            )?;
+            visit_tree(&path, &mut |entry| {
+                if entry == path {
+                    acl::replace(entry, policy).map_err(|error| acl_failure(operation, error))
+                } else if directory == "logs"
+                    && entry.file_name().is_some_and(|name| {
+                        let name = name.to_string_lossy();
+                        name.starts_with("permissions-before-") && name.ends_with(".acl")
+                    })
+                {
+                    acl::replace(entry, acl::PRIVATE)
+                        .map_err(|error| acl_failure("secure-acl-snapshot", error))
+                } else {
+                    acl::reset(entry).map_err(|error| {
+                        acl_failure(&format!("reset-{directory}-descendant-acls"), error)
+                    })
+                }
+            })?;
         }
-
-        let backups = root.join("backups");
-        fs::create_dir_all(&backups)
-            .map_err(|error| acl_io_failure("create-backups-directory", &error))?;
-        run_path_icacls("reset-backup-descendant-acls", &backups, &["/reset", "/T"])?;
-        run_path_icacls(
-            "grant-backup-directory-access",
-            &backups,
-            &[
-                "/inheritance:r",
-                "/grant:r",
-                "SYSTEM:(OI)(CI)(F)",
-                "BUILTIN\\Administrators:(OI)(CI)(F)",
-                "NT AUTHORITY\\LOCAL SERVICE:(OI)(CI)(RX)",
-            ],
-        )?;
-
-        for directory in ["data", "backups", "logs"] {
-            run_path_icacls(
-                &format!("enable-{directory}-descendant-inheritance"),
-                &root.join(directory),
-                &["/inheritance:e", "/T"],
-            )?;
-        }
-
-        run_path_icacls(
-            "grant-backup-directory-listing",
-            &root.join("backups"),
-            &["/grant:r", "BUILTIN\\Users:(RX)"],
-        )?;
-        run_path_icacls(
-            "grant-log-directory-listing",
-            &root.join("logs"),
-            &["/grant:r", "BUILTIN\\Users:(RX)"],
-        )?;
 
         let instance_file = root.join("logs").join("service-instance.txt");
         OpenOptions::new()
@@ -1443,15 +1376,12 @@ mod service_host {
             .write(true)
             .open(&instance_file)
             .map_err(|error| acl_io_failure("prepare-service-identity-file", &error))?;
-        run_path_icacls(
-            "grant-service-identity-read",
-            &instance_file,
-            &["/grant:r", "BUILTIN\\Users:(R)"],
-        )?;
-
+        acl::grant_metadata_read(&instance_file)
+            .map_err(|error| acl_failure("grant-service-identity-read", error))?;
         apply_runtime_acl_policy(root)?;
-
-        run_path_icacls("verify-inventory-acl-tree", root, &["/verify", "/T"])?;
+        visit_tree(root, &mut |entry| {
+            acl::verify(entry).map_err(|error| acl_failure("verify-inventory-acl-tree", error))
+        })?;
         for (directory, operation) in [
             ("data", "verify-data-directory-access"),
             ("backups", "verify-backup-directory-access"),
@@ -1476,34 +1406,22 @@ mod service_host {
                     ));
                 }
             }
-            run_path_icacls(
-                &format!("grant-{directory}-runtime-access"),
-                &path,
-                &[
-                    "/inheritance:r",
-                    "/grant:r",
-                    "SYSTEM:(OI)(CI)(F)",
-                    "BUILTIN\\Administrators:(OI)(CI)(F)",
-                    "NT AUTHORITY\\LOCAL SERVICE:(OI)(CI)(RX)",
-                ],
-            )?;
-        }
-        for directory in ["app", "inventory"] {
-            let path = root.join(directory);
-            if path.is_dir() {
-                run_path_icacls(
-                    &format!("enable-{directory}-descendant-inheritance"),
-                    &path,
-                    &["/inheritance:e", "/T"],
-                )?;
-            }
-        }
-
-        let cache = root.join("inventory").join(".next").join("cache");
-        match cache.try_exists() {
-            Ok(true) => grant_local_service_modify(&cache)?,
-            Ok(false) => {}
-            Err(error) => return Err(acl_io_failure("inspect-runtime-cache", &error)),
+            ensure_no_reparse_points(&path)?;
+            let cache = root.join("inventory/.next/cache");
+            visit_tree(&path, &mut |entry| {
+                if entry == path {
+                    acl::grant_directory(entry, acl::RUNTIME).map_err(|error| {
+                        acl_failure(&format!("grant-{directory}-runtime-access"), error)
+                    })
+                } else if entry == cache {
+                    acl::grant_directory(entry, acl::CACHE)
+                        .map_err(|error| acl_failure("grant-runtime-cache-modify", error))
+                } else {
+                    acl::enable_inheritance(entry).map_err(|error| {
+                        acl_failure("enable-runtime-descendant-inheritance", error)
+                    })
+                }
+            })?;
         }
         Ok(())
     }
@@ -1546,10 +1464,8 @@ mod service_host {
     fn set_data_permissions(paths: &Paths) -> Result<(), String> {
         ensure_no_reparse_points(&paths.program_data)?;
         let snapshot = save_acl_snapshot(&paths.program_data)?;
-        if !snapshot.complete {
+        if let Some(failure) = &snapshot.failure {
             let retained = retain_acl_snapshot(&snapshot, paths).is_ok();
-            let failure =
-                acl_command_failure("save-acl-snapshot", "icacls", snapshot.exit_code, None);
             return Err(if retained {
                 format!("{failure}; acl-snapshot=retained")
             } else {
@@ -3018,7 +2934,7 @@ mod service_host {
             );
             assert_eq!(
                 install_error_code(
-                    "acl-operation=reset-existing-acls; acl-command=icacls; command_exit=1; acl-reason=command-failed"
+                    "acl-operation=reset-existing-acls; acl-command=win32; command_exit=1; acl-reason=command-failed"
                 ),
                 "command_exit=1"
             );
@@ -3139,6 +3055,7 @@ mod service_host {
                 "IO error in winapi call (Win32 error 5)",
             );
             let diagnostic = fs::read_to_string(install_diagnostic_path(&root)).unwrap();
+            assert!(file_acl(&install_diagnostic_path(&root)).contains("(A;;FR;;;BU)"));
             assert!(diagnostic.contains("step=start-and-health-check"));
             assert!(diagnostic.contains("reason=service-start-or-health-check-failed"));
             assert!(diagnostic.contains("win32=5"));
@@ -3150,11 +3067,11 @@ mod service_host {
         #[test]
         fn acl_failure_diagnostic_names_the_failed_command_without_paths() {
             let root = temp_dir("acl-failure-diagnostic");
-            let error = acl_command_failure("reset-existing-acls", "icacls", Some(1), Some(5));
+            let error = acl_command_failure("reset-existing-acls", "win32", Some(1), Some(5));
             write_install_diagnostic(&root, "apply-data-permissions", &error);
             let diagnostic = fs::read_to_string(install_diagnostic_path(&root)).unwrap();
             assert!(diagnostic.contains("operation=reset-existing-acls"));
-            assert!(diagnostic.contains("command=icacls"));
+            assert!(diagnostic.contains("command=win32"));
             assert!(diagnostic.contains("failure=access-denied"));
             assert!(diagnostic.contains("command_exit=1,os=5"));
             assert!(!diagnostic.contains(&root.to_string_lossy().to_string()));
@@ -3173,14 +3090,14 @@ mod service_host {
                 &blocked_root,
                 &fallback,
                 "apply-data-permissions",
-                &acl_command_failure("grant-log-directory-access", "icacls", Some(1), Some(5)),
+                &acl_command_failure("grant-log-directory-access", "win32", Some(1), Some(5)),
             )
             .unwrap();
 
             assert_eq!(path, fallback.join("sugrid-install-diagnostics.txt"));
             let diagnostic = fs::read_to_string(path).unwrap();
             assert!(diagnostic.contains("operation=grant-log-directory-access"));
-            assert!(diagnostic.contains("command=icacls"));
+            assert!(diagnostic.contains("command=win32"));
             assert!(diagnostic.contains("command_exit=1,os=5"));
             let _ = fs::remove_dir_all(root);
         }
@@ -3201,7 +3118,7 @@ mod service_host {
             );
             let permission_error = command_diagnostic_contents(
                 "prepare-data-permissions",
-                &acl_command_failure("reset-existing-acls", "icacls", Some(1), Some(5)),
+                &acl_command_failure("reset-existing-acls", "win32", Some(1), Some(5)),
             );
             assert!(permission_error.contains("reason=data-permissions-failed"));
             assert!(permission_error.contains("command_exit=1,os=5"));
@@ -3291,6 +3208,10 @@ mod service_host {
             let _ = fs::remove_dir_all(root);
         }
 
+        fn file_acl(path: &Path) -> String {
+            String::from_utf16(&acl::sddl(path).unwrap()).unwrap()
+        }
+
         #[test]
         fn data_permissions_repair_a_restricted_acl_and_keep_a_snapshot() {
             let root = temp_dir("acl-repair");
@@ -3301,31 +3222,50 @@ mod service_host {
             }
             fs::create_dir_all(root.join("inventory/.next/cache")).unwrap();
 
-            run_path_icacls(
-                "test-restrict-acl",
-                &paths.database.parent().unwrap().to_path_buf(),
-                &[
-                    "/inheritance:r",
-                    "/grant:r",
-                    "*S-1-5-32-545:(RX)",
-                    "SYSTEM:(OI)(CI)(F)",
-                ],
+            acl::replace(
+                paths.database.parent().unwrap(),
+                "D:P(A;;0x1200a9;;;BU)(A;OICI;FA;;;SY)",
             )
             .unwrap();
 
             set_data_permissions(&paths).unwrap();
 
             assert!(paths.logs.join("service-instance.txt").is_file());
-            assert!(
-                paths
-                    .logs
-                    .read_dir()
-                    .unwrap()
-                    .filter_map(Result::ok)
-                    .any(|entry| entry
+            assert!(file_acl(&paths.logs.join("service-instance.txt")).contains("(A;;FR;;;BU)"));
+            for directory in [&root, &paths.logs, &paths.backups] {
+                assert!(file_acl(directory).contains("(A;;0x1200a9;;;BU)"));
+            }
+            assert!(!file_acl(paths.database.parent().unwrap()).contains(";;;BU)"));
+            let snapshot = paths
+                .logs
+                .read_dir()
+                .unwrap()
+                .filter_map(Result::ok)
+                .find(|entry| {
+                    entry
                         .file_name()
                         .to_string_lossy()
-                        .starts_with("permissions-before-"))
+                        .starts_with("permissions-before-")
+                })
+                .unwrap()
+                .path();
+            assert_eq!(file_acl(&snapshot).replace("D:PAI", "D:P"), acl::PRIVATE);
+            set_data_permissions(&paths).unwrap();
+            assert_eq!(file_acl(&snapshot).replace("D:PAI", "D:P"), acl::PRIVATE);
+            let bytes = fs::read(&snapshot).unwrap();
+            assert!(bytes.starts_with(&[0xff, 0xfe]));
+            let words: Vec<u16> = bytes[2..]
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .collect();
+            let contents = String::from_utf16(&words).unwrap();
+            assert!(contents.contains(r"\data\existing.txt"));
+            assert!(!contents.contains(&root.to_string_lossy().to_string()));
+            assert!(!contents.contains('\0'));
+            assert!(
+                contents
+                    .replace("D:PAI", "D:P")
+                    .contains("D:P(A;;0x1200a9;;;BU)(A;OICI;FA;;;SY)")
             );
             for directory in ["data", "backups", "logs"] {
                 assert!(root.join(directory).read_dir().unwrap().all(|entry| {
@@ -3349,7 +3289,7 @@ mod service_host {
                     if apply_calls.get() == 1 {
                         Err(acl_command_failure(
                             "reset-data-descendant-acls",
-                            "icacls",
+                            "win32",
                             Some(1),
                             Some(5),
                         ))
@@ -3393,23 +3333,24 @@ mod service_host {
             for path in managed.iter().chain(std::iter::once(&private)) {
                 fs::create_dir_all(path.parent().unwrap()).unwrap();
                 fs::write(path, b"preserve").unwrap();
-                run_path_icacls("test-deny-local-service", path, &["/deny", "*S-1-5-19:(R)"])
-                    .unwrap();
+                acl::replace(path, "D:P(D;;FR;;;LS)(A;;FA;;;SY)(A;;FA;;;BA)").unwrap();
             }
-
+            let private_before = acl::sddl(&private).unwrap();
             set_data_permissions(&paths).unwrap();
 
             for path in &managed {
                 assert_eq!(fs::read(path).unwrap(), b"preserve");
-                let output = hidden_command("icacls.exe").arg(path).output().unwrap();
-                assert!(output.status.success());
-                let acl = String::from_utf8_lossy(&output.stdout);
-                assert!(!acl.contains("(DENY)"), "explicit denial remains: {acl}");
-                assert!(acl.contains("LOCAL SERVICE"), "service ACE is missing: {acl}");
+                let acl = file_acl(path);
+                assert!(!acl.contains("(D;"), "explicit denial remains: {acl}");
+                assert!(acl.contains(";;;LS)"), "service ACE is missing: {acl}");
+                assert!(
+                    !acl.contains(";;;BU)"),
+                    "Users must not inherit listing rights: {acl}"
+                );
+                assert!(acl.contains("(A;ID;"), "missing inherited ACE: {acl}");
             }
-            let output = hidden_command("icacls.exe").arg(&private).output().unwrap();
-            assert!(output.status.success());
-            assert!(String::from_utf8_lossy(&output.stdout).contains("(DENY)"));
+            assert_eq!(acl::sddl(&private).unwrap(), private_before);
+            assert!(file_acl(&private).contains("(D;;FR;;;LS)"));
             assert_eq!(fs::read(&private).unwrap(), b"preserve");
             let _ = fs::remove_dir_all(root);
         }
@@ -3429,7 +3370,7 @@ mod service_host {
                 )
                 .unwrap();
             drop(database);
-            run_path_icacls("test-empty-file-acl", &database_path, &["/inheritance:r"]).unwrap();
+            acl::replace(&database_path, "D:P").unwrap();
 
             set_data_permissions(&paths).unwrap();
 
@@ -3439,16 +3380,33 @@ mod service_host {
                 .unwrap();
             assert_eq!(row, "kept-row");
             drop(database);
-            let output = hidden_command("icacls.exe")
-                .arg(&database_path)
-                .output()
-                .unwrap();
-            assert!(output.status.success());
-            let acl = String::from_utf8_lossy(&output.stdout);
+            let acl = file_acl(&database_path);
             assert!(
-                acl.contains("LOCAL SERVICE"),
+                acl.contains("(A;ID;0x1301bf;;;LS)"),
                 "service access was not restored: {acl}"
             );
+            assert!(!acl.contains(";;;BU)"));
+            let _ = fs::remove_dir_all(root);
+        }
+
+        #[test]
+        fn only_backup_metadata_is_granted_users_read_access() {
+            let root = temp_dir("backup-acl");
+            let paths = service_paths_for_data_root(&root);
+            set_data_permissions(&paths).unwrap();
+            let backup = paths.backups.join("sample.db");
+            let database = Connection::open(&backup).unwrap();
+            database
+                .execute_batch("CREATE TABLE inventory(id TEXT);")
+                .unwrap();
+            drop(database);
+            write_backup_manifest(&paths.backups).unwrap();
+            let manifest = file_acl(&paths.backups.join("manifest.json"));
+            assert!(manifest.contains("(A;;FR;;;BU)"), "{manifest}");
+            let storage = file_acl(&backup);
+            assert!(!storage.contains(";;;BU)"), "{storage}");
+            assert!(storage.contains("(A;ID;0x1200a9;;;LS)"), "{storage}");
+            assert!(!storage.contains("0x1301bf;;;LS)"), "{storage}");
             let _ = fs::remove_dir_all(root);
         }
 
@@ -3464,15 +3422,21 @@ mod service_host {
             let cache = root.join("inventory/.next/cache");
             fs::create_dir_all(&cache).unwrap();
             fs::write(cache.join("existing.bin"), b"cache-entry").unwrap();
+            let binary = root.join("inventory/node.exe");
+            fs::write(&binary, b"test").unwrap();
+            acl::replace(&binary, "D:P(D;;FW;;;BU)(A;;FA;;;SY)(A;;FA;;;BA)").unwrap();
 
             apply_runtime_acl_policy(&root).unwrap();
 
             probe_directory_write(&cache, "verify-runtime-cache-write").unwrap();
-            let output = hidden_command("icacls.exe").arg(&cache).output().unwrap();
-            assert!(output.status.success());
-            let acl = String::from_utf8_lossy(&output.stdout);
-            assert!(acl.contains("LOCAL SERVICE"));
-            assert!(acl.contains("(OI)(CI)(M)"));
+            let runtime = file_acl(&binary);
+            assert!(runtime.contains("(D;;FW;;;BU)"), "{runtime}");
+            assert!(runtime.contains("(A;ID;0x1200a9;;;LS)"), "{runtime}");
+            assert!(!runtime.contains("0x1301bf;;;LS)"), "{runtime}");
+            let acl = file_acl(&cache);
+            assert!(acl.contains("(A;OICI;0x1301bf;;;LS)"), "{acl}");
+            let file = file_acl(&cache.join("existing.bin"));
+            assert!(file.contains("(A;ID;0x1301bf;;;LS)"), "{file}");
             let _ = fs::remove_dir_all(root);
         }
 
@@ -3485,18 +3449,25 @@ mod service_host {
             }
             let restricted = paths.database.parent().unwrap().join("restricted.bin");
             fs::write(&restricted, b"preserve").unwrap();
-            run_path_icacls(
-                "test-set-non-admin-owner",
-                &restricted,
-                &["/setowner", "*S-1-5-20"],
-            )
-            .unwrap();
-            run_path_icacls(
-                "test-restrict-owner-acl",
-                &restricted,
-                &["/inheritance:r", "/grant:r", "*S-1-1-0:(RC)"],
-            )
-            .unwrap();
+            // Use a separate Windows test process to assign the fixture owner.
+            // The service host never enables a restore privilege or sets owners.
+            let fixture = hidden_command("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command",
+                    r#"$ErrorActionPreference = 'Stop'
+                    $file = $env:SUGRID_TEST_OWNER_FILE
+                    $acl = Get-Acl -LiteralPath $file
+                    $acl.SetOwner([System.Security.Principal.SecurityIdentifier]::new('S-1-5-20'))
+                    Set-Acl -LiteralPath $file -AclObject $acl
+                    if ((Get-Acl -LiteralPath $file).GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne 'S-1-5-20') { throw 'Owner mismatch' }"#])
+                .env_remove("PSModulePath")
+                .env("SUGRID_TEST_OWNER_FILE", &restricted)
+                .output().unwrap();
+            assert!(
+                fixture.status.success(),
+                "{}",
+                String::from_utf8_lossy(&fixture.stderr)
+            );
+            acl::replace(&restricted, "D:P(A;;RC;;;WD)").unwrap();
 
             set_data_permissions(&paths).unwrap();
 
