@@ -1,4 +1,7 @@
-#![cfg_attr(all(windows, not(feature = "updater-qa")), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(windows, not(feature = "updater-qa")),
+    windows_subsystem = "windows"
+)]
 
 #[cfg(windows)]
 #[path = "../host_acl.rs"]
@@ -113,10 +116,10 @@ mod service_host {
         }
         #[cfg(not(feature = "updater-qa"))]
         {
-        let root = std::env::var_os("PROGRAMDATA")
-            .map(PathBuf::from)
-            .ok_or("Windows did not provide the ProgramData directory.")?;
-        Ok(root.join(DATA_FOLDER))
+            let root = std::env::var_os("PROGRAMDATA")
+                .map(PathBuf::from)
+                .ok_or("Windows did not provide the ProgramData directory.")?;
+            Ok(root.join(DATA_FOLDER))
         }
     }
 
@@ -1755,7 +1758,9 @@ mod service_host {
             error_control: ServiceErrorControl::Normal,
             executable_path: paths.service_exe.clone(),
             launch_arguments: vec![OsString::from("run")],
-            dependencies: vec![ServiceDependency::Service(OsString::from(UPDATER_SERVICE_NAME))],
+            dependencies: vec![ServiceDependency::Service(OsString::from(
+                UPDATER_SERVICE_NAME,
+            ))],
             account_name: Some(OsString::from("NT AUTHORITY\\LocalService")),
             account_password: None,
         };
@@ -1796,7 +1801,8 @@ mod service_host {
                 ]),
             })
             .map_err(|error| format!("Could not configure service recovery: {error}"))?;
-        let acl = "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCRC;;;AU)";
+        let acl =
+            "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCRC;;;AU)";
         let acl_result = hidden_command("sc.exe")
             .args(["sdset", SERVICE_NAME, acl])
             .output()
@@ -2638,12 +2644,12 @@ mod service_host {
         #[test]
         fn manager_upgrade_preserves_start_type_and_pre_updater_running_state() {
             for start_type in [ServiceStartType::AutoStart, ServiceStartType::OnDemand] {
-                let running = host_startup(Some(Path::new("running")), Some(start_type), true)
-                    .unwrap();
+                let running =
+                    host_startup(Some(Path::new("running")), Some(start_type), true).unwrap();
                 assert!(running.start_now);
                 assert_eq!(running.start_type, start_type);
-                let stopped = host_startup(Some(Path::new("stopped")), Some(start_type), true)
-                    .unwrap();
+                let stopped =
+                    host_startup(Some(Path::new("stopped")), Some(start_type), true).unwrap();
                 assert!(!stopped.start_now);
                 assert_eq!(stopped.start_type, start_type);
             }
@@ -2693,7 +2699,11 @@ mod service_host {
                 (vec![StartPending, StartPending, Stopped], true, 0),
                 (vec![StopPending, Stopped], true, 0),
                 (vec![Running, Stopped], true, 1),
-                (vec![StartPending, Running, Running, StopPending, Stopped], true, 1),
+                (
+                    vec![StartPending, Running, Running, StopPending, Stopped],
+                    true,
+                    1,
+                ),
                 (vec![PausePending, Paused, Stopped], true, 1),
             ] {
                 let mut states = sequence.into_iter();
@@ -2722,7 +2732,11 @@ mod service_host {
                     || Ok(states.next().unwrap()),
                     || {
                         stops += 1;
-                        if stops == 1 { Err(win_error(code)) } else { Ok(()) }
+                        if stops == 1 {
+                            Err(win_error(code))
+                        } else {
+                            Ok(())
+                        }
                     },
                     || true,
                 );
@@ -2734,11 +2748,19 @@ mod service_host {
 
         #[test]
         fn stop_bounds_both_pending_states_and_rejected_controls() {
-            for state in [ServiceState::StartPending, ServiceState::StopPending, ServiceState::Running] {
+            for state in [
+                ServiceState::StartPending,
+                ServiceState::StopPending,
+                ServiceState::Running,
+            ] {
                 let mut polls = 0;
                 let result = stop_when_ready(
                     || Ok(state),
-                    || Err(WindowsServiceError::Winapi(io::Error::from_raw_os_error(1061))),
+                    || {
+                        Err(WindowsServiceError::Winapi(io::Error::from_raw_os_error(
+                            1061,
+                        )))
+                    },
                     || {
                         polls += 1;
                         polls < 3
@@ -2795,7 +2817,10 @@ mod service_host {
             fs::write(installed.join("node.exe"), "qa").unwrap();
             fs::write(installed.join("scripts/init-db.js"), "qa").unwrap();
             request.runtime_relative = "inventory".into();
-            assert_eq!(staged_migration_paths(&paths, &request).unwrap().0, installed);
+            assert_eq!(
+                staged_migration_paths(&paths, &request).unwrap().0,
+                installed
+            );
             request.database_relative = "data/inventory.db".into();
             assert!(staged_migration_paths(&paths, &request).is_err());
             request.database_relative = "data/inventory.migrating-123-456.db".into();

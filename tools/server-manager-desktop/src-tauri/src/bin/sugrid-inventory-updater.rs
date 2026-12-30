@@ -1,4 +1,7 @@
-#![cfg_attr(all(windows, not(feature = "updater-qa")), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(windows, not(feature = "updater-qa")),
+    windows_subsystem = "windows"
+)]
 
 #[path = "../health.rs"]
 mod health;
