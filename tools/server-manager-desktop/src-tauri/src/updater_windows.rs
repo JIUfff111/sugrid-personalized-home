@@ -137,6 +137,7 @@ struct Request {
     id: u64,
     command: String,
     package_path: Option<String>,
+    initial_admin_hash: Option<String>,
     backup_name: Option<String>,
     destination: Option<String>,
     operation_id: Option<String>,
@@ -1193,7 +1194,11 @@ fn dispatch_permitted(request: Request, permitted: bool, state: &Arc<State>) -> 
             Err("This Windows account cannot manage inventory service updates.".into())
         }
         "check-database" => operations::check_database_integrity(),
-        "install" => start_install(state, request.package_path.as_deref()),
+        "install" => start_install(
+            state,
+            request.package_path.as_deref(),
+            request.initial_admin_hash,
+        ),
         "backup" => start_backup(state),
         "restore" => start_restore(state, request.backup_name.as_deref()),
         "cancel" => cancel_operation(state, request.operation_id.as_deref()),
@@ -1253,6 +1258,7 @@ mod tests {
                     id: 7,
                     command: command.into(),
                     package_path: None,
+                    initial_admin_hash: None,
                     backup_name: None,
                     destination: None,
                     operation_id: None,

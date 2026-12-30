@@ -39,6 +39,7 @@ struct Prepared {
     job: PathBuf,
     verified: VerifiedPackage,
     operation_id: String,
+    initial_admin_hash: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -48,6 +49,8 @@ struct MigrationRequest {
     operation_id: String,
     runtime_relative: String,
     database_relative: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initial_admin_hash: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -760,7 +763,45 @@ fn ensure_newer_version(current: Option<&InstalledVersion>, next: &str) -> Resul
     Ok(())
 }
 
-fn prepare_install(source: &Path, operation_id: String) -> Result<Prepared, String> {
+// Missing data on an installed server calls for recovery, never automatic initialization.
+fn require_fresh_install(base: &Path, staged: Option<&Path>) -> Result<(), String> {
+    let blocked = "发现已有安装、数据文件或备份，请先核对并恢复原数据库。";
+    for name in ["inventory", "inventory-version.json"] {
+        if base
+            .join(name)
+            .try_exists()
+            .map_err(|error| error.to_string())?
+        {
+            return Err(blocked.into());
+        }
+    }
+    for name in ["data", "backups"] {
+        let entries = fs::read_dir(base.join(name)).map_err(|error| error.to_string())?;
+        for entry in entries {
+            let path = entry.map_err(|error| error.to_string())?.path();
+            if Some(path.as_path()) != staged {
+                return Err(blocked.into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_install_mode(base: &Path, first_install: bool) -> Result<(), String> {
+    if first_install {
+        return require_fresh_install(base, None);
+    }
+    if !base.join("data/inventory.db").is_file() {
+        return Err("未找到库存数据库。请恢复原库，或在全新安装时设置管理员密码。".into());
+    }
+    Ok(())
+}
+
+fn prepare_install(
+    source: &Path,
+    operation_id: String,
+    initial_admin_hash: Option<String>,
+) -> Result<Prepared, String> {
     ensure_no_pending_recovery()?;
     if !source.is_file() {
         return Err("Selected inventory package is unavailable.".into());
@@ -772,6 +813,8 @@ fn prepare_install(source: &Path, operation_id: String) -> Result<Prepared, Stri
         return Err("Inventory package size is outside the allowed range.".into());
     }
     let database = database_path()?;
+    let first_install = initial_admin_hash.is_some();
+    validate_install_mode(&root()?, first_install)?;
     let database_bytes = match fs::metadata(&database) {
         Ok(metadata) => {
             inspected_inventory_backup(&database)?;
@@ -805,17 +848,30 @@ fn prepare_install(source: &Path, operation_id: String) -> Result<Prepared, Stri
         }
         let verified = verify_and_extract(&copied, &job.join("extracted"), public_key)?;
         ensure_newer_version(installed_version()?.as_ref(), &verified.manifest.version)?;
-        let existing = database_schema_version(&database_path()?)?;
-        check_schema_compatibility(
-            existing,
-            verified.manifest.database_schema_version,
-            verified.manifest.min_supported_database_schema_version,
-        )?;
+        validate_install_mode(&root()?, first_install)?;
+        if first_install {
+            if !verified
+                .runtime
+                .join("scripts/initialize-inventory.cjs")
+                .is_file()
+            {
+                return Err("此版本缺少首次建库程序，请选择支持首次安装的签名包。".into());
+            }
+        } else {
+            let existing =
+                database_schema_version(&database)?.ok_or("Missing inventory database.")?;
+            check_schema_compatibility(
+                Some(existing),
+                verified.manifest.database_schema_version,
+                verified.manifest.min_supported_database_schema_version,
+            )?;
+        }
         protect_runtime(&verified.runtime)?;
         Ok(Prepared {
             job: job.clone(),
             verified,
             operation_id,
+            initial_admin_hash,
         })
     })();
     if prepared.is_err() {
@@ -824,7 +880,11 @@ fn prepare_install(source: &Path, operation_id: String) -> Result<Prepared, Stri
     prepared
 }
 
-pub fn start_install(state: &Arc<State>, package_path: Option<&str>) -> Result<Value, String> {
+pub fn start_install(
+    state: &Arc<State>,
+    package_path: Option<&str>,
+    initial_admin_hash: Option<String>,
+) -> Result<Value, String> {
     ensure_no_pending_recovery()?;
     let source = PathBuf::from(package_path.ok_or("Select an inventory ZIP package.")?);
     let operation_id = begin(state, "copying")?;
@@ -832,7 +892,7 @@ pub fn start_install(state: &Arc<State>, package_path: Option<&str>) -> Result<V
     let id = operation_id.clone();
     thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let prepared = prepare_install(&source, id.clone())?;
+            let prepared = prepare_install(&source, id.clone(), initial_admin_hash)?;
             set_stage(&worker, "verified");
             install_worker(&worker, &prepared)
         }))
@@ -865,15 +925,16 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-enum MigrationRuntime {
+enum MigrationRuntime<'a> {
     StagedUpdate,
     InstalledRelease,
+    FirstInstall(&'a str),
 }
 
 fn migration_handshake(
     state: &Arc<State>,
     operation_id: &str,
-    runtime: MigrationRuntime,
+    runtime: MigrationRuntime<'_>,
     staging_db: &Path,
     target: u32,
 ) -> Result<(), String> {
@@ -885,18 +946,18 @@ fn migration_handshake(
             "An interrupted LocalService migration requires review before retrying.".into(),
         );
     }
-    let (format_version, runtime_relative) = match runtime {
-        MigrationRuntime::StagedUpdate => (
-            1,
-            format!("updater/jobs/{operation_id}/extracted/inventory"),
-        ),
-        MigrationRuntime::InstalledRelease => (2, "inventory".into()),
+    let staged_runtime = format!("updater/jobs/{operation_id}/extracted/inventory");
+    let (format_version, runtime_relative, initial_admin_hash) = match runtime {
+        MigrationRuntime::StagedUpdate => (1, staged_runtime, None),
+        MigrationRuntime::InstalledRelease => (2, "inventory".into(), None),
+        MigrationRuntime::FirstInstall(hash) => (3, staged_runtime, Some(hash.to_owned())),
     };
     let request = MigrationRequest {
         format_version,
         operation_id: operation_id.into(),
         runtime_relative,
         database_relative: format!("data/inventory.migrating-{operation_id}.db"),
+        initial_admin_hash,
     };
     if root()?.join(&request.database_relative) != staging_db {
         return Err("Staged migration database path does not match the request.".into());
@@ -1041,7 +1102,18 @@ fn restore_transaction_files(base: &Path, journal: &TransactionJournal) -> Resul
             .map_err(|error| format!("Cannot restore previous database: {error}"))?;
     } else if journal.old_database_exists && !database.is_file() {
         return Err("Previous database is missing during recovery.".into());
-    } else if !journal.old_database_exists {
+    } else if !journal.old_database_exists && database.try_exists().map_err(|e| e.to_string())? {
+        if !journal.restore_only {
+            // A different process may have created the live file before our exclusive activation.
+            let staged = base
+                .join("data")
+                .join(format!("inventory.migrating-{}.db", journal.operation_id));
+            if !same_file::is_same_file(&staged, &database).map_err(|e| e.to_string())? {
+                return Err(
+                    "Database changed during first installation. Recovery requires review.".into(),
+                );
+            }
+        }
         remove_file_if_present(&database)?;
         for suffix in ["-wal", "-shm"] {
             remove_file_if_present(&database.with_file_name(format!("inventory.db{suffix}")))?;
@@ -1171,7 +1243,9 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
     let old_metadata = prepared.job.join("old-version.json");
     let metadata = metadata_path()?;
     let old_runtime_exists = old_runtime.exists();
-    let old_database_exists = database.exists();
+    let first_install = prepared.initial_admin_hash.is_some();
+    validate_install_mode(&root()?, first_install)?;
+    let old_database_exists = !first_install;
     let old_metadata_exists = metadata.exists();
     let journal = TransactionJournal {
         format_version: 1,
@@ -1188,6 +1262,7 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
         run_host("stop")?;
         maintenance = Some(Maintenance::start()?);
         check_cancelled(state)?;
+        validate_install_mode(&root()?, first_install)?;
         set_stage(state, "backing_up");
         if old_database_exists {
             recorded_backup(&database, "before-update")?;
@@ -1198,10 +1273,16 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
         migration_handshake(
             state,
             &prepared.operation_id,
-            MigrationRuntime::StagedUpdate,
+            match prepared.initial_admin_hash.as_deref() {
+                Some(hash) => MigrationRuntime::FirstInstall(hash),
+                None => MigrationRuntime::StagedUpdate,
+            },
             &stage_db,
             prepared.verified.manifest.database_schema_version,
         )?;
+        if first_install {
+            require_fresh_install(&root()?, Some(&stage_db))?;
+        }
         super::begin_switch(state)?;
         if old_runtime_exists {
             rename_with_retry(&old_runtime, &old_inventory).map_err(|error| error.to_string())?;
@@ -1212,8 +1293,14 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
             finalize_database(&database)?;
             rename_with_retry(&database, &old_database).map_err(|error| error.to_string())?;
         }
-        rename_with_retry(&stage_db, &database)
-            .map_err(|error| format!("Cannot activate the migrated database: {error}"))?;
+        if first_install {
+            // Keep a second name for the exact file until recovery can no longer be needed.
+            fs::hard_link(&stage_db, &database)
+                .map_err(|error| format!("Cannot publish the initial database: {error}"))?;
+        } else {
+            rename_with_retry(&stage_db, &database)
+                .map_err(|error| format!("Cannot activate the migrated database: {error}"))?;
+        }
         if old_metadata_exists {
             rename_with_retry(&metadata, &old_metadata).map_err(|error| error.to_string())?;
         }
@@ -1271,6 +1358,11 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
         };
     }
     if result.is_ok() {
+        if first_install {
+            if let Err(error) = remove_file_if_present(&stage_db) {
+                super::append_updater_log(&error);
+            }
+        }
         let _ = fs::remove_dir_all(&old_inventory);
         let _ = fs::remove_file(&old_database);
         let _ = fs::remove_dir_all(&prepared.job);
@@ -1759,7 +1851,68 @@ mod tests {
     }
 
     #[test]
+    fn fresh_install_requires_explicit_intent_and_an_empty_installation() {
+        let base = test_root();
+        fs::create_dir_all(base.join("data")).unwrap();
+        fs::create_dir_all(base.join("backups")).unwrap();
+        assert!(validate_install_mode(&base, false).is_err());
+        assert!(validate_install_mode(&base, true).is_ok());
+        for file in [
+            "inventory-version.json",
+            "data/inventory.db",
+            "data/inventory.db-wal",
+            "data/.migration-prepared.json",
+            "backups/old.db",
+            "backups/manifest.json",
+        ] {
+            fs::write(base.join(file), "existing").unwrap();
+            assert!(validate_install_mode(&base, true).is_err(), "{file}");
+            fs::remove_file(base.join(file)).unwrap();
+        }
+        fs::create_dir(base.join("inventory")).unwrap();
+        assert!(validate_install_mode(&base, true).is_err());
+        fs::remove_dir(base.join("inventory")).unwrap();
+        let stage = base.join("data/inventory.migrating-123-456.db");
+        fs::write(&stage, "staged").unwrap();
+        assert!(require_fresh_install(&base, Some(&stage)).is_ok());
+        fs::write(base.join("data/inventory.db"), "concurrent").unwrap();
+        assert!(require_fresh_install(&base, Some(&stage)).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn failed_first_install_only_removes_the_database_it_published() {
+        let base = test_root();
+        fs::create_dir_all(base.join("data")).unwrap();
+        let stage = base.join("data/inventory.migrating-123-456.db");
+        let live = base.join("data/inventory.db");
+        let journal = TransactionJournal {
+            format_version: 1,
+            operation_id: "123-456".into(),
+            restore_only: false,
+            was_running: false,
+            old_runtime_exists: false,
+            old_database_exists: false,
+            old_metadata_exists: false,
+        };
+        fs::write(&stage, "staged").unwrap();
+        fs::write(&live, "concurrent").unwrap();
+        assert!(fs::hard_link(&stage, &live).is_err());
+        assert!(restore_transaction_files(&base, &journal).is_err());
+        assert_eq!(fs::read_to_string(&live).unwrap(), "concurrent");
+        fs::remove_file(&live).unwrap();
+        fs::hard_link(&stage, &live).unwrap();
+        restore_transaction_files(&base, &journal).unwrap();
+        restore_transaction_files(&base, &journal).unwrap();
+        assert!(!live.exists());
+        assert!(stage.exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn schema_compatibility_rejects_newer_or_out_of_range_databases() {
+        assert!(check_schema_compatibility(Some(0), 45, 36).is_err());
+        assert!(check_schema_compatibility(Some(35), 45, 36).is_err());
         assert!(check_schema_compatibility(Some(36), 37, 0).is_ok());
         assert!(check_schema_compatibility(Some(36), 35, 0).is_err());
         assert!(check_schema_compatibility(Some(1), 37, 2).is_err());
