@@ -8,7 +8,7 @@ const { minimumVersion, targetVersion } = require('./migrate-inventory.cjs');
 
 const root = path.resolve(__dirname, '..');
 const migrationFiles = [
-  'init-db.js', 'migrate-inventory.cjs', 'database.cjs', 'builtin-sku-seed.cjs',
+  'init-db.js', 'initialize-inventory.cjs', 'migrate-inventory.cjs', 'database.cjs', 'builtin-sku-seed.cjs',
   'sku-catalog/builtin-sku-catalog.json', 'sku-catalog/normalize-options.cjs',
   'sku-catalog/manual-options.cjs', 'sku-catalog/config-variant-aliases.cjs',
 ];

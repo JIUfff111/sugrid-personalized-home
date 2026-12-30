@@ -60,13 +60,14 @@ mod service_host {
         staging: PathBuf,
     }
 
-    #[derive(Debug, Deserialize)]
+    #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct UpdaterMigrationRequest {
         format_version: u32,
         operation_id: String,
         runtime_relative: String,
         database_relative: String,
+        initial_admin_hash: Option<String>,
     }
 
     #[derive(Serialize)]
@@ -877,16 +878,31 @@ mod service_host {
         })
     }
 
-    fn run_initializer(inventory: &Path, database: &Path, logs: &Path) -> Result<(), String> {
+    fn run_initializer(
+        inventory: &Path,
+        database: &Path,
+        logs: &Path,
+        initial_admin_hash: Option<&str>,
+    ) -> Result<(), String> {
         let node = inventory.join("node.exe");
-        let initializer = inventory.join("scripts").join("init-db.js");
+        let script = if initial_admin_hash.is_some() {
+            "initialize-inventory.cjs"
+        } else {
+            "init-db.js"
+        };
+        let initializer = inventory.join("scripts").join(script);
         if !initializer.is_file() {
             return Err(
                 "The bundled database initializer is missing from the installer package.".into(),
             );
         }
         fs::create_dir_all(logs).map_err(|error| error.to_string())?;
-        let output = hidden_command(node)
+        let mut command = hidden_command(node);
+        command.env_remove("SUGRID_INITIAL_ADMIN_HASH");
+        if let Some(hash) = initial_admin_hash {
+            command.env("SUGRID_INITIAL_ADMIN_HASH", hash);
+        }
+        let output = command
             .arg(&initializer)
             .current_dir(inventory)
             .env("INVENTORY_DB_PATH", database)
@@ -921,14 +937,32 @@ mod service_host {
         {
             return Err("Invalid staged updater migration request.".into());
         }
+        if (request.format_version == 3) != request.initial_admin_hash.is_some() {
+            return Err("Invalid database initialization intent.".into());
+        }
         let runtime = match request.format_version {
-            1 if request.runtime_relative == format!("updater/jobs/{id}/extracted/inventory") => {
+            1 | 3
+                if request.runtime_relative == format!("updater/jobs/{id}/extracted/inventory") =>
+            {
                 paths.program_data.join(&request.runtime_relative)
             }
             2 if request.runtime_relative == "inventory" => paths.program_data.join("inventory"),
             _ => return Err("Invalid staged migration runtime.".into()),
         };
         let database = paths.program_data.join(&request.database_relative);
+        if request.format_version == 3
+            && (!runtime.join("scripts/initialize-inventory.cjs").is_file()
+                || paths
+                    .database
+                    .try_exists()
+                    .map_err(|error| error.to_string())?
+                || database.try_exists().map_err(|error| error.to_string())?)
+        {
+            return Err(
+                "A first installation requires an empty data directory and a compatible package."
+                    .into(),
+            );
+        }
         if !runtime.join("node.exe").is_file()
             || !runtime.join("scripts").join("init-db.js").is_file()
         {
@@ -943,12 +977,16 @@ mod service_host {
         if !request_path.exists() {
             return Ok(None);
         }
-        let request: UpdaterMigrationRequest = serde_json::from_slice(
-            &fs::read(&request_path).map_err(|error| error.to_string())?,
-        )
-        .map_err(|_| "Staged updater migration request is malformed.")?;
+        let request: UpdaterMigrationRequest =
+            serde_json::from_slice(&fs::read(&request_path).map_err(|error| error.to_string())?)
+                .map_err(|_| "Staged updater migration request is malformed.")?;
         let migration = staged_migration_paths(paths, &request).and_then(|(runtime, database)| {
-            run_initializer(&runtime, &database, &paths.logs)?;
+            run_initializer(
+                &runtime,
+                &database,
+                &paths.logs,
+                request.initial_admin_hash.as_deref(),
+            )?;
             finalize_database_for_activation(&database)?;
             inspect_database(&database)
         });
@@ -990,7 +1028,7 @@ mod service_host {
             backup_dir,
             logs,
             legacy_config,
-            |path| run_initializer(inventory, path, logs),
+            |path| run_initializer(inventory, path, logs, None),
         )
     }
 
@@ -2818,9 +2856,22 @@ mod service_host {
                 operation_id: "123-456".into(),
                 runtime_relative: "updater/jobs/123-456/extracted/inventory".into(),
                 database_relative: "data/inventory.migrating-123-456.db".into(),
+                initial_admin_hash: None,
             };
             let (selected, _) = staged_migration_paths(&paths, &request).unwrap();
             assert_eq!(selected, runtime);
+            request.format_version = 3;
+            assert!(staged_migration_paths(&paths, &request).is_err());
+            request.initial_admin_hash = Some("fixture".into());
+            assert!(staged_migration_paths(&paths, &request).is_err());
+            fs::write(runtime.join("scripts/initialize-inventory.cjs"), "qa").unwrap();
+            assert!(staged_migration_paths(&paths, &request).is_ok());
+            fs::create_dir_all(base.join("data")).unwrap();
+            fs::write(&paths.database, "existing").unwrap();
+            assert!(staged_migration_paths(&paths, &request).is_err());
+            request.format_version = 1;
+            assert!(staged_migration_paths(&paths, &request).is_err());
+            request.initial_admin_hash = None;
             request.format_version = 2;
             assert!(staged_migration_paths(&paths, &request).is_err());
             let installed = base.join("inventory");

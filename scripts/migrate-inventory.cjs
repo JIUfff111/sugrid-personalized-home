@@ -260,4 +260,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { migrateInventory, upgradeStagedDatabase, minimumVersion, targetVersion };
+module.exports = { migrateInventory, upgradeStagedDatabase, minimumVersion, targetVersion, verifyDatabase };

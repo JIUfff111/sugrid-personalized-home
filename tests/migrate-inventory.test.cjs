@@ -10,6 +10,46 @@ const Database = require('better-sqlite3');
 const { initDatabase } = require('../scripts/database.cjs');
 const { syncBuiltinSkuCatalog } = require('../scripts/builtin-sku-seed.cjs');
 const { migrateInventory } = require('../scripts/migrate-inventory.cjs');
+const { initializeInventory } = require('../scripts/initialize-inventory.cjs');
+const { randomBytes, scryptSync } = require('node:crypto');
+
+test('only a dedicated first install provisions a protected admin, an empty ledger and the SKU catalog', t => {
+  const folder = path.dirname(files(t).target);
+  const stage = path.join(folder, 'inventory.migrating-101-22.db');
+  const live = path.join(folder, 'inventory.db');
+  const salt = randomBytes(16);
+  const password = randomBytes(24);
+  const key = scryptSync(password, salt, 64);
+  const hash = ['scrypt', 16384, 8, 1, salt.toString('base64url'), key.toString('base64url')].join('$');
+  assert.throws(() => initializeInventory(live, hash), /路径/);
+  assert.throws(() => initializeInventory(stage, 'invalid'), /凭据/);
+  assert.throws(() => require('../scripts/migrate-inventory.cjs').upgradeStagedDatabase(stage));
+  assert.equal(fs.existsSync(stage), false);
+  fs.writeFileSync(live + '-wal', 'preserve');
+  assert.throws(() => initializeInventory(stage, hash), /原有数据/);
+  assert.equal(fs.readFileSync(live + '-wal', 'utf8'), 'preserve');
+  fs.unlinkSync(live + '-wal');
+  fs.writeFileSync(path.join(folder, '.updater-migration-request.json'), '{}');
+  initializeInventory(stage, hash);
+  const snapshot = fs.readFileSync(stage);
+  assert.throws(() => initializeInventory(stage, hash));
+  assert.deepEqual(fs.readFileSync(stage), snapshot);
+  const db = new Database(stage, { readonly: true });
+  try {
+    assert.equal(db.prepare('SELECT max(version) FROM schema_migrations').pluck().get(), 45);
+    assert.equal(db.prepare('SELECT count(*) FROM users').pluck().get(), 1);
+    const account = db.prepare(`SELECT u.*, w.warehouseId FROM users u JOIN user_warehouses w ON w.userId=u.id
+      WHERE username='admin' AND role='admin' AND isSystemAccount=1 AND status='active'`).get();
+    assert.equal(account.warehouseId, 'warehouse_main');
+    assert.ok(account.password === hash);
+    assert.equal(db.prepare('SELECT count(*) FROM inventory').pluck().get(), 0);
+    assert.ok(db.prepare('SELECT count(*) FROM skus').pluck().get() > 1000);
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+    assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
+  } finally {
+    db.close();
+  }
+});
 
 function files(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sugrid-migration-'));
