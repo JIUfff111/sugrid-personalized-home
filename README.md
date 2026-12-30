@@ -1,10 +1,13 @@
 # 溯格 SUGRID 新版工作台
 
-源码使用 `sugrid-personalized-home` 的 `rebuild/frontend-core` 分支。旧版 `sugrid-inventory` 用户请在独立目录检出新版。数据库、备份及本机配置留在各自的机器上，拉取代码后需指定本机数据库。以下步骤适用于源码运行方式，Windows 服务管理器的安装包走独立升级流程。
+源码使用 `sugrid-personalized-home` 的 `rebuild/frontend-core` 分支。旧版 `sugrid-inventory` 的命令行用户请从「命令行首次切换」开始，脚本会创建独立目录并设置数据库路径。数据库、备份及本机配置留在各自的机器上。Windows 服务管理器的安装包走独立升级流程。
 
 ## 已使用新版数据库
 
-先记下当前提交号、服务的工作目录和 `INVENTORY_DB_PATH` 实际路径，停止写入并留存整库备份。数据库已经是 45 时，同一分支可使用 `git pull --ff-only`，安装依赖并构建后指向原来的 45 库。默认路径按运行目录解析为 `data/inventory.db`，服务只打开已有的 45 库。若健康检查失败，先核对服务进程实际使用的路径与版本。
+更新前先记下当前提交号和服务的工作目录，停止写入并留存整库备份。确认更新版本仍使用 V45 数据库后，在新版工作目录依次运行 `git pull --ff-only`、`npm ci --include=dev`、`npm run build`、`npm start`。
+
+- 通过首次切换脚本升级的机器，请同时备份新目录的 `data/source.json`。启动器按此配置沿用监听地址和端口，正式环境固定使用新目录的 `data/inventory.db`，即使终端仍设置着旧库路径。
+- 手动迁移的机器，请记录并沿用原先的 `INVENTORY_DB_PATH`。默认路径按运行目录解析为 `data/inventory.db`。若健康检查失败，先核对服务进程实际使用的路径与版本。
 
 ## 命令行首次切换
 
@@ -20,7 +23,7 @@ node "D:\Pro\Codex\sugrid-workspace\scripts\upgrade-source.cjs" --local
 
 脚本在旧目录旁创建同名加 `-workspace` 的新目录，安装锁定依赖、构建、备份并迁移数据库副本，核对原库写入、业务合计、新进程身份、健康接口与登录资源。看到「升级成功」后保持窗口打开。正式库为新目录的 `data/inventory.db`，同目录有 `inventory.db.before-upgrade.db`、`upgrade-report.json` 和 `source.json`。请将备份另存，核对库存与单据后再恢复使用。
 
-以后只在新目录停服、备份、执行 `git pull --ff-only`、`npm ci --include=dev`、`npm run build`、`npm start`。启动器沿用已保存的监听配置并绑定迁移副本。首次切换脚本拒绝覆盖已存在的目录。
+日常启动时进入新目录执行 `npm start`。更新代码时按「已使用新版数据库」操作。首次切换脚本拒绝覆盖已存在的目录。
 
 开放写入前发生错误，脚本停止自己启动的进程，失败目录以 `.failed-...` 留存，原项目保持停服，可在旧目录按原命令启动。若被强制中断，先核对两个目录和端口。已有 `data/source.json` 表示已切换，应从新版继续，缺少该文件时先核实现场再保留并改名未完成目录。已产生新写入的处理见「回退」。
 
