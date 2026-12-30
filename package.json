@@ -6,6 +6,7 @@
     "dev": "next dev --hostname 127.0.0.1 --port 3118",
     "build": "next build --webpack",
     "build:windows": "node scripts/build-windows.cjs",
+    "package:windows": "node scripts/package-windows.cjs",
     "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs tests/*.test.cjs",
     "db:migrate": "node scripts/migrate-inventory.cjs",
     "start": "next start --hostname 127.0.0.1 --port 3118",

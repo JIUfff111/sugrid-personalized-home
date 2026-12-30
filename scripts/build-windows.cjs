@@ -113,7 +113,9 @@ function build() {
   fs.copyFileSync(process.execPath, path.join(runtime, 'node.exe'));
   const metadata = candidateMetadata(runtime, commitSha);
   if (revision() !== commitSha) throw new Error('构建期间源码发生变化');
-  fs.writeFileSync(path.join(candidate, 'candidate.json'), JSON.stringify(metadata, null, 2), { flag: 'wx' });
+  const bytes = Buffer.from(JSON.stringify(metadata, null, 2));
+  fs.writeFileSync(path.join(candidate, 'candidate.json'), bytes, { flag: 'wx' });
+  console.log('提交', commitSha, 'candidate.json SHA256', createHash('sha256').update(bytes).digest('hex'));
   console.log(`Windows x64 未签名升级候选包 ${candidate}，数据库 ${minimumVersion}–${targetVersion}，共 ${metadata.files.length} 个文件`);
 }
 
