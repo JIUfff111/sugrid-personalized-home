@@ -3,7 +3,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import type { SourceInspection } from "./source-handoff";
 
 export const isDesktop = isTauri();
-export const previewHandoff = !isDesktop && new URLSearchParams(window.location.search).get("preview") === "handoff";
+const previewQuery = new URLSearchParams(window.location.search);
+export const previewHandoff = !isDesktop && previewQuery.get("preview") === "handoff";
 const sampleSource: SourceInspection = {
   sourceRoot: "D:\\SUGRID\\sugrid-inventory-workspace",
   databasePath: "D:\\SUGRID\\sugrid-inventory-workspace\\data\\inventory.db",
@@ -14,6 +15,7 @@ const sampleSource: SourceInspection = {
   inventoryCount: 1264,
   purchaseCount: 117,
   fingerprint: "preview",
+  canResume: previewHandoff && previewQuery.get("resume") === "1",
 };
 const previewTime = Math.floor(Date.now() / 1000);
 const previewOperation = {

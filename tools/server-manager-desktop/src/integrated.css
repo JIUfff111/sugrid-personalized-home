@@ -1005,6 +1005,14 @@ h2 {
 }
 .first-install .confirmation-actions {
   margin-top: 20px;
+  flex-wrap: wrap;
+}
+.first-install .handoff-path {
+  border-radius: 8px;
+  padding: 12px 15px;
+  background: #edf4fb;
+  color: var(--navy);
+  font-weight: 550;
 }
 .handoff-error {
   margin-top: 14px;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { verifyPassword } from "../../../src/modules/auth/password";
 import { deriveAdminHash } from "./admin-credential";
-import { handoffOptions, validateInspection, type SourceInspection } from "./source-handoff";
+import { handoffOptions, resumeOptions, validateInspection, type SourceInspection } from "./source-handoff";
 import { initialPasswordError, inventoryInstallMode, type UpdaterStatus } from "./update-progress";
 
 const empty: UpdaterStatus = {
@@ -53,6 +53,17 @@ test("handoff needs a checked source and explicit confirmation, and sends only i
   assert.deepEqual(handoffOptions(updated, true), {
     sourceHandoff: { sourceRoot: inspected.sourceRoot, fingerprint: "source-v2" },
   });
+});
+
+test("only a confirmed, resumable rollback can restore the verified source's startup configuration", () => {
+  const rolledBack = { ...inspected, canResume: true };
+  assert.equal(resumeOptions(null, true), null);
+  assert.equal(resumeOptions(inspected, true), null);
+  assert.equal(resumeOptions({ ...inspected, canResume: false }, true), null);
+  assert.equal(resumeOptions(rolledBack, false), null);
+  const identity = { sourceRoot: inspected.sourceRoot, fingerprint: inspected.fingerprint };
+  assert.deepEqual(resumeOptions(rolledBack, true), identity);
+  assert.deepEqual(handoffOptions(rolledBack, true), { sourceHandoff: identity });
 });
 
 test("only an authorized, explicitly empty installation can collect an initial password", () => {

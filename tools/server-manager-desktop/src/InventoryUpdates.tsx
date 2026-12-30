@@ -47,6 +47,7 @@ interface UpdateProps {
   canManage: boolean;
   maintenanceBusy: boolean;
   pollPaused: boolean;
+  pauseDashboard: () => () => void;
   updaterAvailable: boolean;
   currentVersion: string | null;
   cache: InventoryCache;
@@ -109,6 +110,7 @@ export function InventoryUpdates({
   canManage,
   maintenanceBusy,
   pollPaused,
+  pauseDashboard,
   updaterAvailable,
   currentVersion,
   cache,
@@ -208,6 +210,15 @@ export function InventoryUpdates({
   const operation = status?.operationId && serviceReady ? describeOperation(status, cancelRequested) : null;
   const showingHandoff = handoffId && status?.operationId === handoffId;
 
+  function pauseSourcePolling() {
+    const resumeDashboard = pauseDashboard();
+    const resumeStatus = reader.pause();
+    return () => {
+      resumeDashboard();
+      resumeStatus();
+    };
+  }
+
   function submitInstall(target: InstallTarget, options?: FirstInstallOptions) {
     setFirstInstall(null);
     return onInstall(async () => {
@@ -306,6 +317,7 @@ export function InventoryUpdates({
         <FirstInstallDialog
           source={firstInstall.source}
           allowed={mode === "create" && !installBlocked}
+          pauseSourcePolling={pauseSourcePolling}
           onCancel={() => setFirstInstall(null)}
           onInstall={(options) => void submitInstall(firstInstall, options)}
         />

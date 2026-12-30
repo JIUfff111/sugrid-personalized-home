@@ -128,3 +128,30 @@ test("polls never overlap and stale responses cannot replace a new operation or 
   await discarded;
   assert.deepEqual(seen, ["op-42"]);
 });
+
+test("source checks suspend polling, discard old pipe failures and refresh once after the last release", async () => {
+  const requests: Array<{ resolve: (status: UpdaterStatus) => void; reject: (reason: unknown) => void }> = [];
+  const seen: Array<string | null> = [];
+  const reader = createStatusReader(
+    () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    (status) => seen.push(status.operationId),
+    () => seen.push("error"),
+  );
+  const stale = reader.refresh();
+  const release = reader.pause();
+  await reader.refresh();
+  const finish = reader.pause();
+  release();
+  release();
+  await reader.refresh();
+  assert.equal(requests.length, 1);
+  finish();
+  finish();
+  assert.equal(requests.length, 2);
+  requests[0].reject(new Error("pipe timeout"));
+  await stale;
+  assert.deepEqual(seen, []);
+  requests[1].resolve(updating);
+  await Promise.resolve();
+  assert.deepEqual(seen, ["op-42"]);
+});

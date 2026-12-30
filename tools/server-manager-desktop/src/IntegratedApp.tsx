@@ -182,6 +182,7 @@ export function IntegratedApp() {
   const prefetchOnLaunch = useRef(false);
   const cacheRequestId = useRef(0);
   const pollingPaused = useRef(false);
+  const sourceRead = useRef<number | null>(null);
   const latestRequest = useRef(0);
   const pendingRefresh = useRef<number | null>(null);
   const ongoing = dashboard?.operationHistory.at(-1)?.state === "running";
@@ -191,7 +192,7 @@ export function IntegratedApp() {
   const maintenanceAvailable = maintenanceAccess && !ongoing && !receipt?.pending;
 
   const refresh = useCallback(async (quiet = false) => {
-    if (pollingPaused.current || (quiet && pendingRefresh.current !== null)) return;
+    if (pollingPaused.current || sourceRead.current !== null || (quiet && pendingRefresh.current !== null)) return;
     const request = ++latestRequest.current;
     pendingRefresh.current = request;
     if (!quiet) setBusy("refresh");
@@ -209,6 +210,18 @@ export function IntegratedApp() {
       if (!quiet) setBusy((current) => (current === "refresh" ? "" : current));
     }
   }, []);
+
+  // A large source inspection can hold the updater pipe longer than a status request allows.
+  const pauseDashboard = useCallback(() => {
+    const id = ++latestRequest.current;
+    sourceRead.current = id;
+    pendingRefresh.current = null;
+    return () => {
+      if (sourceRead.current !== id) return;
+      sourceRead.current = null;
+      void refresh(true);
+    };
+  }, [refresh]);
 
   useEffect(() => {
     void refresh(true);
@@ -938,6 +951,7 @@ export function IntegratedApp() {
           canManage={maintenanceAccess}
           maintenanceBusy={Boolean(busy) || ongoing || Boolean(receipt?.pending)}
           pollPaused={pausesUpdaterPolling(busy) || busy === "start" || busy === "stop"}
+          pauseDashboard={pauseDashboard}
           onInstall={(action) => queueMaintenance("inventory-update", action)}
           updaterAvailable={Boolean(dashboard?.updaterAvailable)}
           currentVersion={dashboard?.inventoryVersion ?? null}

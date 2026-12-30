@@ -95,22 +95,37 @@ export function createStatusReader(
   onError: (reason: unknown) => void,
 ) {
   let pending: Promise<UpdaterStatus> | null = null;
+  let holds = 0;
+
+  async function refresh() {
+    if (holds || pending) return;
+    const request = read();
+    pending = request;
+    try {
+      const status = await request;
+      if (pending === request) onStatus(status);
+    } catch (reason) {
+      if (pending === request) onError(reason);
+    } finally {
+      if (pending === request) pending = null;
+    }
+  }
+
   return {
+    refresh,
     invalidate() {
       pending = null;
     },
-    async refresh() {
-      if (pending) return;
-      const request = read();
-      pending = request;
-      try {
-        const status = await request;
-        if (pending === request) onStatus(status);
-      } catch (reason) {
-        if (pending === request) onError(reason);
-      } finally {
-        if (pending === request) pending = null;
-      }
+    pause() {
+      pending = null;
+      holds++;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        holds--;
+        void refresh();
+      };
     },
   };
 }

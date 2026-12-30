@@ -8,6 +8,7 @@ export interface SourceInspection {
   inventoryCount: number;
   purchaseCount: number;
   fingerprint: string;
+  canResume?: boolean;
 }
 
 export type FirstInstallOptions =
@@ -32,4 +33,9 @@ export function validateInspection(source: SourceInspection) {
 export function handoffOptions(source: SourceInspection | null, confirmed: boolean): FirstInstallOptions | null {
   if (!source || !confirmed) return null;
   return { sourceHandoff: { sourceRoot: source.sourceRoot, fingerprint: source.fingerprint } };
+}
+
+export function resumeOptions(source: SourceInspection | null, confirmed: boolean) {
+  if (source?.canResume !== true) return null;
+  return handoffOptions(source, confirmed)?.sourceHandoff ?? null;
 }
