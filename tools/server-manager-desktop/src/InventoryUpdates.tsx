@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, useConfirmation } from "./DesktopUI";
 import { FirstInstallDialog } from "./FirstInstallDialog";
 import { choosePackage, invoke } from "./manager-api";
+import type { FirstInstallOptions } from "./source-handoff";
 import {
   ArrowDownToLine,
   CircleHelp,
@@ -126,6 +127,7 @@ export function InventoryUpdates({
   const [cancelRequested, setCancelRequested] = useState<string | null>(null);
   const [statusError, setStatusError] = useState("");
   const [firstInstall, setFirstInstall] = useState<InstallTarget | null>(null);
+  const [handoffId, setHandoffId] = useState<string | null>(null);
 
   const acceptStatus = useCallback((next: UpdaterStatus) => {
     setStatus(next);
@@ -204,11 +206,15 @@ export function InventoryUpdates({
   const canCancel =
     status?.operationId && serviceReady && canCancelOperation(status, status.operationId, canManage);
   const operation = status?.operationId && serviceReady ? describeOperation(status, cancelRequested) : null;
+  const showingHandoff = handoffId && status?.operationId === handoffId;
 
-  function submitInstall(target: InstallTarget, initialAdminHash?: string) {
+  function submitInstall(target: InstallTarget, options?: FirstInstallOptions) {
     setFirstInstall(null);
-    const args = initialAdminHash ? { ...target.args, initialAdminHash } : target.args;
-    return onInstall(() => invoke<UpdaterStatus>(target.command, args));
+    return onInstall(async () => {
+      const result = await invoke<UpdaterStatus>(target.command, { ...target.args, ...options });
+      if (options?.sourceHandoff) setHandoffId(result.operationId);
+      return result;
+    });
   }
 
   async function confirmInstall(target: InstallTarget, options: Parameters<typeof confirm>[0]) {
@@ -301,13 +307,17 @@ export function InventoryUpdates({
           source={firstInstall.source}
           allowed={mode === "create" && !installBlocked}
           onCancel={() => setFirstInstall(null)}
-          onInstall={(hash) => void submitInstall(firstInstall, hash)}
+          onInstall={(options) => void submitInstall(firstInstall, options)}
         />
       )}
       <div className="integrated-section-heading">
         <div>
           <h2>库存系统</h2>
-          <span>库存系统与服务器管理器独立更新</span>
+          <span>
+            {mode === "create"
+              ? "选择安装包后，可接管已有命令行版或全新安装。"
+              : "库存系统与服务器管理器独立更新"}
+          </span>
         </div>
         <Badge className={installedVersion ? "integrated-badge-good" : "integrated-badge-muted"}>
           {installedVersion ? `当前 ${installedVersion}` : mode === "create" ? "待安装" : "版本待核验"}
@@ -340,9 +350,12 @@ export function InventoryUpdates({
       {operation && status && (
         <div className="integrated-progress" role="status" aria-live="polite">
           <div>
-            <strong>{operation.title}</strong>
+            <strong>{showingHandoff ? "接管命令行版" : operation.title}</strong>
             <span>{operation.detail}</span>
           </div>
+          {showingHandoff && status.state === "succeeded" && (
+            <p>请从管理器「服务概览」打开库存系统，使用原账号登录。原项目已停用命令行启动。</p>
+          )}
           {running && status.operationKind === "inventory_update" && <UpdateSteps stage={status.stage} />}
           {canCancel && cancelRequested !== status.operationId && (
             <Button

@@ -749,6 +749,12 @@ h2 {
   color: #6b809d;
   font-size: 12px;
 }
+.integrated-progress p {
+  color: #425977;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+}
 .integrated-progress-steps {
   display: flex;
   list-style: none;
@@ -918,9 +924,54 @@ h2 {
   gap: 10px;
   justify-content: flex-end;
 }
+.first-install {
+  width: min(490px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(17px, 4vw, 26px);
+}
+.first-install .confirmation-heading {
+  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.first-install .confirmation-heading button {
+  margin-left: auto;
+  padding: 6px;
+}
 .first-install p {
   color: #536882;
-  margin: 8px 0 19px;
+  margin: 12px 0 16px;
+  line-height: 1.75;
+}
+.first-install #setup-description {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.install-choices {
+  display: grid;
+  gap: 10px;
+}
+.install-choices button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 13px;
+  padding: 15px;
+  text-align: left;
+  color: #56718f;
+  border-color: var(--line);
+}
+.install-choices span {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.install-choices strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 2px;
 }
 .first-install strong {
   color: var(--ink);
@@ -933,7 +984,7 @@ h2 {
   font-size: 13px;
   font-weight: 550;
 }
-.first-install input {
+.first-install input[type="password"] {
   min-width: 0;
   border: 1px solid #cbd9ec;
   border-radius: 9px;
@@ -942,16 +993,87 @@ h2 {
   background: #ffffffeb;
   font-weight: 400;
 }
-.first-install input:focus {
+.first-install input[type="password"]:focus {
   outline: 3px solid #1350a918;
   border-color: var(--blue);
 }
 .first-install [role="alert"] {
   color: #984522;
   font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
 }
 .first-install .confirmation-actions {
-  margin-top: 24px;
+  margin-top: 20px;
+}
+.handoff-error {
+  margin-top: 14px;
+}
+.handoff-summary {
+  margin-top: 14px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: #edf4fb;
+  color: #536882;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+}
+.handoff-summary strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.handoff-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  border-block: 1px solid #d7e4f1;
+  padding: 8px 0;
+  margin: 10px 0;
+}
+.handoff-summary dd {
+  font-size: 19px;
+  color: var(--navy);
+  margin: 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.first-install .handoff-confirm {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.handoff-confirm input {
+  appearance: none;
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  display: grid;
+  place-content: center;
+  border: 1px solid #8ba4bf;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.handoff-confirm input:focus-visible {
+  outline: 3px solid #65b6ff;
+  outline-offset: 3px;
+}
+.handoff-confirm input:checked {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.handoff-confirm input:checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border: solid white;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
 }
 .spin {
   animation: spin 1s linear infinite;

@@ -17,7 +17,7 @@ import {
   timeZoneLabel,
 } from "./manager-display";
 import { Badge, Button, useConfirmation } from "./DesktopUI";
-import { chooseExport, invoke, isDesktop } from "./manager-api";
+import { chooseExport, invoke, isDesktop, previewHandoff } from "./manager-api";
 import {
   Activity,
   AlertCircle,
@@ -147,7 +147,7 @@ function errorText(error: unknown) {
 
 export function IntegratedApp() {
   const confirm = useConfirmation();
-  const [page, selectPage] = useState<PageKey>("overview");
+  const [page, selectPage] = useState<PageKey>(previewHandoff ? "updates" : "overview");
   function setPage(next: PageKey) {
     selectPage(next);
     window.scrollTo(0, 0);

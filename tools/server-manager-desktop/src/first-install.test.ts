@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { verifyPassword } from "../../../src/modules/auth/password";
 import { deriveAdminHash } from "./admin-credential";
+import { handoffOptions, validateInspection, type SourceInspection } from "./source-handoff";
 import { initialPasswordError, inventoryInstallMode, type UpdaterStatus } from "./update-progress";
 
 const empty: UpdaterStatus = {
@@ -15,6 +16,44 @@ const empty: UpdaterStatus = {
   state: null,
   error: null,
 };
+
+const inspected: SourceInspection = {
+  sourceRoot: "D:\\门店一\\sugrid-inventory-workspace",
+  databasePath: "D:\\门店一\\sugrid-inventory-workspace\\data\\inventory.db",
+  sourcePort: 3118,
+  servicePort: 3300,
+  schemaVersion: 45,
+  userCount: 1,
+  inventoryCount: 0,
+  purchaseCount: 0,
+  fingerprint: "source-v1",
+};
+
+test("inspection accepts an empty business inventory but requires a complete identity and readable counts", () => {
+  assert.equal(validateInspection(inspected), inspected);
+  for (const changed of [
+    { sourceRoot: " " },
+    { databasePath: "" },
+    { sourcePort: 0 },
+    { servicePort: 65536 },
+    { schemaVersion: 0 },
+    { userCount: 0 },
+    { inventoryCount: -1 },
+    { purchaseCount: 1.5 },
+    { fingerprint: "" },
+  ]) {
+    assert.throws(() => validateInspection({ ...inspected, ...changed }), /来源数据库/);
+  }
+});
+
+test("handoff needs a checked source and explicit confirmation, and sends only its identity", () => {
+  assert.equal(handoffOptions(null, true), null);
+  assert.equal(handoffOptions(inspected, false), null);
+  const updated = { ...inspected, fingerprint: "source-v2" };
+  assert.deepEqual(handoffOptions(updated, true), {
+    sourceHandoff: { sourceRoot: inspected.sourceRoot, fingerprint: "source-v2" },
+  });
+});
 
 test("only an authorized, explicitly empty installation can collect an initial password", () => {
   assert.equal(inventoryInstallMode(empty, null), "create");

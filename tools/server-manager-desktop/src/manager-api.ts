@@ -1,7 +1,20 @@
 import { invoke as nativeInvoke, isTauri } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import type { SourceInspection } from "./source-handoff";
 
 export const isDesktop = isTauri();
+export const previewHandoff = !isDesktop && new URLSearchParams(window.location.search).get("preview") === "handoff";
+const sampleSource: SourceInspection = {
+  sourceRoot: "D:\\SUGRID\\sugrid-inventory-workspace",
+  databasePath: "D:\\SUGRID\\sugrid-inventory-workspace\\data\\inventory.db",
+  sourcePort: 3118,
+  servicePort: 3000,
+  schemaVersion: 45,
+  userCount: 8,
+  inventoryCount: 1264,
+  purchaseCount: 117,
+  fingerprint: "preview",
+};
 const previewTime = Math.floor(Date.now() / 1000);
 const previewOperation = {
   operationId: "preview-maintenance",
@@ -71,30 +84,51 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   let result: unknown;
   switch (command) {
     case "integrated_dashboard":
-      result = previewDashboard;
+      result = previewHandoff
+        ? {
+            ...previewDashboard,
+            inventoryVersion: null,
+            serviceState: "stopped",
+            servicePid: null,
+            healthy: false,
+            databaseExists: false,
+            databaseSchemaVersion: null,
+            databaseIntegrity: "missing",
+            operationHistory: [],
+            backups: [],
+            statusMessage: "请选择库存安装包，可接管命令行版或全新安装。",
+          }
+        : previewDashboard;
       break;
     case "integrated_updater_status":
       result = {
-        ...previewOperation,
-        operationKind: previewOperation.kind,
+        ...(previewHandoff
+          ? { operationId: null, operationKind: null, inventoryVersion: null, state: null, stage: null, error: null }
+          : { ...previewOperation, operationKind: previewOperation.kind }),
         available: true,
         canManage: true,
         updaterProtocol: 2,
-        databaseExists: true,
-        databaseSchemaVersion: 45,
+        databaseExists: !previewHandoff,
+        databaseSchemaVersion: previewHandoff ? null : 45,
         backupName: null,
         operationHistoryError: null,
       };
       break;
     case "integrated_cached_inventory":
     case "integrated_prefetch_inventory":
-      result = { state: "empty", version: null, message: "示例环境尚未缓存发布包。" };
+      result = previewHandoff
+        ? { state: "cached", version: "0.3.0", message: "示例缓存可用于预览接管流程。" }
+        : { state: "empty", version: null, message: "示例环境尚未缓存发布包。" };
+      break;
+    case "integrated_inspect_source":
+      if (!previewHandoff) throw new Error("请在桌面管理器中检查项目目录。");
+      result = sampleSource;
       break;
     case "integrated_check_inventory_update":
       result = {
-        currentVersion: "新版候选",
-        latestVersion: "新版候选",
-        updateAvailable: false,
+        currentVersion: previewHandoff ? null : "新版候选",
+        latestVersion: previewHandoff ? "0.3.0" : "新版候选",
+        updateAvailable: previewHandoff,
         message: "安装已发布版本时，后台会校验签名、迁移数据副本并检查服务健康。",
       };
       break;
@@ -120,6 +154,12 @@ export async function choosePackage() {
     directory: false,
     filters: [{ name: "SUGRID 库存签名包", extensions: ["zip"] }],
   });
+}
+
+export async function chooseSourceRoot() {
+  if (previewHandoff) return sampleSource.sourceRoot;
+  if (!isDesktop) throw new Error("请在桌面管理器中选择项目目录。");
+  return open({ multiple: false, directory: true, title: "选择升级后的命令行项目目录" });
 }
 
 export async function chooseExport(name: string) {
