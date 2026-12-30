@@ -6,7 +6,25 @@
 
 先记下当前提交号、服务的工作目录和 `INVENTORY_DB_PATH` 实际路径，停止写入并留存整库备份。数据库已经是 45 时，同一分支可使用 `git pull --ff-only`，安装依赖并构建后指向原来的 45 库。默认路径按运行目录解析为 `data/inventory.db`，服务只打开已有的 45 库。若健康检查失败，先核对服务进程实际使用的路径与版本。
 
-## 从旧版切换
+## 命令行首次切换
+
+适用于旧项目用 `npm start` 运行的机器。准备好 Git、Node.js 24 和 npm，保留旧项目依赖。先在旧窗口用 Ctrl+C 停止服务及其他写入程序，核对当前终端的 `INVENTORY_DB_PATH` 和旧项目生产环境配置。切换前后的两个库独立，切换期间持续停写。
+
+在旧项目根目录运行下面的命令。示例使用本机已检出的新版仓库，`--local` 从脚本所在仓库的 `rebuild/frontend-core` 分支检出已提交版本，新目录的 origin 指向 GitHub。
+
+```powershell
+node "D:\Pro\Codex\sugrid-workspace\scripts\upgrade-source.cjs" --local
+```
+
+发布到 GitHub 后，也可单独复制新版的 `scripts/upgrade-source.cjs` 到本机，在旧项目根目录执行 `node <脚本路径>`，默认拉取 GitHub 新版分支。其他工作目录下使用 `--source "旧项目绝对路径"`。以前通过启动参数指定监听地址时，追加原参数，例如 `--hostname 127.0.0.1 --port 3000`。脚本沿用旧项目环境中的 HOSTNAME、PORT、SESSION_COOKIE_SECURE，未配置时监听 `0.0.0.0:3000`。
+
+脚本在旧目录旁创建同名加 `-workspace` 的新目录，安装锁定依赖、构建、备份并迁移数据库副本，核对原库写入、业务合计、新进程身份、健康接口与登录资源。看到「升级成功」后保持窗口打开。正式库为新目录的 `data/inventory.db`，同目录有 `inventory.db.before-upgrade.db`、`upgrade-report.json` 和 `source.json`。请将备份另存，核对库存与单据后再恢复使用。
+
+以后只在新目录停服、备份、执行 `git pull --ff-only`、`npm ci --include=dev`、`npm run build`、`npm start`。启动器沿用已保存的监听配置并绑定迁移副本。首次切换脚本拒绝覆盖已存在的目录。
+
+开放写入前发生错误，脚本停止自己启动的进程，失败目录以 `.failed-...` 留存，原项目保持停服，可在旧目录按原命令启动。若被强制中断，先核对两个目录和端口。已有 `data/source.json` 表示已切换，应从新版继续，缺少该文件时先核实现场再保留并改名未完成目录。已产生新写入的处理见「回退」。
+
+## 手动从旧版切换
 
 1. 本机验收使用 Node.js 24。在新版目录执行 `npm ci --include=dev`、`npm run build`。核对旧服务实际使用的 SQLite 文件，约定停写时段，停止旧服务及其他写入程序，保留旧代码和旧库。一直保持停写到核对完成。正在使用 WAL 时仅复制 `.db` 主文件可能漏掉已提交记录。
 2. 用旧库的绝对路径和一个全新的目标文件执行迁移。示例中的路径按本机实际情况设置，目标目录须支持硬链接。工具检查版本 36 至 45 的迁移历史、结构和约束，在副本上升级。`--backup` 将同一时点的升级前快照保留在目标文件旁，后缀为 `.before-upgrade.db`。

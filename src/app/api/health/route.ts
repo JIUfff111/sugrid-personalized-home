@@ -9,7 +9,7 @@ export function GET() {
   };
   const headers = { "Cache-Control": "no-store" };
   try {
-    getDatabase().prepare("SELECT id FROM warehouses LIMIT 1").get();
+    getDatabase({ healthCheck: true }).prepare("SELECT id FROM warehouses LIMIT 1").get();
     return Response.json({ ...runtime, status: "ok", database: "ready" }, { headers });
   } catch {
     return Response.json({ ...runtime, status: "error", database: "unavailable" }, { status: 503, headers });

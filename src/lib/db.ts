@@ -1,11 +1,18 @@
 import Database from "better-sqlite3";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 let connection: Database.Database | undefined;
+let activationFile = process.env.SUGRID_SOURCE_ACTIVATION;
 
 // Building routes must never open, create or upgrade a business database.
-export function getDatabase() {
+export function getDatabase(options?: { healthCheck: true }) {
+  // A first source upgrade can bind the original port before reconciliation finishes.
+  // Only the health probe can touch this copy until the installer commits the switch.
+  if (activationFile && !options?.healthCheck) {
+    if (!existsSync(/* turbopackIgnore: true */ activationFile)) throw new Error("正在核对升级数据，请稍后重试");
+    activationFile = undefined;
+  }
   if (connection?.open) return connection;
   // Operator-owned data is external to the Next.js deployment bundle.
   const file = realpathSync(/* turbopackIgnore: true */ process.env.INVENTORY_DB_PATH || path.resolve("data", "inventory.db"));
