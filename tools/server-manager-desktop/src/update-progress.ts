@@ -4,12 +4,31 @@ export interface UpdaterStatus {
   available: boolean;
   canManage: boolean;
   inventoryVersion: string | null;
+  databaseExists?: boolean | null;
   operationId: string | null;
   operationKind: string | null;
   stage: string | null;
   state: string | null;
   error: string | null;
   operationHistoryError?: string | null;
+}
+
+export function inventoryInstallMode(status: UpdaterStatus | null, currentVersion: string | null) {
+  if (!status?.available || !status.canManage || status.operationHistoryError || status.databaseExists == null) {
+    return "unavailable";
+  }
+  if (status.databaseExists) return "upgrade";
+  return status.inventoryVersion === null && currentVersion === null ? "create" : "missing";
+}
+
+export function initialPasswordError(password: string, confirmation: string) {
+  if (!password.trim() || password.length < 8 || password.length > 200) {
+    return { field: "password", message: "请输入 8–200 个字符，密码不能全是空格。" };
+  }
+  if (password !== confirmation) {
+    return { field: "confirmation", message: "两次输入的密码不一致，请再次确认。" };
+  }
+  return null;
 }
 
 const cancellableStages = new Set(["copying", "verifying", "backing_up", "migrating"]);

@@ -1069,10 +1069,55 @@ pub async fn integrated_updater_status() -> AppResult<UpdaterStatus> {
     updater_status()
 }
 
+fn install_fields(
+    status: &UpdaterStatus,
+    path: &Path,
+    initial_admin_hash: Option<String>,
+) -> AppResult<serde_json::Value> {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+
+    if !status.available || !status.can_manage || status.operation_history_error.is_some() {
+        return Err("当前无法维护库存系统，请重新核对更新服务和维护权限。".into());
+    }
+    let mut fields = serde_json::json!({ "packagePath": path });
+    match (status.database_exists, initial_admin_hash) {
+        (Some(true), None) => {}
+        (Some(true), Some(_)) => return Err("已检测到库存数据库，请重新核对安装方式。".into()),
+        (Some(false), _) if status.inventory_version.is_some() => {
+            return Err("已安装的库存系统缺少数据库，请先核对备份并恢复。".into());
+        }
+        (Some(false), Some(hash)) => {
+            let valid = hash
+                .strip_prefix("scrypt$16384$8$1$")
+                .and_then(|body| body.split_once('$'))
+                .is_some_and(|(salt, key)| {
+                    salt.len() == 22
+                        && key.len() == 86
+                        && URL_SAFE_NO_PAD.decode(salt).is_ok()
+                        && URL_SAFE_NO_PAD.decode(key).is_ok()
+                });
+            if !valid {
+                return Err("管理员初始密码凭据格式无效，请重新设置。".into());
+            }
+            fields["initialAdminHash"] = hash.into();
+        }
+        (Some(false), None) => return Err("首次安装需要设置管理员密码。".into()),
+        (None, _) => return Err("无法确认库存数据库状态，请刷新后重试。".into()),
+    }
+    Ok(fields)
+}
+
+fn install_inventory(path: &Path, initial_admin_hash: Option<String>) -> AppResult<UpdaterStatus> {
+    // Recheck after downloading or verifying the package. A concurrent install may have finished.
+    let fields = install_fields(&updater_status()?, path, initial_admin_hash)?;
+    updater_request("install", fields)
+}
+
 #[tauri::command]
 pub async fn integrated_install_inventory_online(
     app: AppHandle,
     version: String,
+    initial_admin_hash: Option<String>,
 ) -> AppResult<UpdaterStatus> {
     if !updater_status()?.can_manage {
         return Err("当前 Windows 账号没有库存更新权限。".into());
@@ -1082,13 +1127,14 @@ pub async fn integrated_install_inventory_online(
         return Err("库存 Release 已变化，请重新检查版本。".into());
     }
     let package_path = ensure_inventory_cached(&app, &release, &asset).await?;
-    updater_request("install", serde_json::json!({"packagePath": package_path}))
+    install_inventory(&package_path, initial_admin_hash)
 }
 
 #[tauri::command]
 pub async fn integrated_install_inventory_cached(
     app: AppHandle,
     version: String,
+    initial_admin_hash: Option<String>,
 ) -> AppResult<UpdaterStatus> {
     if !updater_status()?.can_manage {
         return Err("当前 Windows 账号没有库存更新权限。".into());
@@ -1109,11 +1155,14 @@ pub async fn integrated_install_inventory_cached(
         })
         .ok_or("本机没有指定版本的已缓存库存包。")?;
     verify_cached_package_async(path.clone(), version, digest).await?;
-    updater_request("install", serde_json::json!({"packagePath": path}))
+    install_inventory(&path, initial_admin_hash)
 }
 
 #[tauri::command]
-pub async fn integrated_install_inventory_file(path: String) -> AppResult<UpdaterStatus> {
+pub async fn integrated_install_inventory_file(
+    path: String,
+    initial_admin_hash: Option<String>,
+) -> AppResult<UpdaterStatus> {
     if !updater_status()?.can_manage {
         return Err("当前 Windows 账号没有库存更新权限。".into());
     }
@@ -1125,7 +1174,7 @@ pub async fn integrated_install_inventory_file(path: String) -> AppResult<Update
     {
         return Err("请选择有效的库存签名 ZIP 包。".into());
     }
-    updater_request("install", serde_json::json!({"packagePath": path}))
+    install_inventory(&path, initial_admin_hash)
 }
 
 #[tauri::command]
@@ -1304,6 +1353,40 @@ pub async fn integrated_restore_backup(name: String) -> AppResult<UpdaterStatus>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admin_setup_is_exclusive_to_a_confirmed_first_install() {
+        let path = Path::new("inventory.zip");
+        let mut status = UpdaterStatus {
+            available: true,
+            can_manage: true,
+            database_exists: Some(false),
+            ..Default::default()
+        };
+        let credential = || {
+            Some(format!(
+                "scrypt$16384$8$1${}${}",
+                "A".repeat(22),
+                "A".repeat(86)
+            ))
+        };
+        let first = install_fields(&status, path, credential()).unwrap();
+        assert!(first.get("initialAdminHash").is_some());
+        assert!(install_fields(&status, path, None).is_err());
+        assert!(install_fields(&status, path, Some("invalid".into())).is_err());
+        status.can_manage = false;
+        assert!(install_fields(&status, path, credential()).is_err());
+        status.can_manage = true;
+        status.inventory_version = Some("0.2.1".into());
+        assert!(install_fields(&status, path, credential()).is_err());
+        assert!(install_fields(&status, path, None).is_err());
+        status.database_exists = Some(true);
+        assert!(install_fields(&status, path, credential()).is_err());
+        let upgrade = install_fields(&status, path, None).unwrap();
+        assert_eq!(upgrade, serde_json::json!({ "packagePath": path }));
+        status.database_exists = None;
+        assert!(install_fields(&status, path, credential()).is_err());
+    }
 
     #[cfg(feature = "updater-qa")]
     #[test]

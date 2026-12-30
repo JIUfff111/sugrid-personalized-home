@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, useConfirmation } from "./DesktopUI";
+import { FirstInstallDialog } from "./FirstInstallDialog";
 import { choosePackage, invoke } from "./manager-api";
 import {
   ArrowDownToLine,
@@ -16,6 +17,7 @@ import {
   canCancelOperation,
   createStatusReader,
   describeOperation,
+  inventoryInstallMode,
   isNewerRelease,
   type UpdaterStatus,
 } from "./update-progress";
@@ -32,6 +34,12 @@ interface InventoryRelease {
   releaseNotes: string | null;
   updateAvailable: boolean;
   message: string;
+}
+
+interface InstallTarget {
+  source: string;
+  command: "integrated_install_inventory_online" | "integrated_install_inventory_cached" | "integrated_install_inventory_file";
+  args: { version: string } | { path: string };
 }
 
 interface UpdateProps {
@@ -117,6 +125,7 @@ export function InventoryUpdates({
   const [error, setError] = useState("");
   const [cancelRequested, setCancelRequested] = useState<string | null>(null);
   const [statusError, setStatusError] = useState("");
+  const [firstInstall, setFirstInstall] = useState<InstallTarget | null>(null);
 
   const acceptStatus = useCallback((next: UpdaterStatus) => {
     setStatus(next);
@@ -171,6 +180,7 @@ export function InventoryUpdates({
 
   const running = status?.state === "running";
   const installedVersion = status?.inventoryVersion ?? currentVersion;
+  const mode = inventoryInstallMode(status, currentVersion);
   const serviceReady = updaterAvailable && !statusError && status?.available === true;
   const awaitingStatus = Boolean(status?.operationId && !status.state);
   const maintenanceAllowed = maintenanceAccess(
@@ -180,6 +190,8 @@ export function InventoryUpdates({
   );
   const installBlocked =
     !serviceReady ||
+    mode === "missing" ||
+    mode === "unavailable" ||
     !maintenanceAllowed ||
     awaitingStatus ||
     maintenanceBusy ||
@@ -193,31 +205,46 @@ export function InventoryUpdates({
     status?.operationId && serviceReady && canCancelOperation(status, status.operationId, canManage);
   const operation = status?.operationId && serviceReady ? describeOperation(status, cancelRequested) : null;
 
+  function submitInstall(target: InstallTarget, initialAdminHash?: string) {
+    setFirstInstall(null);
+    const args = initialAdminHash ? { ...target.args, initialAdminHash } : target.args;
+    return onInstall(() => invoke<UpdaterStatus>(target.command, args));
+  }
+
+  async function confirmInstall(target: InstallTarget, options: Parameters<typeof confirm>[0]) {
+    if (installBlocked) return;
+    if (mode === "create") {
+      setFirstInstall(target);
+      return;
+    }
+    if (await confirm(options)) await submitInstall(target);
+  }
+
   async function installOnline() {
     if (!release || !onlineUpdateAvailable || installBlocked) return;
-    const confirmed = await confirm({
+    await confirmInstall({
+      source: `在线安装库存版本 ${release.latestVersion}`,
+      command: "integrated_install_inventory_online",
+      args: { version: release.latestVersion },
+    }, {
       title: `安装库存版本 ${release.latestVersion}？`,
       description:
         "后台会校验签名并备份当前数据，在副本上完成升级。切换期间服务暂时停止，健康检查通过后完成更新。",
       confirmLabel: "开始更新",
     });
-    if (confirmed)
-      await onInstall(() =>
-        invoke<UpdaterStatus>("integrated_install_inventory_online", { version: release.latestVersion }),
-      );
   }
 
   async function installCached() {
-    if (!cachedUpdateAvailable || installBlocked) return;
-    const confirmed = await confirm({
+    if (!cache.version || !cachedUpdateAvailable || installBlocked) return;
+    await confirmInstall({
+      source: `安装已缓存的库存版本 ${cache.version}`,
+      command: "integrated_install_inventory_cached",
+      args: { version: cache.version },
+    }, {
       title: `安装缓存版本 ${cache.version}？`,
       description: "后台会再次校验发布签名，备份当前数据并升级数据副本。切换期间服务暂时停止。",
       confirmLabel: "安装缓存版本",
     });
-    if (confirmed)
-      await onInstall(() =>
-        invoke<UpdaterStatus>("integrated_install_inventory_cached", { version: cache.version }),
-      );
   }
 
   async function importOffline() {
@@ -226,13 +253,15 @@ export function InventoryUpdates({
       const selected = await choosePackage();
       if (typeof selected !== "string") return;
       const filename = selected.split(/[\\/]/).pop() ?? selected;
-      const confirmed = await confirm({
+      await confirmInstall({
+        source: `安装离线签名包 ${filename}`,
+        command: "integrated_install_inventory_file",
+        args: { path: selected },
+      }, {
         title: "安装离线签名包？",
         description: `已选择 ${filename}。后台将验证发布签名，备份并升级数据副本，切换期间服务暂时停止。`,
         confirmLabel: "安装签名包",
       });
-      if (confirmed)
-        await onInstall(() => invoke<UpdaterStatus>("integrated_install_inventory_file", { path: selected }));
     } catch (reason) {
       setError(errorText(reason));
     }
@@ -267,13 +296,21 @@ export function InventoryUpdates({
           : CircleHelp;
   return (
     <section className="integrated-section integrated-update-panel">
+      {firstInstall && (
+        <FirstInstallDialog
+          source={firstInstall.source}
+          allowed={mode === "create" && !installBlocked}
+          onCancel={() => setFirstInstall(null)}
+          onInstall={(hash) => void submitInstall(firstInstall, hash)}
+        />
+      )}
       <div className="integrated-section-heading">
         <div>
           <h2>库存系统</h2>
           <span>库存系统与服务器管理器独立更新</span>
         </div>
         <Badge className={installedVersion ? "integrated-badge-good" : "integrated-badge-muted"}>
-          {installedVersion ? `当前 ${installedVersion}` : "版本待核验"}
+          {installedVersion ? `当前 ${installedVersion}` : mode === "create" ? "待安装" : "版本待核验"}
         </Badge>
       </div>
       {statusError && (
@@ -281,6 +318,15 @@ export function InventoryUpdates({
           <XCircle size={16} />
           <span>无法读取更新服务状态，正在重试。{statusError}</span>
         </div>
+      )}
+      {mode === "missing" && !running && (
+        <div className="integrated-alert" role="alert">
+          <XCircle size={16} />
+          <span>已安装库存系统，但找不到数据库。请先在「数据库与备份」核对并恢复原库。</span>
+        </div>
+      )}
+      {serviceReady && maintenanceAllowed && !awaitingStatus && status?.databaseExists == null && (
+        <p role="status">正在核对数据库状态，确认后可安装。</p>
       )}
       {error && (
         <div className="integrated-alert" role="alert">

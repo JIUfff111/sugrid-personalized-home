@@ -918,6 +918,41 @@ h2 {
   gap: 10px;
   justify-content: flex-end;
 }
+.first-install p {
+  color: #536882;
+  margin: 8px 0 19px;
+}
+.first-install strong {
+  color: var(--ink);
+}
+.first-install label {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 15px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+}
+.first-install input {
+  min-width: 0;
+  border: 1px solid #cbd9ec;
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: #ffffffeb;
+  font-weight: 400;
+}
+.first-install input:focus {
+  outline: 3px solid #1350a918;
+  border-color: var(--blue);
+}
+.first-install [role="alert"] {
+  color: #984522;
+  font-size: 13px;
+}
+.first-install .confirmation-actions {
+  margin-top: 24px;
+}
 .spin {
   animation: spin 1s linear infinite;
 }

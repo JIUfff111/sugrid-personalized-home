@@ -80,6 +80,7 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
         available: true,
         canManage: true,
         updaterProtocol: 2,
+        databaseExists: true,
         databaseSchemaVersion: 45,
         backupName: null,
         operationHistoryError: null,
