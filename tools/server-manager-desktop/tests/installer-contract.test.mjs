@@ -108,7 +108,28 @@ test('window checks precede service changes and the registry reflects only compl
     'WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "${VERSION}"');
   assertOrder(uninstall, 'CheckIfAppIsRunning', '!insertmacro NSIS_HOOK_PREUNINSTALL');
   assert.doesNotMatch(install, /RMDir\s+\/r\b/i);
-  assert.deepEqual(Object.values(config.bundle.resources).sort(), ['service-host/', 'updater/']);
+});
+
+test('NSIS installs one service pair and still removes legacy root copies on uninstall', () => {
+  const install = page.split(/Section Install\r?\n/)[1].split('SectionEnd')[0];
+  const uninstall = page.split(/Section Uninstall\r?\n/)[1].split('SectionEnd')[0];
+  assert.deepEqual(config.bundle.resources, {
+    'resources/service-host/': 'service-host/',
+    'resources/updater/': 'updater/',
+  });
+  assert.deepEqual(install.match(/^\s*File\s+[^\r\n]+/gm)?.map(line => line.trim()), [
+    'File "${MAINBINARYSRCPATH}"',
+    'File /a "/oname={{this.[1]}}" "{{no-escape @key}}"',
+  ]);
+  assertOrder(install, 'File "${MAINBINARYSRCPATH}"', '{{#each resources}}',
+    'File /a', '!insertmacro NSIS_HOOK_POSTINSTALL');
+  assert.ok(hooks.includes('!define SUGRID_SERVICE_HOST "$INSTDIR\\service-host\\sugrid-inventory-service.exe"'));
+  assert.ok(hooks.includes('!define SUGRID_UPDATER "$INSTDIR\\updater\\sugrid-inventory-updater.exe"'));
+  const preuninstall = hooks.split('!macro NSIS_HOOK_PREUNINSTALL')[1].split('!macroend')[0];
+  assertOrder(preuninstall, '"${SUGRID_UPDATER}" stop-service', '"${SUGRID_SERVICE_HOST}" uninstall',
+    '"${SUGRID_UPDATER}" uninstall-service');
+  assertOrder(uninstall, '!insertmacro NSIS_HOOK_PREUNINSTALL', '{{#each resources}}',
+    'Delete "$INSTDIR\\\\{{this.[1]}}"', '{{#each binaries}}', 'Delete "$INSTDIR\\\\{{this}}"');
 });
 
 test('SCM snapshot precedes the old updater stop and reaches the replacement host', () => {

@@ -747,17 +747,14 @@ Section Install
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
 
-  ; Copy resources
+  ; The service host and updater are staged in their own resource directories.
+  ; Tauri also lists both as Cargo binaries. Copying that list would install
+  ; a second pair in the application root, outside the service hook paths.
   {{#each resources_dirs}}
     CreateDirectory "$INSTDIR\\{{this}}"
   {{/each}}
   {{#each resources}}
     File /a "/oname={{this.[1]}}" "{{no-escape @key}}"
-  {{/each}}
-
-  ; Copy external binaries
-  {{#each binaries}}
-    File /a "/oname={{this}}" "{{no-escape @key}}"
   {{/each}}
 
   ; Register and verify both services before publishing this manager version.
@@ -891,7 +888,7 @@ Section Uninstall
     Delete "$INSTDIR\\{{this.[1]}}"
   {{/each}}
 
-  ; Delete external binaries
+  ; Older installers also placed service binaries in the application root.
   {{#each binaries}}
     Delete "$INSTDIR\\{{this}}"
   {{/each}}
