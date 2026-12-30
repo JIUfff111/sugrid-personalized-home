@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import desktopBuild from '../vite.config.mjs';
 import { checkReleaseEnvironment, prepareTauriResourceDirectories, stageServiceBinary } from '../scripts/prepare-tauri-resources.mjs';
 
 const page = readFileSync(new URL('../src-tauri/installer-safe-upgrade.nsi', import.meta.url), 'utf8');
@@ -22,6 +23,10 @@ function assertOrder(source, ...steps) {
     previous = position;
   }
 }
+
+test('a desktop-only checkout never inherits the website PostCSS pipeline', () => {
+  assert.deepEqual(desktopBuild.css.postcss.plugins, []);
+});
 
 test('a clean checkout prepares both Tauri resource folders without changing staged binaries', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'sugrid-tauri-resources-'));

@@ -5,6 +5,10 @@ export default defineConfig({
   build: {
     outDir: "dist/client",
   },
+  // The desktop installer is built independently of the website's PostCSS plugins.
+  css: {
+    postcss: { plugins: [] },
+  },
   optimizeDeps: {
     include: ["react", "react-dom/client"],
   },
