@@ -8,6 +8,13 @@ const path = require('node:path');
 const test = require('node:test');
 const { validatePath, candidateMetadata, checkBuildLink } = require('../scripts/build-windows.cjs');
 
+test('source and standalone builds both avoid Turbopack junction creation on Windows', () => {
+  const { scripts } = require('../package.json');
+  assert.equal(scripts.build, 'next build --webpack');
+  const builder = fs.readFileSync(require.resolve('../scripts/build-windows.cjs'), 'utf8');
+  assert.match(builder, /'next\/dist\/bin\/next'\), 'build', '--webpack'/);
+});
+
 test('Windows candidate excludes private data, environment files and ambiguous Windows paths', () => {
   for (const name of ['data/a', 'Backups/private.json', '.env.production', '../escape', 'a\\b', 'a/NUL.js',
     'a.js:stream', 'nested/app.DB-wal', 'a.sqlite3-journal', 'old.log', 'signing.pem', 'x/secret.key']) {

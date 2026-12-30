@@ -85,7 +85,8 @@ function candidateMetadata(runtime, commitSha) {
 function build() {
   if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('请在 Windows x64 上构建');
   const commitSha = revision();
-  execFileSync(process.execPath, [require.resolve('next/dist/bin/next'), 'build'], {
+  // Use the same bundler as the source deployment. Turbopack can fail creating NTFS junctions.
+  execFileSync(process.execPath, [require.resolve('next/dist/bin/next'), 'build', '--webpack'], {
     cwd: root, env: { ...process.env, SUGRID_WINDOWS_BUILD: '1' }, stdio: 'inherit', windowsHide: true,
   });
   const output = path.join(root, 'build');
