@@ -9,6 +9,7 @@ import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { DateField } from "./DateField";
 import { ListSearch } from "./ListTools";
 import { ActionDialog, Choice } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 import { SaleDetail } from "./SaleDetail";
 import { beijingDate, validDate } from "./business-time";
 import { money, warehouseChoices } from "./sale-entry";
@@ -128,11 +129,14 @@ export function SalesRecords() {
         const location = machine ? row.warehouseName : [...new Set(row.items.map(item => item.warehouseName))].join("、");
         return <tr key={row.id}>
           <td><button className="trade-open" onClick={() => update({ recordId: machine ? row.recordId : row.id })}>
-            <strong>{machine ? row.product : row.recordNo}</strong><small>{machine ? row.sn : row.saleOrderNo}</small>
+            <strong>{machine ? row.product : row.recordNo}</strong>
+          </button>
+            {!machine && <CopyValue iconOnly label="销售单号" value={row.recordNo} />}
+            <small>{machine ? <CopyValue label="SN" value={row.sn} /> : <CopyValue label="销售订单号" value={row.saleOrderNo} />}</small>
             <small className="sale-mobile-meta">{row.saleChannel} · {row.saleDate}</small>
-          </button></td>
+          </td>
           <td className="sale-record-meta">{row.saleChannel}<small>{location}</small></td>
-          <td className="sale-record-date">{machine ? row.recordNo : row.saleDate}<small>{machine ? row.saleDate : `${row.quantity} 台 · 换货 ${row.exchangeQuantity} 台`}</small></td>
+          <td className="sale-record-date">{machine ? <CopyValue label="销售单号" value={row.recordNo} /> : row.saleDate}<small>{machine ? row.saleDate : `${row.quantity} 台 · 换货 ${row.exchangeQuantity} 台`}</small></td>
           <td><strong>{exchange ? "换货交付" : money(line.amount)}</strong><small className="sale-mobile-meta">{statusLabel}</small></td>
           <td className="sale-record-finance">{exchange ? "—" : money(line.cost)}<small>{exchange ? "—" : money(line.profit)}</small></td>
           <td><span>{statusLabel}</span><ChevronRight size={15} aria-hidden /></td>

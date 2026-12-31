@@ -74,12 +74,24 @@ test("inventory checks scope on every read, including metadata, IDs, detail and 
   assert.deepEqual(scoped.warehouseStock, [{ warehouseId: "east", count: 1 }]);
   assert.equal((await get("", { ...manager, warehouses: [] })).stats.places.all, 0);
   const visible = await get("order=cost-asc", viewer);
-  assert.equal(visible.canViewAmount, false);
+  assert.equal(visible.canViewAmount, true);
   assert.ok(visible.items.every(row => !("purchaseOrderId" in row)));
   assert.equal(visible.total, 3);
-  assert.deepEqual(visible, await get("order=cost-desc", viewer));
-  assert.doesNotMatch(JSON.stringify(visible), /cost|price|profit|5100\.01/i);
-  assert.equal((await get("order=cost-asc")).items[0].id, "c");
+  assert.deepEqual(visible.items.map(row => row.cost), [99.99, 100.02, 5100.01]);
+  assert.equal(visible.matchedCost, 5300.02);
+  assert.equal(visible.stats.inStockCost, 5300.02);
+  const descending = await get("order=cost-desc&pageSize=1", viewer);
+  assert.equal(descending.items[0].id, "a");
+  assert.equal(descending.matchedCost, 5300.02);
+  const detail = await get("inventoryId=b", viewer);
+  assert.equal(detail.items[0].cost, 100.02);
+  assert.equal(detail.matchedCost, 100.02);
+  assert.equal(detail.stats.inStockCost, 5300.02);
+  machine("zero", 0);
+  assert.equal((await get("inventoryId=zero", viewer)).items[0].cost, 0);
+  assert.equal((await get("warehouseId=east&search=missing", viewer)).matchedCost, 0);
+  await get("", { ...viewer, canViewInventory: false }, 403);
+  assert.equal((await get("order=cost-asc")).items[0].id, "zero");
 });
 
 test("serial aliases, machine search, configuration terms, filters, stable warehouse totals and paging", async t => {

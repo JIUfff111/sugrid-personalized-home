@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { JournalEntry, RentalMachine, RentalOrder } from "@/modules/rentals/read";
+import { useId, useState } from "react";
+import type { JournalEntry, RentalOrder } from "@/modules/rentals/read";
 import { billingLabels, dueLabels, entryLabels, paymentLabels, rentalLabels, rentLabels } from "@/modules/rentals/terms";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
@@ -12,6 +12,7 @@ import { RentalActionForm, type OpenRental, type RentalEdit } from "./RentalActi
 import { rentals, type RentalCallbacks } from "./RentalOrderForm";
 import { money } from "./sale-entry";
 import { ActionDialog } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 
 const events: Record<string,string> = { created: "租赁出库", renewed: "续租", returned: "设备归还", buyout: "租赁买断",
   buyout_reversed: "买断撤销", terms_corrected: "租期更正", order_info_changed: "客户资料更正", item_added: "追加设备",
@@ -20,9 +21,9 @@ const events: Record<string,string> = { created: "租赁出库", renewed: "续�
 function Customer({ order, open }: { order: RentalOrder; open: OpenRental }) {
   return <>
     <dl className="svc-summary">
-      <div><dt>客户</dt><dd>{order.customerName} · {order.customerPhone}</dd></div><div><dt>联系地址</dt><dd>{order.customerAddress}</dd></div>
+      <div><dt>客户</dt><dd>{order.customerName} · <CopyValue label="客户电话" value={order.customerPhone} fallback="未填写" /></dd></div><div><dt>联系地址</dt><dd>{order.customerAddress}</dd></div>
       <div><dt>经手账号 / 业务员</dt><dd>{order.handlerName || "待补充"} · {order.salespersonName || "待补充"}</dd></div>
-      <div><dt>来源</dt><dd>{order.sourceType === "online" ? `线上 · ${order.platformName} · ${order.platformOrderNo}` : order.sourceType === "offline" ? "线下" : "待核对"}</dd></div>
+      <div><dt>来源</dt><dd>{order.sourceType === "online" ? <>线上 · {order.platformName} · <CopyValue label="平台单号" value={order.platformOrderNo} fallback="未填写" /></> : order.sourceType === "offline" ? "线下" : "待核对"}</dd></div>
       <div><dt>起租 / 约定到期</dt><dd>{order.startDate} 至 {order.agreedDueTo}</dd></div>
       <div><dt>租赁结束 / 订单完结</dt><dd>{order.actualEndDate || "—"} · {order.settlement.completedAt || "—"}</dd></div>
       <div><dt>订单备注</dt><dd>{order.remark || "—"}</dd></div>
@@ -77,13 +78,10 @@ function Settlement({ order, open }: { order: RentalOrder; open: OpenRental }) {
   </>;
 }
 
-function machineTitle(item: RentalMachine) {
-  return <span>{item.brand} {item.model}<small>{item.sn} · {item.warehouseName}</small></span>;
-}
-
 type MachineProps = { order: RentalOrder; single: boolean; open: OpenRental; inspect: (id: string) => void;
   selected: string[]; setSelected: (ids: string[]) => void };
 function Machines({ order, single, open, inspect, selected, setSelected }: MachineProps) {
+  const prefix = useId();
   const active = order.machines.filter(row => row.status === "renting");
   const picked = single ? order.machines : order.machines.filter(row => selected.includes(row.id));
   const renting = picked.length > 0 && picked.every(row => row.status === "renting" && row.linked);
@@ -100,8 +98,12 @@ function Machines({ order, single, open, inspect, selected, setSelected }: Machi
       </>}
     </div>}
     {order.machines.map(item => <div className="svc-machine" key={item.id}>
-      {single ? machineTitle(item) : <label className="svc-checkbox"><input type="checkbox" className="desk-check" checked={selected.includes(item.id)}
-        onChange={event => setSelected(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />{machineTitle(item)}</label>}
+      <div className="svc-machine-name">
+        {!single && <input id={`${prefix}-${item.id}`} type="checkbox" className="desk-check" checked={selected.includes(item.id)}
+          aria-label={`选择 ${item.sn}`} onChange={event => setSelected(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}
+        <span><label htmlFor={single ? undefined : `${prefix}-${item.id}`}>{item.brand} {item.model}</label>
+          <small><CopyValue label="SN" value={item.sn} /> · {item.warehouseName}</small></span>
+      </div>
       <span>{item.rentalStartDate} 至 {item.rentalEndDate}<small>租金 {money(item.amount)} · 押金 {money(item.deposit)}</small></span>
       <span>{rentalLabels[item.status]}<small>{item.returnDate || dueLabels[item.due]}{item.status === "renting" && !item.linked && " · 库存待核实"}</small></span>
       {!single && <button type="button" className="svc-link" onClick={() => inspect(item.id)}>逐机履历</button>}
@@ -180,7 +182,7 @@ export function RentalDetail({ orderKey, rentalId, billing, message, inspect, sa
   const status = data.settlement.status === "completed" ? "订单完结" : data.activeCount ? `在租 ${data.activeCount} 台` : "租赁已结束";
   const machines = <Machines order={data} single={single} open={open} selected={selected} setSelected={setSelected}
     inspect={id => inspect(id, data.orderKey)} />;
-  return <ActionDialog wide title={`${data.rentalNo} · ${data.customerName}`} onClose={close}>
+  return <ActionDialog wide title={`${data.rentalNo} · ${data.customerName}`} copyNumber={data.rentalNo} onClose={close}>
     {message && <p role="status" className="svc-result">{message}</p>}
     {single ? <div className="svc-brief"><strong>单机履历 · {item.sn}</strong><button className="svc-link" onClick={() => inspect("",data.orderKey)}>查看整单 · {data.totalCount} 台</button></div>
       : <>

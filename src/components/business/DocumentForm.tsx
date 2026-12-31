@@ -11,6 +11,7 @@ import { useOperation } from "./use-operation";
 import { DateField } from "./DateField";
 import { RecentSales } from "./SaleDetail";
 import { ActionDialog, Choice } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 import { beijingDate, validDate } from "./business-time";
 import { addDevices, lineProfit, money, saleLookup, saleRequest, saleTotals, validPrice, type SaleLine as Line, type SaleHeader as Header } from "./sale-entry";
 import { StockPicker } from "./StockPicker";
@@ -56,7 +57,7 @@ function SaleReview({ header, channelName, lines, close, finish, history, succee
     succeeded();
     inventoryChanged();
   }
-  return <ActionDialog wide title={receipt ? `已出库 · ${receipt.recordNo}` : "核对销售单"}
+  return <ActionDialog wide title={receipt ? `已出库 · ${receipt.recordNo}` : "核对销售单"} copyNumber={receipt?.recordNo}
     onClose={() => { if (!operation.locked) (receipt ? finish : edit)(); }} footer={receipt ? <>
     <button className="desk-secondary" onClick={() => history(receipt.id)}>出库历史</button>
     <IntentLink className="desk-secondary" href={entryHref("records", { recordId: receipt.id, view: "orders" })} onNavigate={finish}>查看销售记录</IntentLink>
@@ -69,16 +70,16 @@ function SaleReview({ header, channelName, lines, close, finish, history, succee
   </>}>
     {operation.error && <p className="sale-warning" role="alert">{operation.error}</p>}
     <dl className="trade-summary">
-      <div><dt>销售渠道</dt><dd>{receipt?.saleChannel ?? channelName}</dd></div><div><dt>订单号</dt><dd>{header.number}</dd></div>
+      <div><dt>销售渠道</dt><dd>{receipt?.saleChannel ?? channelName}</dd></div><div><dt>订单号</dt><dd><CopyValue label="销售订单号" value={header.number} /></dd></div>
       <div><dt>销售日期</dt><dd>{header.date}</dd></div><div><dt>成交金额</dt><dd>{money(receipt?.totalAmount ?? amount)}</dd></div>
       <div><dt>出库成本</dt><dd>{money(receipt?.totalCost ?? cost)}</dd></div><div><dt>预计毛利</dt><dd>{money(receipt?.totalProfit ?? profit)}</dd></div>
     </dl>
-    <h3 className="trade-scope">出库 {lines.length} 台 · {header.tracking || "未填写物流单号"}</h3>
+    <h3 className="trade-scope">出库 {lines.length} 台 · <CopyValue label="物流单号" value={header.tracking} fallback="未填写物流单号" /></h3>
     {header.remark && <p className="desk-note">{header.remark}</p>}
     {lines.map(line => {
       const { item, price, note, change } = line;
       return <div key={item.id} className="trade-line sale-detail-line">
-        <span>{item.product} {item.itemNumber}<small>{item.sn} · {item.warehouseName}</small><small>{item.config}</small>
+        <span>{item.product} <CopyValue label="设备编号" value={item.itemNumber} /><small><CopyValue label="SN" value={item.sn} /> · {item.warehouseName}</small><small>{item.config}</small>
           {change && <small>出库前变更为　内存 {change.ram} · 硬盘 {change.storage}</small>}
           {note && <small>备注　{note}</small>}
           {affected === item.id && <strong className="sale-warning">请返回核对这台设备</strong>}
@@ -245,7 +246,7 @@ function SaleEditor({ initial, desk, seeded }: { initial: SaleDesk; desk?: SaleD
                 {change ? `${change.ram} · ${change.storage}` : item.config} <span>{change ? "已改配" : "改配"}</span>
               </button>
             </div>
-            <div className="sale-identity">{item.sn}{item.itemNumber && <small>{item.itemNumber}</small>}</div>
+            <div className="sale-identity"><CopyValue label="SN" value={item.sn} />{item.itemNumber && <small><CopyValue label="设备编号" value={item.itemNumber} /></small>}</div>
             <div className="sale-warehouse">{item.warehouseName}<small>成本 {money(item.purchasePrice)}</small></div>
             <label className="sale-value"><span>成交价（元）</span><input id={`${priceId}-${item.id}`} value={price} inputMode="decimal" aria-label={`成交价 ${item.sn}`}
               aria-invalid={price !== "" && !validPrice(price)} placeholder="0.00" onChange={event => updateLine(line, { price: event.target.value })}

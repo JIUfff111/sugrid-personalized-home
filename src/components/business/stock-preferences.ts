@@ -7,9 +7,9 @@ export function useStockPreferences() {
   const preferenceKey = `sugrid.inventory.columns.v1.${testMode}.${user?.id}.${user?.role}`;
   function readSettings() {
     try {
-      return restoreColumns(JSON.parse(localStorage.getItem(preferenceKey) || "null"), !viewer);
+      return restoreColumns(JSON.parse(localStorage.getItem(preferenceKey) || "null"), { viewer });
     } catch {
-      return restoreColumns(null, !viewer);
+      return restoreColumns(null);
     }
   }
   return { preferenceKey, readSettings, viewer };

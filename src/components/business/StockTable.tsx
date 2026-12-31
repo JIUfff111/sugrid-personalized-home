@@ -2,10 +2,11 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, ChevronUp, 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { InventoryItem } from "@/modules/inventory/read";
 import { useStockPreferences } from "./stock-preferences";
+import { CopyValue } from "./CopyValue";
 import { inventoryCapability } from "./inventory-view";
 import { ActionDialog, Choice } from "./WorkControls";
 import {
-  checkWidth, clampWidth, columnDefinitions, columnGroups, columnLayout, defaultSettings, detailWidth, restoreColumns,
+  checkWidth, clampWidth, columnDefinitions, columnGroups, columnLayout, defaultSettings, detailWidth,
   maxFrozen, maxWidth, minWidth, swapColumns, toggleColumn, visibleColumns,
   type ColumnKey, type StockColumn, type StockTableSettings,
 } from "@/modules/inventory/columns";
@@ -26,6 +27,8 @@ export type StockTableProps = {
 const densityNames = { compact: "紧凑", normal: "常规", comfortable: "宽松" };
 const freezeNames = { none: "不冻结", left: "左侧", right: "右侧" };
 const sortKeys: Partial<Record<ColumnKey, SortKey>> = { purchasePrice: "cost", inbound: "date", inboundDate: "date" };
+const copyLabels: Partial<Record<ColumnKey, string>> = { serial: "SN", sn: "SN", itemNumber: "设备编号", purchaseNo: "采购单号" };
+const secondaryCopyLabels: Partial<Record<ColumnKey, string>> = { serial: "设备编号", source: "采购单号" };
 const summaryKeys = visibleColumns(defaultSettings.columns).map(column => column.key);
 const typeIcons: Record<string, typeof Laptop> = { 手机: Smartphone, 平板电脑: Tablet, 显卡: CircuitBoard };
 
@@ -37,7 +40,6 @@ function ColumnDialog({ settings, onClose, onApply }: {
   const [draft, setDraft] = useState(settings);
   const visible = visibleColumns(draft.columns);
   const frozen = visible.filter(column => column.freeze !== "none").length;
-  const showCost = settings.columns.some(column => column.key === "purchasePrice");
 
   function update(key: ColumnKey, patch: Partial<Pick<StockColumn, "freeze" | "width">>) {
     setDraft(current => ({ ...current, columns: current.columns.map(column => column.key === key ? { ...column, ...patch } : column) }));
@@ -53,7 +55,7 @@ function ColumnDialog({ settings, onClose, onApply }: {
   }
 
   return <ActionDialog title="表格设置" wide onClose={onClose} footer={<>
-    <button type="button" className="work-tool ledger-reset" onClick={() => setDraft(restoreColumns(null, showCost))}>恢复默认</button>
+    <button type="button" className="work-tool ledger-reset" onClick={() => setDraft(defaultSettings)}>恢复默认</button>
     <button type="button" className="desk-secondary" onClick={onClose}>取消</button>
     <button type="button" className="button button-primary work-action" onClick={() => onApply(draft)}>应用设置</button>
   </>}>
@@ -67,7 +69,7 @@ function ColumnDialog({ settings, onClose, onApply }: {
       <section className="ledger-fields">
         <h3>显示字段</h3>
         <p className="desk-note">选明细可替换同组汇总，至少保留一列。</p>
-        {columnGroups.filter(group => showCost || group.summary !== "purchasePrice").map(({ summary, details }) => <div key={summary}>
+        {columnGroups.map(({ summary, details }) => <div key={summary}>
           {field(summary)}
           {details.length > 0 && <div>{details.map(field)}</div>}
         </div>)}
@@ -186,8 +188,7 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
   const pageChecked = rows.filter(item => selected.includes(item.id)).length;
   const layout = columnLayout(settings.columns, viewport, !viewer);
   const { scrollPaddingLeft, scrollPaddingRight } = layout.scrollPadding;
-  const defaults = summaryKeys.filter(key => !viewer || key !== "purchasePrice");
-  const summary = layout.columns.length === defaults.length && layout.columns.every((column, index) => column.key === defaults[index]);
+  const summary = layout.columns.length === summaryKeys.length && layout.columns.every((column, index) => column.key === summaryKeys[index]);
 
   useLayoutEffect(() => {
     const element = region.current!;
@@ -256,7 +257,7 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
           })}
           <th scope="col" className="ledger-open">
             <span className="sr-only">查看详情</span>
-            <div>{sortButton("date", "首次入库")}{!viewer && sortButton("cost", "采购价")}</div>
+            <div>{sortButton("date", "首次入库")}{sortButton("cost", "采购价")}</div>
           </th>
         </tr></thead>
         <tbody>{rows.map(item => {
@@ -271,12 +272,15 @@ export function StockTable({ rows, selected, onSelect, onSelectAll, onOpen, sett
             </label></td>}
             {layout.columns.map(({ key, offset, freeze, size }) => {
               const [primary, secondary, title] = cellText(item, key);
+              const label = copyLabels[key];
+              const secondaryLabel = secondaryCopyLabels[key];
               return <td key={key} data-column={key} data-label={columnDefinitions[key].label} data-pinned={offset && freeze}
                 data-empty={!primary && !secondary || undefined} style={offset}
                 title={title || [primary, secondary].filter(Boolean).join(" · ")}>
                 {key === "machine" && size >= 148 && <Icon className="ledger-kind" size={19} strokeWidth={1.6} aria-label={item.type} role="img" />}
-                <span>{primary || "—"}</span>
-                {secondary && <small>{secondary}{key === "machine" && size >= 206 && ` · ${item.type}`}</small>}
+                <span>{label ? <CopyValue label={label} value={primary} fallback="—" /> : primary || "—"}</span>
+                {secondary && <small>{secondaryLabel ? <CopyValue label={secondaryLabel} value={secondary} /> : secondary}
+                  {key === "machine" && size >= 206 && ` · ${item.type}`}</small>}
               </td>;
             })}
             <td className="ledger-open"><button type="button" aria-label={`查看 ${item.code || item.sn} 详情`}

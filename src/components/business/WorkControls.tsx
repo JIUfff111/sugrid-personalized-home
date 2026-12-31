@@ -1,6 +1,7 @@
 import { Check, ChevronDown, PanelsTopLeft, X } from "lucide-react";
 import { useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { PageRoute } from "../original-home/page-route";
+import { CopyValue } from "./CopyValue";
 
 type ChoiceProps = {
   label: string;
@@ -107,13 +108,14 @@ export function Choice({ label, options, value, defaultValue = "", onChange, nam
 
 type DialogProps = {
   title: string;
+  copyNumber?: string | null;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
 };
 
-export function ActionDialog({ title, onClose, children, footer, wide }: DialogProps) {
+export function ActionDialog({ title, copyNumber, onClose, children, footer, wide }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const route = useContext(PageRoute);
   const lastTitle = useRef<string>(undefined);
@@ -141,6 +143,7 @@ export function ActionDialog({ title, onClose, children, footer, wide }: DialogP
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="entry-heading">
       <h2 id={titleId} tabIndex={-1}>{title}</h2>
+      {copyNumber && <CopyValue iconOnly label="单号" value={copyNumber} />}
       {route && <button className="icon-button work-dialog-switch" type="button" aria-label="切换工作页" title="暂放当前操作，切换工作页"
         aria-haspopup="dialog" onClick={route.switchPage}><PanelsTopLeft size={17} /></button>}
       <button className="icon-button" type="button" aria-label="关闭" onClick={onClose}><X size={18} /></button>

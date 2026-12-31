@@ -37,7 +37,9 @@
 .svc-summary dd { margin-top: 4px; color: var(--content-strong); overflow-wrap: anywhere; }
 .svc-summary dd .svc-link { min-height: 0; text-decoration: underline; text-underline-offset: 3px; }
 .svc-machine { display: grid; grid-template-columns: 1.4fr 1.2fr .6fr .5fr; align-items: center; gap: 8px; }
-.svc-checkbox { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 36px; }
+.svc-checkbox, .svc-machine-name { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.svc-checkbox, .svc-machine-name label[for] { cursor: pointer; }
+.svc-machine-name > span { min-width: 0; }
 .svc-checkbox + fieldset { margin-top: 8px; }
 .svc-machine small, .svc-picks small, .svc-costs small { display: block; color: var(--content-muted); margin-top: 3px; font-size: 12px; font-weight: 400; }
 .svc-blocked { color: #96541c; max-width: 45%; text-align: right; }

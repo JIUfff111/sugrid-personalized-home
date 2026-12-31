@@ -19,15 +19,15 @@ function pageNumber(input: string | null, fallback: number) {
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
 }
 
-function orderBy(order: string | null, canViewAmount: boolean) {
+function orderBy(order: string | null) {
   if (order === "date-asc") return "firstDate, id";
   if (order === "date-desc") return "firstDate DESC, id";
-  if (canViewAmount && order === "cost-asc") return "cost, id";
-  if (canViewAmount && order === "cost-desc") return "cost DESC, id";
+  if (order === "cost-asc") return "cost, id";
+  if (order === "cost-desc") return "cost DESC, id";
   return "CASE status WHEN 'in_stock' THEN 0 WHEN 'returning' THEN 1 ELSE 2 END, createdAt DESC, id";
 }
 
-export function inventoryQuery(params: URLSearchParams, canViewAmount: boolean) {
+export function inventoryQuery(params: URLSearchParams) {
   const conditions: string[] = [];
   const values: string[] = [];
   function add(sql: string, ...args: string[]) {
@@ -103,7 +103,7 @@ export function inventoryQuery(params: URLSearchParams, canViewAmount: boolean) 
   return {
     clause: conditions.length ? `WHERE ${conditions.join(" AND ")}` : "",
     values,
-    order: orderBy(params.get("order"), canViewAmount),
+    order: orderBy(params.get("order")),
     page: pageNumber(params.get("page"), 1),
     pageSize: Math.min(100, pageNumber(params.get("pageSize"), 20)),
   };

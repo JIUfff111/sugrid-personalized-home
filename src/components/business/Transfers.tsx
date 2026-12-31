@@ -9,6 +9,7 @@ import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
 import { detailAddress } from "../original-home/work-pages";
 import { ListPages, ListSearch } from "./ListTools";
 import { ActionDialog } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 import { RequestState, Submit, useInventoryWrite, WriteError } from "./InventoryRequest";
 import { availableActions, inventoryPermissions, nextStatus, stages } from "./inventory-operations";
 import { NewTransfer } from "./TransferForm";
@@ -38,8 +39,9 @@ function OrderSummary({ order, review }: { order: TransferOrder; review?: boolea
     <h3 className="desk-lead">设备明细</h3>
     {order.items.length !== order.itemCount && <p role="alert" className="stock-warning">设备明细不完整，请重新读取。</p>}
     <ul className="transfer-units">{order.items.map(item => <li key={item.inventoryId}>
-      <span>{item.brand} {item.model}<small>{item.itemNumber}</small></span>
-      <span>{review ? item.sn : <IntentLink className="profile-link" href={detailAddress(state.pages, "inventory", item.inventoryId)}>{item.sn}</IntentLink>}</span>
+      <span>{item.brand} {item.model}<small><CopyValue label="设备编号" value={item.itemNumber} /></small></span>
+      <span>{!review && <IntentLink className="profile-link" href={detailAddress(state.pages, "inventory", item.inventoryId)}>{item.sn}</IntentLink>}
+        <CopyValue label="SN" value={item.sn} iconOnly={!review} /></span>
     </li>)}</ul>
   </>;
 }
@@ -54,7 +56,7 @@ function ConfirmTransfer({ order, action, close, reload, done }: Decision & { cl
       value => value.id === order.id && value.status === nextStatus[action] && !!value.revision);
     if (result) done(result);
   };
-  return <ActionDialog wide title={`${command.label} · ${order.transferNo}`} onClose={() => !write.locked && close()} footer={<>
+  return <ActionDialog wide title={`${command.label} · ${order.transferNo}`} copyNumber={order.transferNo} onClose={() => !write.locked && close()} footer={<>
     <button className="desk-secondary" disabled={write.locked} onClick={close}>返回详情</button>
     <Submit write={write} label={command.label} confirm={submit} />
   </>}>
@@ -84,7 +86,7 @@ function TransferDialog({ query, close, admin, initial }: { query: string; close
       change(page.id, false);
     }} />;
   const options = data ? availableActions(data, admin) : [];
-  return <ActionDialog title={data?.transferNo || "调拨单详情"} onClose={close} wide footer={<>
+  return <ActionDialog title={data?.transferNo || "调拨单详情"} copyNumber={data?.transferNo} onClose={close} wide footer={<>
     {!options.length && <button className="desk-secondary" onClick={close}>返回列表</button>}
     {data && options.map((action, index) => <button key={action} className={index ? "desk-secondary" : "button button-primary work-action"}
       onClick={() => setDecision({ order: data, action })}>{commands[action].label}</button>)}

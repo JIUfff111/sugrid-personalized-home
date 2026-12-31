@@ -3,6 +3,7 @@ import type { JournalEntry, RentalCatalog, RentalMachine, RentalOrder } from "@/
 import { cents, entryLabels, rentalLabels } from "@/modules/rentals/terms";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { beijingDate, validDate } from "./business-time";
+import { CopyValue } from "./CopyValue";
 import { IdChoice, RequestState } from "./InventoryRequest";
 import { field, OperationReview } from "./OperationReview";
 import { orderVersion, paymentPlan, PaymentPlan, rentals, RentalOrderForm, type RentalCallbacks } from "./RentalOrderForm";
@@ -98,8 +99,8 @@ function MachineForm({ order, action, machines, ...props }: RentalEdit & RentalC
   }
   return <OperationReview {...props} path={rentals} method="PATCH" title={actions[action]} wide={machines.length > 1 || action === "buyout"}
     prepare={prepare} confirm={returning ? `确认归还 ${machines.length} 台` : undefined} summary={<>
-      <div className="svc-brief"><strong>{order.rentalNo} · {order.customerName}</strong><span>本次 {machines.length} 台</span></div>
-      {machines.map(row => <div key={row.id} className="svc-route"><strong>{row.model} · {row.sn}</strong><span>{rentalLabels[row.status]} · {row.warehouseName}</span></div>)}
+      <div className="svc-brief"><strong><CopyValue label="租赁单号" value={order.rentalNo} /> · {order.customerName}</strong><span>本次 {machines.length} 台</span></div>
+      {machines.map(row => <div key={row.id} className="svc-route"><strong>{row.model} · <CopyValue label="SN" value={row.sn} /></strong><span>{rentalLabels[row.status]} · {row.warehouseName}</span></div>)}
       {action === "cancel_buyout" && <p className="desk-note">撤销关联销售 {item.recordNo}，本机恢复在租，原租金流水继续保留。</p>}
     </>}>
     {returning && <Returning items={machines} warehouse={warehouse} setWarehouse={setWarehouse} />}

@@ -175,7 +175,6 @@
   .work-rail:has(> div:nth-child(2)) [data-current] { max-width: 65%; }
   .work-rail > div::before { display: none; }
   .work-rail > div:not([data-current])::before { display: block; }
-  .work-bar .scope-options { right: -30px; }
 }
 @media (max-width: 580px) {
   .work-bar { gap: 4px; padding-inline: 3px; }

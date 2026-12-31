@@ -17,6 +17,7 @@ import {
   placeKeys, places, reportParams, type Place,
 } from "./inventory-view";
 import { StockTable } from "./StockTable";
+import { CopyValue, DeviceNumbers } from "./CopyValue";
 import { InventoryLabels } from "./InventoryLabels";
 import { hasInventoryChanges, inventoryPermissions, type InventoryOperation } from "./inventory-operations";
 import "./inventory-operations.css";
@@ -69,7 +70,7 @@ function DeviceDetails({ id, close, start }: { id: string; close: () => void; st
   const query = new URLSearchParams({ status: "all", inventoryId: id });
   const { data, error, retry } = useWorkspaceData<InventoryData>(`/api/inventory?${query}`);
   const item = data?.items.find(row => row.id === id);
-  const title = item ? [item.model, item.code].filter(Boolean).join(" · ") : "设备详情";
+  const title = item?.model || "设备详情";
   const canPrint = item && user && user.role !== "viewer";
   const rights = inventoryPermissions(user);
   const operational = item && !item.reservation && ["in_stock", "custom"].includes(item.status);
@@ -81,18 +82,23 @@ function DeviceDetails({ id, close, start }: { id: string; close: () => void; st
   </>}>
     {error ? <QueryError error={error} retry={retry} /> : !data ? <p role="status">正在读取设备…</p>
       : !item ? <p role="status">此设备不存在或已超出可查看范围。</p> : <>
-        <div className="desk-caption"><strong>{item.sn}</strong><small>{item.spec}</small></div>
+        <div className="desk-caption">
+          <strong><CopyValue label="SN" value={item.sn} /></strong>
+          {item.code && <small>编号 <CopyValue label="设备编号" value={item.code} /></small>}
+          <small>{item.spec}</small>
+        </div>
         <dl className="desk-summary stock-facts">
           <div><dt>归属仓</dt><dd>{item.warehouse || "待核实"}</dd></div>
           <div><dt>去向 / 状态</dt><dd>{[item.destination, item.customStatusName].filter(Boolean).join(" · ")}</dd></div>
-          <div><dt>业务资格</dt><dd>{[inventoryCapability(item), item.reservation].filter(Boolean).join(" · ")}</dd></div>
+          <div><dt>业务资格</dt><dd>{inventoryCapability(item)}{item.reservation && <> · <CopyValue label="占用单号" value={item.reservation} /></>}</dd></div>
           <div><dt>首次入库</dt><dd>{item.inbound.date || "待核实"}{item.inboundDays !== null && ` · ${item.inboundDays} 天`}</dd></div>
           <div><dt>连续在仓</dt><dd>{item.days === null ? "—" : `${item.days} 天`}</dd></div>
           {data.canViewAmount && item.cost !== undefined && <div><dt>采购成本</dt><dd>{money(item.cost)}</dd></div>}
           <div><dt>供应商</dt><dd>{item.inbound.supplier || "—"}</dd></div>
           <div><dt>采购单号</dt><dd>{item.purchaseOrderId && canOpen("orders")
-            ? <IntentLink className="profile-link" href={detailAddress(state.pages, "orders", item.purchaseOrderId)}>{item.inbound.purchaseNo}</IntentLink>
-            : item.inbound.purchaseNo || "—"}</dd></div>
+            ? <><IntentLink className="profile-link" href={detailAddress(state.pages, "orders", item.purchaseOrderId)}>{item.inbound.purchaseNo}</IntentLink>
+              <CopyValue iconOnly label="采购单号" value={item.inbound.purchaseNo} /></>
+            : <CopyValue label="采购单号" value={item.inbound.purchaseNo} fallback="—" />}</dd></div>
           {item.dueDate && <div><dt>租赁到期</dt><dd>{item.dueDate}{item.overdue && " · 已逾期"}</dd></div>}
           {item.remarks && <div><dt>备注</dt><dd>{item.remarks}</dd></div>}
           {item.skuNote && <div><dt>SKU 备注</dt><dd>{item.skuNote}</dd></div>}
@@ -152,7 +158,7 @@ function SelectionReview({ ids, remove, close, start }: { ids: string[]; remove:
         const label = row?.code || row?.sn || "不可用设备";
         return <div className="stock-selection-line" key={id}>
           {row ? <>
-            <span>{row.model}<small>{[row.code, row.sn].filter(Boolean).join(" · ")}</small></span>
+            <span>{row.model}<small><DeviceNumbers sn={row.sn} code={row.code} /></small></span>
             <span>{row.warehouse}<small>{row.reservation || row.customStatusName || row.destination}</small></span>
           </> : <span>此设备不存在或已超出可查看范围。</span>}
           <button className="icon-button" aria-label={`移除 ${label}`} onClick={() => remove([id])}><X size={15} /></button>

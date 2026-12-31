@@ -11,6 +11,7 @@ import { usePageRoute } from "../original-home/page-route";
 import { InventoryLabels } from "./InventoryLabels";
 import { ListSearch } from "./ListTools";
 import { ActionDialog } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 import { money } from "./purchase-model";
 import { TradeEmpty } from "./trade-controls";
 
@@ -43,7 +44,7 @@ function OrderContents({ order, initialSearch }: { order: PurchaseDetailData; in
   return <>
     <dl className="trade-summary">
       <div><dt>供应商</dt><dd>{order.supplierName}</dd></div>
-      <div><dt>供应商订单号</dt><dd>{order.supplierOrderNo || "未填写"}</dd></div>
+      <div><dt>供应商订单号</dt><dd><CopyValue label="供应商订单号" value={order.supplierOrderNo} fallback="未填写" /></dd></div>
       <div><dt>采购日期</dt><dd>{order.purchaseDate}</dd></div>
       <div><dt>采购人</dt><dd>{order.purchasedByName}</dd></div>
       <div><dt>入库仓库</dt><dd>{order.warehouseName || "未记录"}</dd></div>
@@ -59,7 +60,7 @@ function OrderContents({ order, initialSearch }: { order: PurchaseDetailData; in
         {item.skuRemark && <small>SKU 备注　{item.skuRemark}</small>}
         {item.remark && <small>设备备注　{item.remark}</small>}
       </span>
-      <span>{item.sn || "待补 SN"}<small>{item.itemNumber}</small></span>
+      <span><CopyValue label="SN" value={item.sn} fallback="待补 SN" /><small><CopyValue label="设备编号" value={item.itemNumber} /></small></span>
       <span>¥{money(item.purchasePrice)}</span>
       {item.inventoryId && canOpen("devices") && <IntentLink href={detailAddress(state.pages, "inventory", item.inventoryId)}>查看设备</IntentLink>}
     </div>)}
@@ -135,7 +136,7 @@ export function PurchaseRecord({ id, close, search, onDeleted }: {
     {canOpen("devices") && complete && <button className="button button-primary work-action" type="button" onClick={() => setPrinting(true)}>
       打印本单标签 · {ids.length} 张</button>}
   </>;
-  return <ActionDialog wide title={data ? `采购单 ${data.purchaseNo}` : "采购单详情"} onClose={close} footer={footer}>
+  return <ActionDialog wide title={data ? `采购单 ${data.purchaseNo}` : "采购单详情"} copyNumber={data?.purchaseNo} onClose={close} footer={footer}>
     {received && <p className="trade-scope" role="status">已成功入库 {received.length} 台</p>}
     {loading && <p role="status">正在读取采购单…</p>}
     {error && <div className="work-empty" role="alert">{error}<button onClick={retry}>重新读取</button></div>}

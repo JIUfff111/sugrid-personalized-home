@@ -64,19 +64,27 @@ test("deselect current page preserves selections from other pages and warehouses
   assert.equal(inventoryCapability({ reservation: "DB-1", reservationType: "after_sale", business: [] }), "换货预留");
 });
 
-test("viewer preferences exclude costs and selection width even when restoring a full admin layout", () => {
-  const viewer = restoreColumns(defaultSettings, false);
-  assert.equal(viewer.columns.some(column => column.key === "purchasePrice"), false);
+test("viewer layouts gain the price in its default position without losing custom settings or selection boundaries", () => {
+  const legacy = defaultSettings.columns.filter(column => column.key !== "purchasePrice");
+  const viewer = restoreColumns({ columns: legacy }, { viewer: true });
+  assert.deepEqual(viewer, defaultSettings);
   const layout = columnLayout(viewer.columns, 400, false);
   assert.equal(layout.scrollPadding.scrollPaddingLeft, layout.columns[0].size);
   assert.equal(layout.columns[0].offset.left, 0);
-  const priceOnly = { columns: [{ key: "purchasePrice", visible: true }] };
-  assert.deepEqual(restoreColumns(priceOnly, false), viewer);
+  const customized = legacy.map(column => column.key === "serial" ? { ...column, width: 173, freeze: "right" } : column);
+  const upgraded = restoreColumns({ density: "compact", columns: customized }, { viewer: true });
+  assert.equal(upgraded.density, "compact");
+  assert.deepEqual(upgraded.columns.filter(column => column.key !== "purchasePrice"), customized);
+  const hidden = viewer.columns.map(column => column.key === "purchasePrice" ? { ...column, visible: false } : column);
+  assert.deepEqual(restoreColumns({ columns: hidden }, { viewer: true }).columns, hidden);
+});
+
+test("column preferences ignore unknown or duplicate fields and clamp widths", () => {
   const saved = { density: "compact", columns: [
     { key: "sn", visible: true, width: 4 }, { key: "sn", visible: true, width: 98 },
     { key: "brand", visible: true, width: 799 }, { key: "unknown", visible: true },
   ] };
-  const restored = restoreColumns(saved, true);
+  const restored = restoreColumns(saved);
   assert.equal(restored.density, "compact");
   assert.deepEqual(visibleColumns(restored.columns).map(({ key, width }) => [key, width]), [["sn", 75], ["brand", 600]]);
 });

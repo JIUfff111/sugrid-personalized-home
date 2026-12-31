@@ -74,7 +74,7 @@ export function MemberDialog({ panel, close, saved, reload }: {
           onChange={event => setIds(event.target.checked ? [...ids, site.id] : ids.filter(id => id !== site.id))} />{site.name}</label>)}
         {!sites.length && <p className="stock-warning">请先启用仓库</p>}
       </fieldset>}
-      {role === "viewer" ? <p className="desk-wide desk-note">全部仓库库存只读，隐藏金额。</p> : <fieldset className="desk-wide settings-access">
+      {role === "viewer" ? <p className="desk-wide desk-note">全部仓库库存只读，可查看采购价和成本合计。</p> : <fieldset className="desk-wide settings-access">
         <legend>库存权限{role === "admin" ? " · 全部仓库" : " · 所选仓库"}</legend>
         <label><input type="checkbox" className="desk-check" checked={view} onChange={event => {
           setView(event.target.checked);

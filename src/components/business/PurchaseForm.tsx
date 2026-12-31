@@ -20,6 +20,7 @@ import {
 import { displayPrice, purchaseTotal, reviewLines, specText, type PurchaseLine } from "./purchase-model";
 import { productName } from "./PurchaseRecord";
 import { ActionDialog, Choice } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 import "./purchase-entry.css";
 
 type Panel = "product" | "paste" | "price" | "delete" | "restore" | "review" | "confirm" | "issues" | "draftIssues" | "supplier" | "reload";
@@ -486,7 +487,7 @@ function PurchaseEditor({ seed }: { seed: Seed }) {
       <button type="button" className="button button-primary work-action" onClick={() => setPanel("confirm")}>整单入库</button>
     </>}>
       <dl className="trade-summary">
-        <div><dt>供应商</dt><dd>{supplierName}</dd></div><div><dt>供应商订单号</dt><dd>{header.external || "未填写"}</dd></div>
+        <div><dt>供应商</dt><dd>{supplierName}</dd></div><div><dt>供应商订单号</dt><dd><CopyValue label="供应商订单号" value={header.external} fallback="未填写" /></dd></div>
         <div><dt>入库仓库</dt><dd>{warehouseName}</dd></div><div><dt>采购人</dt><dd>{buyerName}</dd></div>
         <div><dt>采购日期</dt><dd>{header.date}</dd></div><div><dt>采购金额 · {count} 台</dt><dd>¥{total}</dd></div>
       </dl>
@@ -495,7 +496,7 @@ function PurchaseEditor({ seed }: { seed: Seed }) {
         <span>{lineName(row)}<small>{specText(row)}</small>{row.skuNote && <small>SKU 备注　{row.skuNote}</small>}
           {row.note && <small>设备备注　{row.note}</small>}
         </span>
-        <span>{row.sn}<small>{row.code}</small></span><span>¥{displayPrice(row)}</span>
+        <span><CopyValue label="SN" value={row.sn} /><small><CopyValue label="设备编号" value={row.code} /></small></span><span>¥{displayPrice(row)}</span>
       </div>)}
     </ActionDialog>}
     {panel === "confirm" && <ActionDialog title="确认整单入库" onClose={close} footer={<>

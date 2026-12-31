@@ -12,6 +12,7 @@ import { field, OperationReview } from "./OperationReview";
 import { money } from "./sale-entry";
 import { Field, Pick } from "./service-actions";
 import { ActionDialog } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 
 export type ServiceReceipt = { id: string; afterSaleNo: string; inventoryId: string; receiptNo?: string; stockStatus?: string };
 type Props = { close: () => void; saved: (result: ServiceReceipt) => void };
@@ -22,8 +23,10 @@ const refundLabel = "实物已收回、验收合格且原渠道已退款";
 export function SaleSnapshot({ source, link }: { source: SaleSource; link?: boolean }) {
   return <dl className="svc-summary">
     <div><dt>原销售单</dt><dd>{link && source.salesRecordId
-      ? <IntentLink className="svc-link" href={entryHref("records", { recordId: source.salesRecordId })}>{source.recordNo || "查看销售单"}</IntentLink>
-      : source.recordNo || "历史销售"}</dd>{source.saleOrderNo && <dd>{source.saleOrderNo}</dd>}</div>
+      ? <><IntentLink className="svc-link" href={entryHref("records", { recordId: source.salesRecordId })}>{source.recordNo || "查看销售单"}</IntentLink>
+        <CopyValue iconOnly label="销售单号" value={source.recordNo} /></>
+      : <CopyValue label="销售单号" value={source.recordNo} fallback="历史销售" />}</dd>
+      {source.saleOrderNo && <dd><CopyValue label="销售订单号" value={source.saleOrderNo} /></dd>}</div>
     <div><dt>销售日期 / 渠道</dt><dd>{[source.saleDate, source.saleChannel].filter(Boolean).join(" · ") || "—"}</dd></div>
     <div><dt>原售价 / 采购成本</dt><dd>{price(source.sellingPrice)} / {price(source.purchasePrice)}</dd></div>
     <div><dt>原仓</dt><dd>{source.warehouseName || "待核实"}</dd></div>
@@ -52,7 +55,7 @@ function Register({ source, refund, reset, close, saved }: Props & { source: Sal
   }
   return <OperationReview path={path} method="POST" wide title="新增售后" confirm={returning ? "确认退款入库" : "确认登记"}
     prepare={prepare} close={close} saved={saved} summary={<>
-      <div className="svc-brief"><strong>{source.product} · {source.sn}</strong><span>{source.config}</span></div>
+      <div className="svc-brief"><strong>{source.product} · <CopyValue label="SN" value={source.sn} /></strong><span>{source.config}</span></div>
       <SaleSnapshot source={source} />
     </>}>
     <Pick label="售后类型" value={serviceTypes[type]} options={Object.values(serviceTypes)}
@@ -169,9 +172,9 @@ export function CaseAction({ item, action, close, saved }: Props & { item: Ticke
   return <OperationReview path={path} method="PATCH" title={title} close={close} saved={saved} prepare={prepare}
     wide={action === "reserve_exchange"} confirm={inspect ? "确认检查结果" : action === "repair_complete" ? "确认交还" : undefined} summary={<>
       <div className="svc-brief"><strong>{item.afterSaleNo} · {serviceTypes[item.resolutionType]}</strong><span>{item.issueType}</span></div>
-      <div className="svc-route"><span>原机</span><strong>{item.product} · {item.sn}</strong><span>{item.warehouseName}</span></div>
+      <div className="svc-route"><span>原机</span><strong>{item.product} · <CopyValue label="原机 SN" value={item.sn} /></strong><span>{item.warehouseName}</span></div>
       {item.reservedReplacementSn && <div className="svc-route"><span>已预留</span><strong>{item.reservedReplacementSn}</strong></div>}
-      {item.returnTrackingNo && <p className="desk-note">寄回运单　{item.returnTrackingNo}</p>}
+      {item.returnTrackingNo && <p className="desk-note">寄回运单　<CopyValue label="寄回运单" value={item.returnTrackingNo} /></p>}
       {action === "release_exchange" && <p className="desk-note">解除后可重新预留，原机继续暂存。</p>}
       {action === "ship_exchange" && <p className="desk-note">发出后替换机出库，原机继续暂存，复检后再上架。</p>}
       {action === "repair_complete" && <p className="desk-note">请在实际交还客户后确认，本次维修将办结。</p>}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { RentalMachine, RentalOrder } from "@/modules/rentals/read";
 import { billingLabels, cents, duration, priceLabels, shift, type BillingUnit, type Period, type PriceMode } from "@/modules/rentals/terms";
 import { validDate } from "./business-time";
+import { CopyValue } from "./CopyValue";
 import { DateField } from "./DateField";
 import { field, OperationReview } from "./OperationReview";
 import { orderVersion, rentals, type RentalCallbacks } from "./RentalOrderForm";
@@ -25,7 +26,7 @@ function RenewalLine({ machine }: { machine: RentalMachine }) {
   const subtotal = (cents(rate) || 0) * (mode === "custom_total" ? 1 : count);
   const label = (key: string) => `${prefix(machine)} · ${key}`;
   return <>
-    <div className="svc-route desk-wide"><strong>{machine.model} · {machine.sn}</strong>
+    <div className="svc-route desk-wide"><strong>{machine.model} · <CopyValue label="SN" value={machine.sn} /></strong>
       <span>原到期 {machine.rentalEndDate} · 押金 {money(machine.deposit)}</span></div>
     <label>本次计费<Choice label={label("计费方式")} name={label("计费方式")} options={Object.values(billingLabels)} value={billingLabels[unit]}
       onChange={value => {
@@ -81,7 +82,7 @@ export function RenewForm({ order, machines, ...props }: Props) {
       const row = renewal(data, item);
       if (typeof row === "string") return null;
       const charge = "totalAmount" in row ? row.totalAmount : row.unitPrice * duration(item.rentalEndDate, row.newEndDate, row.billingUnit);
-      return <div key={item.id} className="trade-line"><span>{item.sn} · {billingLabels[row.billingUnit]} · {priceLabels[row.priceMode]}
+      return <div key={item.id} className="trade-line"><span><CopyValue label="SN" value={item.sn} /> · {billingLabels[row.billingUnit]} · {priceLabels[row.priceMode]}
         <small>{shift(item.rentalEndDate, 1)} 至 {row.newEndDate}　{row.note}</small></span>
         <span>续租 {money(charge)}<small>押金 {money(item.deposit)} → {money(item.deposit + Number(row.depositDelta))} {row.depositChangeReason}</small></span>
       </div>;
@@ -129,7 +130,7 @@ export function CorrectionForm({ order, machines, ...props }: Props) {
       <span>{rateKey(expected) === "totalAmount" ? "总额" : "单价"} {money(expected[rateKey(expected)])} → {money(Number(price))}</span>
     </div>)}<p className="desk-note">更正原因　{field(data, "更正原因")}</p></>}>
     {machines.map(item => <div className="desk-wide" key={item.id}>
-      <h3>{item.model} · {item.sn}</h3>
+      <h3>{item.model} · <CopyValue label="SN" value={item.sn} /></h3>
       {item.periods.map((period, index) => {
         const name = index ? `续租 ${index}` : "首期";
         const label = `${prefix(item)} · ${name}`;

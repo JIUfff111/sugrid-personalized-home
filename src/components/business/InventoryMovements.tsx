@@ -10,6 +10,7 @@ import { useWarehouses, useWorkspaceData } from "../original-home/use-workspace-
 import { useWorkPages } from "../original-home/WorkPages";
 import { detailAddress, type WorkPage } from "../original-home/work-pages";
 import { beijingDate, validDate } from "./business-time";
+import { CopyValue, DeviceNumbers } from "./CopyValue";
 import { DateField } from "./DateField";
 import { IdChoice, RequestState } from "./InventoryRequest";
 import { scanLines, scanTokens } from "./inventory-view";
@@ -141,13 +142,15 @@ export function InventoryMovements() {
         </tr></thead>
         <tbody>{data.items.map(row => {
           const href = reference(row, state.pages, canOpen);
-          const title = <>{row.model || "历史设备"}<small>{[row.code, row.sn].filter(Boolean).join(" · ")}</small></>;
+          const title = row.model || "历史设备";
           return <tr key={row.id}>
             <td>{row.accessible ? <IntentLink className="desk-item" scroll={false} href={detailAddress(state.pages, "inventory", row.inventoryId)}>
               {title}<span className="sr-only">查看设备履历</span></IntentLink> : title}
+              <small><DeviceNumbers sn={row.sn} code={row.code} /></small>
               <small className="movement-compact">{row.location}</small></td>
             <td>{row.action}
-              {row.referenceNo && <small>{href ? <IntentLink className="profile-link" href={href}>{row.referenceNo}</IntentLink> : row.referenceNo}</small>}
+              {row.referenceNo && <small>{href && <IntentLink className="profile-link" href={href}>{row.referenceNo}</IntentLink>}
+                <CopyValue label="关联单号" value={row.referenceNo} iconOnly={!!href} /></small>}
               {row.note && <small className="movement-note">{row.note}</small>}
               <small className="movement-compact">{row.time} · {row.actor}</small></td>
             <td className="movement-path">{row.location || "—"}</td><td className="movement-actor">{row.actor || "—"}</td>

@@ -1,11 +1,12 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { PurchaseListData } from "@/modules/purchases/read";
 import { entryHref } from "../original-home/home-entries";
 import { usePageRoute } from "../original-home/page-route";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { IntentLink } from "../original-home/IntentLink";
 import { DateField } from "./DateField";
+import { CopyValue, DeviceNumbers } from "./CopyValue";
 import { DocumentForm } from "./DocumentForm";
 import { ListSearch, NewOrder } from "./ListTools";
 import { PurchaseForm } from "./PurchaseForm";
@@ -38,11 +39,15 @@ function listFilters(params: URLSearchParams) {
 
 function ledgerRow(order: PurchaseListData["items"][number]) {
   const sample = order.sample;
+  let subtitle: ReactNode = order.warehouseName;
+  if (sample?.matched) {
+    subtitle = sample.sn || sample.itemNumber ? <DeviceNumbers sn={sample.sn} code={sample.itemNumber} /> : "待补 SN";
+  }
   return {
     id: order.id, supplier: order.supplierName, number: order.purchaseNo, date: order.purchaseDate,
     quantity: order.totalQuantity, amount: money(order.totalAmount), draft: !order.isInbounded,
     model: sample ? productName(sample) : "暂无设备明细",
-    subtitle: sample?.matched ? [sample.sn, sample.itemNumber].filter(Boolean).join(" · ") || "待补 SN" : order.warehouseName,
+    subtitle,
   };
 }
 
@@ -128,7 +133,8 @@ function PurchaseOrders({ entry }: { entry: "orders" | "pending" }) {
         const href = entryHref(entry, { ...scoped, recordId: row.id });
         return <tr key={row.id}>
           <td>
-            <IntentLink href={href} scroll={false}><strong>{row.supplier}</strong><small>{row.number}</small></IntentLink>
+            <IntentLink href={href} scroll={false}><strong>{row.supplier}</strong></IntentLink>
+            <small><CopyValue label="采购单号" value={row.number} /></small>
             <small className="trade-mobile">{row.quantity} 台 · ¥{row.amount}</small>
           </td>
           <td className="trade-extra">{row.model}<small>{row.subtitle}</small></td>

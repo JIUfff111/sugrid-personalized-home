@@ -11,6 +11,7 @@ import { entryHref } from "../original-home/home-entries";
 import { inventoryChanged, useWorkspaceData } from "../original-home/use-workspace-data";
 import { ListPages, ListSearch } from "./ListTools";
 import { ActionDialog, Choice } from "./WorkControls";
+import { CopyValue, DeviceNumbers } from "./CopyValue";
 import { IdChoice, RequestState } from "./InventoryRequest";
 import { money, saleLookup, validPrice } from "./sale-entry";
 import { TradeEmpty } from "./trade-controls";
@@ -103,7 +104,7 @@ function ReturnRequest({ close, initial, sources, saved }: RequestProps & { sour
         add={rows => setItems(previous => [...previous, ...rows.filter(row => !previous.some(item => item.id === row.id))])} />
     </div>}
     {items.map(item => <div className="trade-line" key={item.id}>
-      <span>{item.product}<small>SN {item.sn} {item.itemNumber}</small><small>{item.purchaseOrderNo} · {item.warehouseName}</small></span>
+      <span>{item.product}<small>SN <DeviceNumbers sn={item.sn} code={item.itemNumber} /></small><small><CopyValue label="采购单号" value={item.purchaseOrderNo} /> · {item.warehouseName}</small></span>
       <span>{money(item.purchasePrice)}</span>
       {!review && <button className="icon-button" aria-label={`移除 ${item.sn}`} onClick={() => setItems(items.filter(row => row.id !== item.id))}><X size={16} /></button>}
     </div>)}
@@ -131,7 +132,7 @@ function ReturnDetail({ id, close, saved }: { id: string; close: () => void; sav
       saved(result);
     }
   }
-  return <ActionDialog wide title={review ? "完成退货" : `退货单 ${order?.returnNo ?? ""}`} onClose={review ? back : close}
+  return <ActionDialog wide title={review ? "完成退货" : `退货单 ${order?.returnNo ?? ""}`} copyNumber={review ? undefined : order?.returnNo} onClose={review ? back : close}
     footer={order?.status === "returning" && (review ? <>
       <button className="desk-secondary" disabled={operation.locked} onClick={back}>返回核对</button>
       <button className="button button-primary work-action" disabled={operation.busy} onClick={complete}>
@@ -150,9 +151,11 @@ function ReturnDetail({ id, close, saved }: { id: string; close: () => void; sav
       {!order.itemCount && <p role="alert" className="stock-warning">退货单缺少设备明细，请核对原始单据。</p>}
       {order.items.map((item, index) => <div className="trade-line" key={index}>
         <span>{item.product}<small>{item.warehouseName}</small>
-          {canOpen("inventory") && item.inventoryId && !review ? <IntentLink className="profile-link" href={detailAddress(state.pages,"inventory",item.inventoryId)}>SN {item.sn}</IntentLink> : <small>SN {item.sn}</small>}
+          {canOpen("inventory") && item.inventoryId && !review ? <><IntentLink className="profile-link" href={detailAddress(state.pages,"inventory",item.inventoryId)}>SN {item.sn}</IntentLink>
+            <CopyValue label="SN" value={item.sn} iconOnly /></> : <small>SN <CopyValue label="SN" value={item.sn} /></small>}
         </span>
-        <span>{!review && item.purchaseOrderId ? <IntentLink className="profile-link" href={detailAddress(state.pages,"orders",item.purchaseOrderId)}>{item.purchaseOrderNo}</IntentLink> : item.purchaseOrderNo}<small>来源采购单</small></span>
+        <span>{!review && item.purchaseOrderId && <IntentLink className="profile-link" href={detailAddress(state.pages,"orders",item.purchaseOrderId)}>{item.purchaseOrderNo}</IntentLink>}
+          <CopyValue label="采购单号" value={item.purchaseOrderNo} iconOnly={!review && !!item.purchaseOrderId} /><small>来源采购单</small></span>
         <span>{item.purchasePrice == null ? "—" : money(item.purchasePrice)}<small>原采购价</small></span>
       </div>)}
     </>}
@@ -197,9 +200,10 @@ export function SupplierReturns() {
           <th className="trade-quantity">退货数量</th><th className="trade-money">退款金额</th><th>进度</th></tr></thead>
         <tbody>{data.items.map(row => <tr key={row.id}>
           <td><button type="button" className="trade-open" onClick={() => change({ recordId: row.id })}>
-            <strong>{row.supplierName}</strong><small>{row.returnNo}</small>
+            <strong>{row.supplierName}</strong></button>
+            <small><CopyValue label="退货单号" value={row.returnNo} /></small>
             <small className="trade-mobile">{row.itemCount} 台 · {money(row.refundAmount)}</small>
-          </button></td>
+          </td>
           <td className="trade-extra">{row.returnReason}</td><td className="trade-date">{row.createdAt.slice(0, 10)}</td>
           <td className="trade-quantity">{row.itemCount} 台</td><td className="trade-money">{money(row.refundAmount)}</td>
           <td>{statusLabel(row.status)}<ChevronRight size={15} aria-hidden="true" /></td>

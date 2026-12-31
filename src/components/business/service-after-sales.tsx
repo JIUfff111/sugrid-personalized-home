@@ -15,6 +15,7 @@ import { money } from "./sale-entry";
 import { Filter, Toolbar, useDesk } from "./service-actions";
 import { CaseAction, NewCase, SaleSnapshot, type ServiceReceipt } from "./ServiceForms";
 import { ActionDialog } from "./WorkControls";
+import { CopyValue } from "./CopyValue";
 
 function stage(row: Ticket) {
   if (row.progress !== "resolved") return progressLabels[row.progress];
@@ -33,25 +34,25 @@ function TicketInfo({ item, stock, open }: { item: TicketDetail; stock: boolean;
   const counterpart = stock ? "service" : "serviceStock";
   const repairPending = item.status === "processing" && item.resolutionType === "repair";
   const eventList = <>{item.events.map(event => <div key={event.id} className="trade-line">
-    <span>{event.action} · {event.sn}<small>{event.note}</small></span>
+    <span>{event.action} · <CopyValue label="SN" value={event.sn} /><small>{event.note}</small></span>
     <span>{event.actor}<small>{event.time}</small></span>
   </div>)}</>;
   return <>
     <div className="svc-brief"><strong>{stage(item)}{item.overdue && " · 签收已满 24 小时"}</strong>
       <span>{[item.customerName, item.customerPhone, item.issueType].filter(Boolean).join(" · ")}</span></div>
-    <div className="svc-route"><span>客户原机</span><strong>{item.product} · {item.sn}</strong>
+    <div className="svc-route"><span>客户原机</span><strong>{item.product} · <CopyValue label="原机 SN" value={item.sn} /></strong>
       <span>{item.warehouseName}{stored && " · 售后暂存"}</span></div>
-    {exchange && <div className="svc-route"><span>替换机</span><strong>{item.replacementSn || item.reservedReplacementSn || "暂无预留"}</strong>
-      <span>{item.shippedReplacementTrackingNo ? `已寄出 · ${item.shippedReplacementTrackingNo}` : item.reservedReplacementId && "已预留"}</span></div>}
+    {exchange && <div className="svc-route"><span>替换机</span><strong><CopyValue label="替换机 SN" value={item.replacementSn || item.reservedReplacementSn} fallback="暂无预留" /></strong>
+      <span>{item.shippedReplacementTrackingNo ? <>已寄出 · <CopyValue label="寄出运单" value={item.shippedReplacementTrackingNo} /></> : item.reservedReplacementId && "已预留"}</span></div>}
     {item.issueDescription && <p className="desk-note">问题描述　{item.issueDescription}</p>}
     {item.actions.length > 0 && <div className="desk-actions svc-buttons">
       {item.actions.map((action, index) => <button type="button" key={action} className={index ? "desk-secondary" : "button button-primary work-action"}
         onClick={() => open(action)}>{actionName(item, action)}</button>)}
     </div>}
     {!item.actions.length && !["resolved", "cancelled"].includes(item.progress) && <p className="stock-warning" role="alert">原机信息或暂存状态有变化，请核对设备履历。</p>}
-    {item.receiptNo && <p className="svc-result">退货入库凭证　{item.receiptNo} · 退款 {money(item.refundAmount)}</p>}
+    {item.receiptNo && <p className="svc-result">退货入库凭证　<CopyValue label="退货入库凭证" value={item.receiptNo} /> · 退款 {money(item.refundAmount)}</p>}
     <dl className="svc-summary">
-      <div><dt>寄回运单</dt><dd>{item.returnTrackingNo || "—"}</dd></div>
+      <div><dt>寄回运单</dt><dd><CopyValue label="寄回运单" value={item.returnTrackingNo} fallback="—" /></dd></div>
       <div><dt>登记时间 / 经手人</dt><dd>{item.createdAt}<br />{item.createdByName}</dd></div>
       <div><dt>签收时间 / 签收人</dt><dd>{item.receivedAt || "—"}<br />{item.receivedByName}</dd></div>
       <div><dt>机器状况</dt><dd>{[item.receivedCondition, item.receivedNote].filter(Boolean).join(" · ") || "—"}</dd></div>
@@ -84,7 +85,7 @@ function CaseDetail({ id, stock, direct, close, saved, message }: {
   usePageChanges(!!editing);
   if (editing) return <CaseAction {...editing} close={() => edit(null)} saved={result => { edit(null); saved(result); }} />;
   if (editing === undefined && data && direct && data.actions[0] === direct) edit({ item: data, action: data.actions[0] });
-  return <ActionDialog wide title={data ? `${data.afterSaleNo} · ${serviceTypes[data.resolutionType]}` : "售后单详情"} onClose={close}>
+  return <ActionDialog wide title={data ? `${data.afterSaleNo} · ${serviceTypes[data.resolutionType]}` : "售后单详情"} copyNumber={data?.afterSaleNo} onClose={close}>
     {message && <p className="svc-result" role="status">{message}</p>}
     {data ? <TicketInfo item={data} stock={stock} open={action => edit({ item: data, action })} /> : <RequestState error={error} retry={retry} />}
   </ActionDialog>;
@@ -144,8 +145,9 @@ export function AfterSalesDesk({ stock }: { stock: boolean }) {
         <thead><tr><th>原机 / SN</th><th className="svc-extra">售后单 / 寄回运单</th><th className="svc-extra">{stock ? "暂存仓库" : "客户 / 售后原因"}</th>
           <th className="svc-extra">签收时间</th><th>类型 / 进度</th><th>操作</th></tr></thead>
         <tbody>{data.items.map(item => <tr key={item.id} data-selected={selected === item.id}>
-          <td><IntentLink className="desk-item" scroll={false} href={href(item.id)}>{item.product}<small>{item.sn}</small></IntentLink><small className="svc-compact">{item.afterSaleNo}</small></td>
-          <td className="svc-extra">{item.afterSaleNo}<small>{item.returnTrackingNo || "—"}</small></td>
+          <td><IntentLink className="desk-item" scroll={false} href={href(item.id)}>{item.product}</IntentLink>
+            <small><CopyValue label="SN" value={item.sn} /></small><small className="svc-compact"><CopyValue label="售后单号" value={item.afterSaleNo} /></small></td>
+          <td className="svc-extra"><CopyValue label="售后单号" value={item.afterSaleNo} /><small><CopyValue label="寄回运单" value={item.returnTrackingNo} fallback="—" /></small></td>
           <td className="svc-extra">{stock ? item.warehouseName : item.customerName || item.saleChannel || "—"}<small>{stock ? item.receivedCondition || "待核验" : item.issueType}</small></td>
           <td className="svc-extra svc-date">{item.receivedAt.split(" ")[0] || (item.status === "created" ? "待签收" : "—")}<small className={item.overdue ? "svc-attention" : undefined}>{item.overdue ? "签收已满 24 小时" : item.receivedAt.split(" ")[1]}</small></td>
           <td>{serviceTypes[item.resolutionType]}<small>{stage(item)}</small>{item.overdue && <small className="svc-compact svc-attention">签收已满 24 小时</small>}</td>

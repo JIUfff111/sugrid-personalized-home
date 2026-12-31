@@ -9,6 +9,7 @@ import { useWorkPages } from "../original-home/WorkPages";
 import { detailAddress } from "../original-home/work-pages";
 import { inventoryChanged, useWorkspaceData } from "../original-home/use-workspace-data";
 import { ActionDialog } from "./WorkControls";
+import { CopyValue, DeviceNumbers } from "./CopyValue";
 import { ListSearch } from "./ListTools";
 import { money } from "./sale-entry";
 import { useOperation } from "./use-operation";
@@ -61,7 +62,7 @@ export function SaleDetail({ id, close, back }: { id: string; close: () => void;
   const soldSerials = new Map(order.items.map(item => [item.inventoryId, item.sn]));
   const cancelled = order.status === "cancelled";
   const reversible = !cancelled && !cancelBlocked;
-  return <ActionDialog wide title={`销售单 ${order.recordNo}`} onClose={close} footer={<>
+  return <ActionDialog wide title={`销售单 ${order.recordNo}`} copyNumber={order.recordNo} onClose={close} footer={<>
     {back && <button className="desk-secondary" onClick={back}>返回出库历史</button>}
     {back && reversible && <button className="desk-secondary" onClick={() => setCancelling(order)}>撤销销售</button>}
     {!back && reversible && <IntentLink className="desk-secondary" href={entryHref("sale", { history: order.id })}>在出库历史中办理撤销</IntentLink>}
@@ -69,8 +70,8 @@ export function SaleDetail({ id, close, back }: { id: string; close: () => void;
   </>}>
     <dl className="trade-summary">
       <div><dt>销售渠道</dt><dd>{order.saleChannel}</dd></div>
-      <div><dt>销售订单号</dt><dd>{order.saleOrderNo || "—"}</dd></div>
-      <div><dt>运单号 / 交付</dt><dd>{order.trackingNo || "—"}</dd></div>
+      <div><dt>销售订单号</dt><dd><CopyValue label="销售订单号" value={order.saleOrderNo} fallback="—" /></dd></div>
+      <div><dt>运单号 / 交付</dt><dd><CopyValue label="运单号" value={order.trackingNo} fallback="—" /></dd></div>
       <div><dt>成交金额</dt><dd>{money(order.amount)}</dd></div>
       <div><dt>出库成本</dt><dd>{money(order.cost)}</dd></div>
       <div><dt>出库毛利</dt><dd>{money(order.profit)}</dd></div>
@@ -81,7 +82,7 @@ export function SaleDetail({ id, close, back }: { id: string; close: () => void;
     {order.transactionType === "rental_buyout" && <p className="desk-note">租赁买断　{order.buyoutBuyerName} {order.buyoutSource}</p>}
     {!cancelled && cancelBlocked && <p className="desk-note">{cancelBlocked}</p>}
     {order.items.map(item => <div className="trade-line sale-detail-line" key={item.id}>
-      <span>{item.product}<small>{[item.itemNumber, item.sn, item.warehouseName].filter(Boolean).join(" · ")}</small>
+      <span>{item.product}<small><DeviceNumbers code={item.itemNumber} sn={item.sn} />{item.warehouseName && ` · ${item.warehouseName}`}</small>
         {item.assetChange && <small>原配置　{item.assetChange.before.ram} · {item.assetChange.before.storage}</small>}
         <small>{item.assetChange && "出库配置　"}{item.config}</small>
         {item.remark && <small>设备备注　{item.remark}</small>}
@@ -94,12 +95,14 @@ export function SaleDetail({ id, close, back }: { id: string; close: () => void;
     </div>)}
     {!!afterSales.length && <h3 className="trade-scope">关联售后</h3>}
     {afterSales.map(record => <div className="trade-line" key={record.id}>
-      <span><IntentLink className="profile-link" href={entryHref("service", { recordId: record.id })}>{record.afterSaleNo}</IntentLink><small>{record.sn}{record.replacementSn && ` → ${record.replacementSn}`}</small></span>
+      <span><IntentLink className="profile-link" href={entryHref("service", { recordId: record.id })}>{record.afterSaleNo}</IntentLink>
+        <CopyValue iconOnly label="售后单号" value={record.afterSaleNo} />
+        <small><CopyValue label="SN" value={record.sn} />{record.replacementSn && <> → <CopyValue label="替换机 SN" value={record.replacementSn} /></>}</small></span>
       <span>{resolution[record.resolutionType] || record.resolutionType} · {progress[record.status] || record.status}</span>
     </div>)}
     {!!movements.length && <h3 className="trade-scope">设备流转</h3>}
     {movements.map(row => <div className="trade-line sale-detail-line" key={row.id}>
-      <span>{movementLabel(row.movementType)} · {row.sn || soldSerials.get(row.inventoryId)}<small>{[row.fromWarehouseName, row.toWarehouseName].filter(Boolean).join(" → ")}</small>
+      <span>{movementLabel(row.movementType)} · <CopyValue label="SN" value={row.sn || soldSerials.get(row.inventoryId)} /><small>{[row.fromWarehouseName, row.toWarehouseName].filter(Boolean).join(" → ")}</small>
         {row.note && <small>{row.note}</small>}</span>
       <span>{row.createdAt}<small>{row.actorName}</small></span>
     </div>)}

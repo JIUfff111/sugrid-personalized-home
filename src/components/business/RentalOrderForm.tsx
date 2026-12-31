@@ -5,6 +5,7 @@ import { billingLabels, cents, duration, paymentLabels, type BillingUnit } from 
 import type { SaleDesk, SaleDevice } from "@/modules/sales/types";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { beijingDate, validDate } from "./business-time";
+import { CopyValue } from "./CopyValue";
 import { DateField } from "./DateField";
 import { IdChoice, RequestState } from "./InventoryRequest";
 import { field, OperationReview } from "./OperationReview";
@@ -134,7 +135,7 @@ function Editor({ order, catalog, edit, machine, saved, close }: Props & { catal
         <span>押金 {money(deposit / 100)}{unit !== "fixed" && ` · ${units} ${unit === "day" ? "天" : "个月"}`}</span></div>}
     </>} beforeForm={!edit && <StockPicker scope={stock} warehouses={catalog.warehouses} selected={rows.map(row => row.item.id)} add={add}
       onPending={delta => setPending(value => value + delta)} />} review={data => <>
-      {!edit && rows.map(({ item, price, deposit }) => <div key={item.id} className="trade-line"><span>{item.product}<small>{item.sn} · {item.warehouseName}</small></span>
+      {!edit && rows.map(({ item, price, deposit }) => <div key={item.id} className="trade-line"><span>{item.product}<small><CopyValue label="SN" value={item.sn} /> · {item.warehouseName}</small></span>
         <span>租金 {money((cents(price) || 0) * factor / 100)}<small>押金 {money(Number(deposit))}</small></span></div>)}
       <dl className="desk-summary">{Array.from(data).map(([label, value]) => label !== "handlerId" && !!value && <div key={label}><dt>{label}</dt><dd>{String(value)}</dd></div>)}</dl>
     </>}>
@@ -152,7 +153,7 @@ function Editor({ order, catalog, edit, machine, saved, close }: Props & { catal
         {rows.length > 1 && <button className="svc-link" type="button" onClick={() => setRows(rows.map(row => ({ ...row, price: rows[0].price, deposit: rows[0].deposit })))}>
           沿用首台租金与押金</button>}
         {rows.map(({ item, price, deposit }) => <div key={item.id} className="desk-fields svc-costs">
-          <strong>{item.product}<small>{item.sn} · {item.warehouseName}</small></strong>
+          <strong>{item.product}<small><CopyValue label="SN" value={item.sn} /> · {item.warehouseName}</small></strong>
           <label>{unitPrice[unit]}（元）<input aria-label={`${item.sn} 租金`} inputMode="decimal" value={price} placeholder="0.00"
             onChange={event => patch(item.id, { price: event.target.value })} /></label>
           <label>押金（元）<input aria-label={`${item.sn} 押金`} inputMode="decimal" value={deposit} placeholder="0.00"

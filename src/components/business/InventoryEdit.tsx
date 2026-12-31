@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EditFields, EditReceipt, InventoryEditData } from "@/modules/inventory/action-types";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { ActionDialog, Choice } from "./WorkControls";
+import { DeviceNumbers } from "./CopyValue";
 import { RequestState, Submit, useInventoryWrite, WriteError } from "./InventoryRequest";
 import {
   assetKeys, displayValue, editChanges, editIssue, editKeys, editLabels, editPayload, type EditDraft, type EditKey,
@@ -50,7 +51,8 @@ export function InventoryEdit({ id, mode, close, done }: { id: string; mode: key
   }
   const { fields, history, canEdit, canChangeAsset, assetBlockedReason, lockedFields } = snapshot;
   const subject = <div className="desk-caption"><strong>{fields.brand} {fields.model}</strong>
-    <small>{[fields.itemNumber, fields.sn, fields.ram, fields.storage].filter(Boolean).join(" · ")}</small></div>;
+    <small><DeviceNumbers code={fields.itemNumber} sn={fields.sn} /></small>
+    <small>{[fields.ram, fields.storage].filter(Boolean).join(" · ")}</small></div>;
   if (mode === "history") return <ActionDialog title={title} onClose={close} wide>{subject}
     {!history.length && <p className="desk-note">暂无资料修改记录</p>}
     {history.map(row => <section className="inventory-history" key={row.id}>

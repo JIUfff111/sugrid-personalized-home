@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DeviceNumbers } from "./CopyValue";
 import type { StatusDefinition, StatusMachine, StatusPreview, StatusReceipt } from "@/modules/inventory/action-types";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { DateField } from "./DateField";
@@ -96,7 +97,7 @@ function rights(row: Pick<StatusMachine, "businessCapabilities">) {
 
 function MachineSummary({ rows }: { rows: StatusMachine[] }) {
   return <div className="inventory-machine-list">{rows.map(row => <div key={row.id} className="stock-selection-line">
-    <span>{row.model}<small>{[row.itemNumber, row.sn].filter(Boolean).join(" · ")}</small></span>
+    <span>{row.model}<small><DeviceNumbers code={row.itemNumber} sn={row.sn} /></small></span>
     <span>{[row.warehouseName, places[row.destination], row.customStatusName].filter(Boolean).join(" · ")}
       <small>{[row.location, row.responsiblePerson, rights(row)].filter(Boolean).join(" · ")}</small></span>
   </div>)}</div>;

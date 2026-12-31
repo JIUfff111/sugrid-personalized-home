@@ -72,13 +72,11 @@ export function clampWidth(width: number) {
   return Math.max(minWidth, Math.min(maxWidth, Math.round(width)));
 }
 
-export function restoreColumns(saved: unknown, showCost: boolean): StockTableSettings {
-  const defaults = defaultSettings.columns.filter(column => showCost || column.key !== "purchasePrice");
-  const fallback = { ...defaultSettings, columns: defaults };
-  if (!saved || typeof saved !== "object" || !("columns" in saved) || !Array.isArray(saved.columns)) return fallback;
+export function restoreColumns(saved: unknown, { viewer = false } = {}): StockTableSettings {
+  if (!saved || typeof saved !== "object" || !("columns" in saved) || !Array.isArray(saved.columns)) return defaultSettings;
   const density = "density" in saved && (saved.density === "compact" || saved.density === "comfortable")
     ? saved.density : "normal";
-  const remaining = new Map(defaults.map(column => [column.key, column]));
+  const remaining = new Map(defaultSettings.columns.map(column => [column.key, column]));
   const columns: StockColumn[] = [];
   let pins = 0;
   for (const value of saved.columns) {
@@ -91,8 +89,16 @@ export function restoreColumns(saved: unknown, showCost: boolean): StockTableSet
     const width = Number.isFinite(value.width) ? clampWidth(value.width) : base.width;
     columns.push({ key: base.key, visible, width, freeze });
   }
+  if (!columns.some(column => column.visible)) return defaultSettings;
+  // Earlier viewer layouts omitted the price field entirely. An explicit hidden field is a user choice.
+  const price = remaining.get("purchasePrice");
+  if (viewer && price) {
+    const inbound = columns.findIndex(column => column.key === "inbound");
+    columns.splice(inbound < 0 ? columns.length : inbound, 0, price);
+    remaining.delete("purchasePrice");
+  }
   for (const column of remaining.values()) columns.push({ ...column, visible: false });
-  return columns.some(column => column.visible) ? { density, columns } : fallback;
+  return { density, columns };
 }
 
 export function visibleColumns(columns: StockColumn[]) {

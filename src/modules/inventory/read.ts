@@ -14,7 +14,7 @@ type Item = {
   storage: string; screen: string; touchScreen: string; color: string; remarks: string; skuNote: string;
   place: Destination; customStatusId: string; customStatusName: string; reservation: string;
   rentalId?: string; serviceId?: string; reservationType: "after_sale" | "transfer" | "";
-  cost?: number; firstDate: string; firstWarehouse: string; supplier: string; purchaseNo: string; purchaseOrderId?: string; dueDate: string;
+  cost: number; firstDate: string; firstWarehouse: string; supplier: string; purchaseNo: string; purchaseOrderId?: string; dueDate: string;
   unlocked: number; sales: number; rentals: number; transfers: number; supplierReturns: number; paused: number;
 };
 
@@ -30,7 +30,7 @@ function machines(scope: Scope, role: SessionUser["role"]) {
       COALESCE(i.remark, '') AS remarks, COALESCE(i.skuRemark, '') AS skuNote,
       COALESCE(date(i.inboundDate), '') AS firstDate, COALESCE(origin.name, '') AS firstWarehouse,
       i.supplierName AS supplier, COALESCE(po.purchaseNo, '') AS purchaseNo, i.saleOrderNo,
-      ${role !== "viewer" ? "i.purchasePrice AS cost," : ""}
+      i.purchasePrice AS cost,
       ${role === "admin" ? "CASE WHEN po.deleted = 0 THEN po.id END AS purchaseOrderId," : ""}
       ${role === "admin" ? `i.rentalRecordId AS rentalId, COALESCE(a.id, CASE WHEN i.status='after_sale' THEN (
         SELECT t.id FROM after_sale_records t LEFT JOIN after_sale_stock s ON s.afterSaleId=t.id
@@ -79,7 +79,7 @@ function present(row: Item, today: string, history: ReturnType<typeof recentEntr
     ...(row.rentalId && row.status === "renting" ? { rentalId: row.rentalId } : {}),
     ...(row.serviceId ? { serviceId: row.serviceId } : {}),
     ...(row.purchaseOrderId ? { purchaseOrderId: row.purchaseOrderId } : {}),
-    ...(row.cost === undefined ? {} : { cost: row.cost }),
+    cost: row.cost,
   };
 }
 
@@ -97,12 +97,11 @@ function inventoryFilters(scope: Scope) {
   return { models, customStatuses };
 }
 
-function overview(scope: Scope, selected: string | null, showCost: boolean) {
-  type Group = { warehouseId: string; place: Destination; count: number; cents?: number };
+function overview(scope: Scope, selected: string | null) {
+  type Group = { warehouseId: string; place: Destination; count: number; cents: number };
   const groups = db.prepare<string[], Group>(`
     WITH ${positions}
-    SELECT i.warehouseId, i.place, COUNT(*) AS count
-      ${showCost ? ", SUM(ROUND(i.purchasePrice * 100)) AS cents" : ""}
+    SELECT i.warehouseId, i.place, COUNT(*) AS count, SUM(ROUND(i.purchasePrice * 100)) AS cents
     FROM positions i WHERE ${scope.sql} GROUP BY i.warehouseId, i.place
   `).all(...scope.params);
   const places: Record<string, number> = { all: 0 };
@@ -121,14 +120,13 @@ function overview(scope: Scope, selected: string | null, showCost: boolean) {
   }
   return {
     warehouseStock, allWarehouseStock,
-    stats: { places, inStock: places.current_stock, ...(showCost ? { inStockCost: cents / 100 } : {}) },
+    stats: { places, inStock: places.current_stock, inStockCost: cents / 100 },
   };
 }
 
 export function readInventory(user: SessionUser, params: URLSearchParams, now = new Date()) {
   assertInventoryView(user);
-  const canViewAmount = user.role !== "viewer";
-  const query = inventoryQuery(params, canViewAmount);
+  const query = inventoryQuery(params);
   const warehouse = params.get("warehouseId");
   return db.transaction(() => {
     const all = warehouseScope(user, null, "i");
@@ -136,11 +134,11 @@ export function readInventory(user: SessionUser, params: URLSearchParams, now = 
     const rows = machines(selected, user.role);
     // Run potentially expensive filters once. Rank only identifiers and totals,
     // then project the selected page, including when a stale page was requested.
-    type Hit = { id: string; total: number; cents?: number };
+    type Hit = { id: string; total: number; cents: number };
     const hits = db.prepare<(string | number)[], Hit>(`
       ${rows}, ranked AS (
-        SELECT id, ROW_NUMBER() OVER (ORDER BY ${query.order}) AS position, COUNT(*) OVER () AS total
-          ${canViewAmount ? ", SUM(ROUND(cost * 100)) OVER () AS cents" : ""}
+        SELECT id, ROW_NUMBER() OVER (ORDER BY ${query.order}) AS position, COUNT(*) OVER () AS total,
+          SUM(ROUND(cost * 100)) OVER () AS cents
         FROM machines ${query.clause}
       )
       SELECT * FROM ranked
@@ -157,8 +155,8 @@ export function readInventory(user: SessionUser, params: URLSearchParams, now = 
     return {
       items: records.map(row => present(row, today, history)), total, totalPages, page, pageSize: query.pageSize,
       events: params.get("inventoryId")?.trim() && records.length === 1 ? deviceEvents(user, records[0].id) : [],
-      canViewAmount, ...(canViewAmount ? { matchedCost: (hits[0]?.cents ?? 0) / 100 } : {}),
-      filters: inventoryFilters(all), ...overview(all, warehouse, canViewAmount),
+      canViewAmount: true, matchedCost: (hits[0]?.cents ?? 0) / 100,
+      filters: inventoryFilters(all), ...overview(all, warehouse),
     };
   })();
 }
@@ -169,7 +167,7 @@ export function* reportRows(user: SessionUser, params: URLSearchParams, today: s
   assertInventoryView(user);
   if (user.role === "viewer") throw new AuthError("FORBIDDEN", "只读账号无法分析或导出库存");
   const scope = warehouseScope(user, params.get("warehouseId"), "i");
-  const query = inventoryQuery(params, true);
+  const query = inventoryQuery(params);
   type ReportItem = Item & { cents: number };
   const source = db.prepare<string[], ReportItem>(`${machines(scope, user.role)}
     SELECT *, ROUND(cost * 100) AS cents FROM machines ${query.clause} ORDER BY ${query.order}`);

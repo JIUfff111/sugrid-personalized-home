@@ -6,6 +6,7 @@ import { IntentLink } from "../original-home/IntentLink";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { ListPages, ListSearch } from "./ListTools";
 import { ActionDialog } from "./WorkControls";
+import { CopyValue, DeviceNumbers } from "./CopyValue";
 import { IdChoice, RequestState, Submit, useInventoryWrite, usePreview, WriteError } from "./InventoryRequest";
 import { sameDevices, transferIssue, transferReceiptAddress } from "./inventory-operations";
 
@@ -23,7 +24,7 @@ function TransferReview({ data, target, note }: { data: TransferPreview; target:
       </div>
       <ul className="transfer-units">{batch.inventoryIds.map(id => {
         const item = machines.get(id)!;
-        return <li key={id}><span>{item.brand} {item.model}<small>{item.itemNumber}</small></span><span>{item.sn}</span></li>;
+        return <li key={id}><span>{item.brand} {item.model}<small><CopyValue label="设备编号" value={item.itemNumber} /></small></span><span><CopyValue label="SN" value={item.sn} /></span></li>;
       })}</ul>
     </section>)}
   </>;
@@ -117,7 +118,7 @@ export function NewTransfer({ initial, close, done, onOpenReceipt }: {
       </div>
       {issue && <p role="alert" className="transfer-warning">{issue}</p>}
       <div className="inventory-machine-list">{data.items.map(row => <div className="transfer-item" key={row.id}>
-        <span>{row.model || "不可用设备"}<small>{[row.itemNumber, row.sn].filter(Boolean).join(" · ") || row.id}</small></span>
+        <span>{row.model || "不可用设备"}<small>{row.sn || row.itemNumber ? <DeviceNumbers code={row.itemNumber} sn={row.sn} /> : row.id}</small></span>
         <span>{row.sourceWarehouseName}{row.reason && <small className="transfer-warning">{row.reason}</small>}</span>
         <button aria-label={`移除 ${row.sn || row.id}`} onClick={() => remove([row.id])}><X size={15} />移除</button>
       </div>)}</div>

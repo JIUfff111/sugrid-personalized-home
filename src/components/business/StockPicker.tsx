@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ClipboardList, Laptop, Plus, ScanLine, Smart
 import { requestData } from "@/lib/workspace-api";
 import type { SaleDesk, SaleDevice } from "@/modules/sales/types";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
+import { DeviceNumbers } from "./CopyValue";
 import { ListSearch } from "./ListTools";
 import { ActionDialog, Choice } from "./WorkControls";
 import { money, saleLookup, saleSelection, warehouseChoices } from "./sale-entry";
@@ -113,7 +114,7 @@ function Batch({ value, selected, add, close, remember, scope }: PickerProps & {
     {selection && <>
       <h3 className="trade-scope" aria-live="polite">可加入 {count} 台 · 重复 {selection.duplicates} 项 · 待纠正 {selection.rejected.length} 项</h3>
       {selection.rejected.map(({ value, reason }, index) => <p className="sale-warning" key={index}>{value} · {reason}</p>)}
-      {selection.items.map(item => <div className="trade-line" key={item.id}><span>{item.product}<small>{item.sn} · {item.itemNumber}</small></span>{item.warehouseName}</div>)}
+      {selection.items.map(item => <div className="trade-line" key={item.id}><span>{item.product}<small><DeviceNumbers sn={item.sn} code={item.itemNumber} /></small></span>{item.warehouseName}</div>)}
     </>}
   </ActionDialog>;
 }

@@ -3,6 +3,7 @@ import type { RentalList } from "@/modules/rentals/read";
 import { dueLabels, rentalLabels, rentLabels } from "@/modules/rentals/terms";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
+import { CopyValue } from "./CopyValue";
 import { usePageRoute } from "../original-home/page-route";
 import { inventoryChanged, useWorkspaceData } from "../original-home/use-workspace-data";
 import { usePageChanges, useWorkPages } from "../original-home/WorkPages";
@@ -28,18 +29,20 @@ function progress(row: Row) {
 function RentalRow({ row, single, desk }: { row: Row; single: boolean; desk: ReturnType<typeof useDesk> }) {
   const { machine, settlement } = row;
   const due = single ? machine.due : row.due;
-  const client = <>{row.customerName}<small>{row.rentalNo}</small></>;
-  const unit = <>{machine.model}<small>{single || row.totalCount === 1 ? machine.sn : `匹配 ${row.matchedCount} / ${row.totalCount} 台`}</small></>;
+  const number = <CopyValue label="租赁单号" value={row.rentalNo} />;
+  const serial = <CopyValue label="SN" value={machine.sn} />;
   const end = single ? machine.endDate : row.nearestDueDate || row.agreedDueTo;
   const billing = !single && (settlement.status === "ended" || settlement.collectionOverdue || !!desk.params.get("settlement"));
   const state = settlement.status === "completed" ? "订单完结" : settlement.collectionOverdue ? "收款逾期"
     : settlement.status === "ended" && settlement.rentStatus === "paid" ? "押金待处理" : rentLabels[settlement.rentStatus];
   const href = (panel: string) => desk.href(row.orderKey, { rentalId: single ? machine.id : "", panel });
   return <tr data-selected={single ? desk.params.get("rentalId") === machine.id : desk.selected === row.orderKey}>
-    <td><IntentLink scroll={false} className="desk-item" href={href("devices")}>{single ? unit : client}</IntentLink>
-      <small className="svc-compact">{single ? row.customerName : row.totalCount === 1 ? machine.sn : `共 ${row.totalCount} 台`}<time>{end}</time></small>
+    <td><IntentLink scroll={false} className="desk-item" href={href("devices")}>{single ? machine.model : row.customerName}</IntentLink>
+      <small>{single ? serial : number}</small>
+      <small className="svc-compact">{single ? row.customerName : row.totalCount === 1 ? serial : `共 ${row.totalCount} 台`}<time>{end}</time></small>
       {!single && !!settlement.outstandingAmount && <small className="svc-compact">待收 {money(settlement.outstandingAmount)}</small>}</td>
-    <td className="svc-extra">{single ? client : unit}</td>
+    <td className="svc-extra">{single ? row.customerName : machine.model}
+      <small>{single ? number : row.totalCount === 1 ? serial : `匹配 ${row.matchedCount} / ${row.totalCount} 台`}</small></td>
     <td className="svc-extra svc-date">{end}<small>{single ? machine.startDate : row.startDate}</small></td>
     <td className="svc-extra">{money(single ? machine.amount : settlement.dueAmount)}
       <small>{single ? `押金 ${money(machine.deposit)}` : settlement.refundDueAmount ? `待退 ${money(settlement.refundDueAmount)}`

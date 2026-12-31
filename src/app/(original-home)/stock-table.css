@@ -14,6 +14,9 @@
 .ledger-window, .ledger-table, .ledger-table :is(col, th, td, tr) { transition-property: none; }
 /* Keep ordinary lists in the page scroll. Wider custom layouts scroll under their own header. */
 @media (min-width: 741px) {
+  .ledger-table td:is([data-column=sn],[data-column=serial],[data-column=itemNumber]) {
+    padding-right: calc(var(--cell-inset) - 4px);
+  }
   .ledger-window[data-overflow=true] {
     max-height: max(240px, 100dvh - var(--header-offset) - 20px);
     overflow: auto;
@@ -229,6 +232,7 @@
     align-items: start;
     background-color: var(--row-surface, var(--surface));
   }
+  .ledger-table tbody tr:not(:has(.ledger-select)) { padding-left: 12px; }
   .ledger-table tbody tr[data-checked=true] { box-shadow: inset 3px 0 var(--action-to); }
   .ledger-table tbody tr[data-checked=true] .ledger-select { box-shadow: none; }
   .ledger-table tbody tr td {

@@ -112,7 +112,7 @@ test("later corrections prevent an undo even if the status ledger is still the l
   assert.equal((await status(undo(changed, "revert"))).items[0].currentStatusRecordId, registered.expectedRecordIds.a);
 });
 
-test("corrections use expected SN, preserve purchase identity, restrict reserved fields and redact viewer history", async t => {
+test("corrections use expected SN, preserve purchase identity and expose price history to read-only viewers", async t => {
   const { request, db } = fixture(t);
   const edit = (id, user = "admin", expected = 200) => request(`inventory/edit?inventoryId=${id}`, "GET", undefined, expected, user);
   const save = (body, expected = 200, user = "admin") => request("inventory/edit", "POST", body, expected, user);
@@ -137,7 +137,12 @@ test("corrections use expected SN, preserve purchase identity, restrict reserved
   assert.equal(after.fields.purchasePrice, 3456.78);
   assert.deepEqual(db.prepare("SELECT sn,itemNumber,purchasePrice FROM purchase_items WHERE id='a'").get(),
     { sn: "SN-a", itemNumber: "NEW-1", purchasePrice: 3200 });
-  assert.doesNotMatch(JSON.stringify(await edit("a", "viewer")), /purchasePrice|3456\.78|:3200/);
+  const viewer = await edit("a", "viewer");
+  assert.equal(viewer.canEdit, false);
+  assert.equal(viewer.canChangeAsset, false);
+  assert.equal(viewer.fields.purchasePrice, 3456.78);
+  assert.equal(viewer.history[0].beforeData.purchasePrice, 3200);
+  assert.equal(viewer.history[0].afterData.purchasePrice, 3456.78);
   db.exec("DELETE FROM user_warehouses WHERE userId='manager'");
   await save(payload, 403, "manager");
   const reserved = await edit("reserved");

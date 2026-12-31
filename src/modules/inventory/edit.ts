@@ -16,12 +16,12 @@ function lookup(user: SessionUser, id: string) {
   return entry;
 }
 
-function fieldsFor({ row }: Inspection, showCost: boolean): EditFields {
+function fieldsFor({ row }: Inspection): EditFields {
   return {
     sn: row.sn, itemNumber: row.itemNumber ?? "", productType: row.productType, brand: row.brand, model: row.model,
     year: row.year, cpu: row.cpu, ram: row.ram, gpu: row.gpu ?? "", storage: row.storage, screen: row.screen,
     color: row.color ?? "", touchScreen: row.touchScreen == null ? null : !!row.touchScreen,
-    ...(showCost ? { purchasePrice: row.purchasePrice } : {}), remark: row.remark ?? "",
+    purchasePrice: row.purchasePrice, remark: row.remark ?? "",
   };
 }
 
@@ -35,11 +35,11 @@ function brands(user: SessionUser) {
   return [...new Set(rows.map(row => /^(redmi|红米)$/i.test(row.brand.trim()) ? "小米" : row.brand.trim()).filter(Boolean))];
 }
 
-function historyFields(raw: string, showCost: boolean): Partial<EditFields> {
+function historyFields(raw: string): Partial<EditFields> {
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return {}; }
   if (!object(value)) return {};
-  const visible = allFields.filter(key => (showCost || key !== "purchasePrice") && Object.hasOwn(value, key));
+  const visible = allFields.filter(key => Object.hasOwn(value, key));
   return Object.fromEntries(visible.map(key => [key, key === "touchScreen" && value[key] != null ? !!value[key] : value[key]]));
 }
 
@@ -55,16 +55,15 @@ function locked({ row }: Inspection) {
 export function readEdit(user: SessionUser, inventoryId: string): InventoryEditData {
   const entry = lookup(user, inventoryId);
   const canEdit = user.role !== "viewer" && (user.isSystemAccount || user.canEditInventory);
-  const showCost = user.role !== "viewer";
   const assetBlockedReason = assetBlock(user, entry);
   type Log = { id: string; actorName: string; createdAt: string; beforeData: string; afterData: string };
   const logs = db.prepare<[string], Log>(`SELECT l.id, COALESCE(NULLIF(u.realName,''),u.username,'') AS actorName,
       COALESCE(datetime(l.createdAt,'+8 hours'),l.createdAt) AS createdAt, l.beforeData, l.afterData
     FROM inventory_edit_logs l LEFT JOIN users u ON u.id=l.actorId WHERE l.inventoryId=? ORDER BY l.rowid DESC LIMIT 50`).all(inventoryId);
   return {
-    inventoryId, revision: entry.revision, fields: fieldsFor(entry, showCost), brands: canEdit ? brands(user) : [],
+    inventoryId, revision: entry.revision, fields: fieldsFor(entry), brands: canEdit ? brands(user) : [],
     canEdit, canChangeAsset: !assetBlockedReason, assetBlockedReason, lockedFields: canEdit ? locked(entry) : [],
-    history: logs.map(log => ({ ...log, beforeData: historyFields(log.beforeData, showCost), afterData: historyFields(log.afterData, showCost) })),
+    history: logs.map(log => ({ ...log, beforeData: historyFields(log.beforeData), afterData: historyFields(log.afterData) })),
   };
 }
 
@@ -110,7 +109,7 @@ function normalized(user: SessionUser, before: EditFields, changes: unknown) {
 function correct(user: SessionUser, entry: Inspection, body: Payload) {
   const { row } = entry;
   if (body.expectedSn !== row.sn) conflict("原 SN 已变化，请重新核对");
-  const before = fieldsFor(entry, true);
+  const before = fieldsFor(entry);
   const after = normalized(user, before, body.fields);
   if (locked(entry).some(field => before[field] !== after[field])) conflict("设备已被调拨或换货预留，无法更正机型、SN 或配置");
   if (allFields.every(field => before[field] === after[field])) return false;

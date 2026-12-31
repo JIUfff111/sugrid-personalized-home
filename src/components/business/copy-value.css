@@ -1,0 +1,52 @@
+button.copy-value {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: baseline;
+  border-radius: 4px;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+  line-height: inherit;
+  user-select: text;
+}
+.copy-value > svg { flex: none; color: var(--content-icon); }
+.copy-value > span:not(.sr-only) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.copy-value[data-icon-only] { vertical-align: middle; width: 26px; height: 26px; flex: none; justify-content: center; }
+.copy-value[data-icon-only]:hover { background: var(--content-hover); }
+.copy-value:is(:hover, :focus-visible, [data-copied=true]),
+.copy-value:is(:hover, :focus-visible, [data-copied=true]) > svg { color: var(--action-to); }
+button.copy-value:focus-visible { outline-offset: -1px; }
+/* Place the field above the link that otherwise covers the entire record. */
+.work-table .copy-value { z-index: 1; }
+@media (min-width: 741px) {
+  .ledger-table .copy-value { gap: 1px; }
+  .ledger-table .copy-value > svg { width: 12px; height: 12px; }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 741px) {
+  :is(.ledger-table,.work-table) tr:not(:hover,:focus-within) .copy-value:not([data-icon-only])[data-copied=false] > svg { opacity: 0; }
+}
+@media (hover: none), (max-width: 740px) {
+  button.copy-value { min-height: 28px; }
+  .copy-value[data-icon-only] { width: 32px; height: 32px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .copy-value > svg { transition: color 120ms ease, opacity 120ms ease; }
+}
+dialog.manual-copy {
+  margin: auto;
+  width: min(350px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--sheet-edge);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sheet-shadow);
+  background: var(--surface);
+  color: var(--content-text);
+  font-size: 14px;
+  white-space: normal;
+  text-align: left;
+}
+.manual-copy::backdrop { background: var(--sheet-backdrop); }
+.manual-copy input { display: block; margin: 14px 0; padding: 9px; background: var(--mist); width: 100%; border-radius: 8px; }
+.manual-copy button { float: right; }
