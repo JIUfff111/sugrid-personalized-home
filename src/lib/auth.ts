@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { publicUser } from "@/modules/auth/accounts";
-import { activeSession, SESSION_COOKIE, sessionUser } from "@/modules/auth/sessions";
+import { activeSession, refreshSession, SESSION_COOKIE, sessionUser } from "@/modules/auth/sessions";
 import { errorResponse } from "./api-helpers";
 import db from "./db";
 import type { WorkbookPermissions } from "./workbook-access";
@@ -71,11 +71,8 @@ export async function requireLogin() {
 
 // Re-read session and grants inside the transaction, after any asynchronous work.
 export function loginUser(login: Login, role?: UserRole) {
-  const active = db.prepare(`UPDATE sessions SET lastSeenAt = ? WHERE id = ? AND userId = ?
-    AND revokedAt IS NULL AND expiresAt > ?`);
-  const now = new Date().toISOString();
   const user = publicUser(login.userId);
-  if (user?.status !== "active" || !USER_ROLES.includes(user.role) || !active.run(now, login.id, login.userId, now).changes) {
+  if (user?.status !== "active" || !USER_ROLES.includes(user.role) || !refreshSession(login.id, login.userId)) {
     throw new AuthError("UNAUTHORIZED", "登录已失效，请重新登录");
   }
   if (role && role !== user.role) throw new AuthError("FORBIDDEN", "没有执行此操作的权限");

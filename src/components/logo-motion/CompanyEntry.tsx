@@ -81,7 +81,8 @@ function LoginForm({ onEnter }: { onEnter: () => void }) {
     }
   };
   return (
-    <form className="login-panel" onSubmit={submit} onInput={() => setError("")}>
+    <form id="workspace-login" className="login-panel" method="post" action="/api/auth/login"
+      autoComplete="on" onSubmit={submit} onInput={() => setError("")}>
       <div className="login-title">
         <span className="login-kicker">SUGRID</span>
         <h1>溯格库存工作台</h1>

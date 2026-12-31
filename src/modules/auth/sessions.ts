@@ -4,7 +4,11 @@ import { publicUser } from "./accounts";
 
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 export const testMode = process.env.INVENTORY_TEST_MODE === "1";
-export const SESSION_COOKIE = testMode ? "sugrid_workspace_qa_session" : "inventory_session";
+// Fixed across builds and restarts. An old tab can expire its own cookie without
+// overwriting a successful sign-in from another tab.
+const sessionGeneration = "v2";
+export const LEGACY_SESSION_COOKIE = testMode ? "sugrid_workspace_qa_session" : "inventory_session";
+export const SESSION_COOKIE = `${LEGACY_SESSION_COOKIE}_${sessionGeneration}`;
 
 export function sessionCookieOptions(request: Request) {
   const setting = process.env.SESSION_COOKIE_SECURE?.trim().toLowerCase();
@@ -38,7 +42,15 @@ export function recordLogin(userId: string | null, username: string, result: Sig
 }
 
 function tokenHash(token: string) {
-  return createHash("sha256").update(token).digest("hex");
+  // Renaming a cookie alone would let a client replay the previous token.
+  return `${sessionGeneration}:${createHash("sha256").update(token).digest("hex")}`;
+}
+
+export function pruneSessions(now = new Date().toISOString()) {
+  // Prior releases stored bare hex digests. Both workbook lease tables cascade
+  // on session deletion. A simultaneous new login always has a tagged digest.
+  db.prepare(`DELETE FROM sessions
+    WHERE expiresAt <= ? OR revokedAt IS NOT NULL OR instr(tokenHash, ':') = 0`).run(now);
 }
 
 export function createSession(userId: string, device: Device) {
@@ -46,7 +58,7 @@ export function createSession(userId: string, device: Device) {
   const now = new Date();
   const created = now.toISOString();
   const expiry = new Date(now.getTime() + SESSION_MAX_AGE * 1000).toISOString();
-  db.prepare("DELETE FROM sessions WHERE expiresAt <= ? OR revokedAt IS NOT NULL").run(created);
+  pruneSessions(created);
   db.prepare(`INSERT INTO sessions (id, userId, tokenHash, expiresAt, createdAt, lastSeenAt, browser, os)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(randomUUID(), userId, tokenHash(token), expiry, created, created, device.browser, device.os);
@@ -79,6 +91,13 @@ export function activeSession(token: string) {
   return db.prepare<[string, string], { id: string; userId: string }>(
     "SELECT id, userId FROM sessions WHERE tokenHash = ? AND revokedAt IS NULL AND expiresAt > ?",
   ).get(tokenHash(token), new Date().toISOString());
+}
+
+export function refreshSession(id: string, userId: string) {
+  const now = new Date().toISOString();
+  return db.prepare(`UPDATE sessions SET lastSeenAt = ? WHERE id = ? AND userId = ?
+    AND tokenHash GLOB ? AND revokedAt IS NULL AND expiresAt > ?`)
+    .run(now, id, userId, `${sessionGeneration}:*`, now).changes === 1;
 }
 
 export function revokeSession(token: string) {

@@ -78,7 +78,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (publicPage) return;
     const initial = !sessionKey ? window.setTimeout(check, 0) : undefined;
     const refresh = () => { if (document.visibilityState === "visible") void check(); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
     const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", restore);
     window.addEventListener("focus", refresh);
     window.addEventListener("account-updated", check);
     window.addEventListener("auth-session-invalid", check);
@@ -86,6 +89,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       pending.current?.abort();
       window.clearTimeout(initial);
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("account-updated", check);
       window.removeEventListener("auth-session-invalid", check);
