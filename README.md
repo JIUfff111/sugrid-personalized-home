@@ -69,7 +69,9 @@ npm start
 npm run package:windows -- $candidate $commit $digest $version .\build\sugrid-inventory-windows-x64.zip
 ```
 
-签包会逐文件核对内容，复核数据库范围、签名和验签公钥，再写出 ZIP 和整包摘要。使用对应管理器的更新器执行 `verify-package`，在隔离环境完成首装、升级、恢复和回滚。管理器与网站各自发布，旧仓的主分支工作流只接受旧仓构建记录。发布前须核对新版候选来源和管理器查询的发布仓库。
+签包会逐文件核对内容，复核数据库范围、签名和验签公钥，再写出 ZIP 和整包摘要。隔离测试更新器提供 `verify-package`，正式更新器在安装时验签。发布前在隔离环境完成首装、升级、恢复和回滚。
+
+从 `0.3.0` 起，`sugrid-personalized-home` 的同一源码提交对应 `manager-vX.Y.Z` 管理器和 `inventory-vX.Y.Z` 网站的独立发布记录。安装包名为 `SUGRID-Server-Manager-Setup.exe`，签名网站包名为 `sugrid-inventory-windows-x64.zip`。旧仓 `sugrid-inventory` 同步提供用于切换渠道的管理器安装包，两个渠道的安装包 SHA-256 必须一致。旧版用户先升级管理器，再通过新版管理器更新网站。
 
 ## 回退
 

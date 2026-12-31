@@ -576,13 +576,25 @@ fn read_dashboard() -> AppResult<IntegratedDashboard> {
     })
 }
 
+const RELEASE_REPOSITORY: &str = "JIUfff111/sugrid-personalized-home";
+
+fn matches_release_download(tag: &str, asset: &GithubAsset) -> bool {
+    asset.browser_download_url
+        == format!(
+            "https://github.com/{RELEASE_REPOSITORY}/releases/download/{tag}/{}",
+            asset.name
+        )
+}
+
 async fn releases() -> AppResult<Vec<GithubRelease>> {
     reqwest::Client::builder()
         .user_agent("SUGRID-Server-Manager")
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|error| error.to_string())?
-        .get("https://api.github.com/repos/JIUfff111/sugrid-inventory/releases?per_page=100")
+        .get(format!(
+            "https://api.github.com/repos/{RELEASE_REPOSITORY}/releases?per_page=100"
+        ))
         .send()
         .await
         .map_err(|error| format!("Cannot check GitHub releases: {error}"))?
@@ -619,10 +631,7 @@ async fn latest_manager_release() -> AppResult<(GithubRelease, GithubAsset)> {
         .find(|asset| asset.name == "SUGRID-Server-Manager-Setup.exe")
         .cloned()
         .ok_or("The latest GitHub release does not include SUGRID-Server-Manager-Setup.exe")?;
-    if !installer
-        .browser_download_url
-        .starts_with("https://github.com/JIUfff111/sugrid-inventory/releases/download/")
-    {
+    if !matches_release_download(&release.tag_name, &installer) {
         return Err(
             "The installer download URL is outside the configured GitHub repository.".into(),
         );
@@ -660,10 +669,7 @@ async fn latest_inventory_release() -> AppResult<(GithubRelease, GithubAsset)> {
         .find(|asset| asset.name == "sugrid-inventory-windows-x64.zip")
         .cloned()
         .ok_or("库存版本缺少 Windows x64 发布包。")?;
-    if !asset
-        .browser_download_url
-        .starts_with("https://github.com/JIUfff111/sugrid-inventory/releases/download/")
-    {
+    if !matches_release_download(&release.tag_name, &asset) {
         return Err("库存包下载地址不属于当前项目仓库。".into());
     }
     Ok((release, asset))
@@ -1549,6 +1555,31 @@ mod tests {
         assert!(parse_cache_filename(&format!("inventory-../../1.2.3-{digest}.zip")).is_none());
         assert!(parse_cache_filename(&format!("inventory-1.2.3-rc.1-{digest}.zip")).is_none());
         assert!(parse_cache_filename(&format!("manager-1.2.3-{digest}.zip")).is_none());
+    }
+
+    #[test]
+    fn downloads_belong_to_the_selected_workspace_release() {
+        for (tag, name) in [
+            ("manager-v0.3.0", "SUGRID-Server-Manager-Setup.exe"),
+            ("inventory-v0.3.0", "sugrid-inventory-windows-x64.zip"),
+        ] {
+            let url = format!(
+                "https://github.com/JIUfff111/sugrid-personalized-home/releases/download/{tag}/{name}"
+            );
+            let mut asset = GithubAsset {
+                name: name.into(),
+                browser_download_url: url.clone(),
+                size: 1024,
+                digest: None,
+            };
+            assert!(matches_release_download(tag, &asset));
+            assert!(!matches_release_download("manager-v0.2.1", &asset));
+            asset.browser_download_url =
+                url.replace("sugrid-personalized-home", "sugrid-inventory");
+            assert!(!matches_release_download(tag, &asset));
+            asset.browser_download_url = format!("{url}.other");
+            assert!(!matches_release_download(tag, &asset));
+        }
     }
 
     #[test]

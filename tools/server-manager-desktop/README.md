@@ -1,6 +1,6 @@
 # 溯格服务器管理器
 
-此目录独立构建 Windows 桌面程序、库存服务宿主和库存更新器。管理器使用 `manager-v` 发布线，库存网站使用 `inventory-v` 发布线。两者均从 `JIUfff111/sugrid-inventory` 查询发布记录。当前管理器开发版本为 `0.3.0-dev.1`。
+此目录独立构建 Windows 桌面程序、库存服务宿主和库存更新器。自 `0.3.0` 起，管理器从 `JIUfff111/sugrid-personalized-home` 查询 `manager-v` 和 `inventory-v` 两条发布线。旧版管理器通过 `JIUfff111/sugrid-inventory` 的同版安装包完成首次切换，再从新版渠道更新库存网站。
 
 ## 本地预览
 
@@ -52,4 +52,4 @@ cargo test --locked --features updater-qa,tauri/custom-protocol --manifest-path 
 cargo test --locked --lib --features updater-qa,tauri/custom-protocol --manifest-path src-tauri/Cargo.toml live_manager_reads -- --ignored
 ```
 
-Windows 验收使用全新目录、含交易数据的 V36 测试库和目标 V45 的测试签名网站包。覆盖首装、管理员登录、重复首装拦截、迁移与切换中断、取消、健康校验失败、跨版本备份恢复、运行及停服状态下的安装和注册失败。核对 17 张业务表的原字段、采购草稿、库存流水、完整性和外键。当前网站候选包支持的已有库版本范围为 36 至 45。正式发布还需使用发布签名和正式发行配置验收。
+Windows 验收使用全新目录、含交易数据的 V36 测试库和目标 V45 的签名网站包。覆盖首装、管理员登录、重复首装拦截、迁移与切换中断、取消、健康校验失败、跨版本备份恢复、运行及停服状态下的安装和注册失败。核对业务表的原字段、采购草稿、库存流水、完整性和外键。当前网站候选包支持的已有库版本范围为 36 至 45。正式发行文件须在独立 Windows 实例上分别验证全新安装和从旧版升级。

@@ -30,8 +30,8 @@ const previewOperation = {
 };
 
 const previewDashboard = {
-  managerVersion: "0.3.0-dev.1",
-  serviceHostVersion: "0.3.0-dev.1",
+  managerVersion: "0.3.0",
+  serviceHostVersion: "0.3.0",
   inventoryVersion: "新版候选",
   updaterAvailable: true,
   canManage: true,
@@ -136,11 +136,11 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
       break;
     case "integrated_check_update":
       result = {
-        currentVersion: "0.3.0-dev.1",
+        currentVersion: "0.3.0",
         latestVersion: null,
         updateAvailable: false,
         installerAvailable: false,
-        message: "当前展示新版管理器的开发版本。",
+        message: "当前展示管理器 0.3.0 的示例数据。",
       };
       break;
     default:
