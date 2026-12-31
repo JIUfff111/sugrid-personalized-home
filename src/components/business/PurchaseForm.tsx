@@ -315,7 +315,8 @@ function PurchaseEditor({ seed }: { seed: Seed }) {
   </div>;
   return <div className="purchase-form" ref={desk}
     onInputCapture={event => {
-      if ((event.target as HTMLElement).closest("dialog")) setEditingDialog(true);
+      const target = event.target as HTMLElement;
+      if (target.closest("dialog") && !target.closest(".model-browser")) setEditingDialog(true);
     }}>
     <div className="purchase-head desk-fields" inert={locked}>
       <div className="purchase-supplier">
@@ -427,7 +428,7 @@ function PurchaseEditor({ seed }: { seed: Seed }) {
       setHeader({ ...header, supplier: supplier.id });
       close();
     }} />}
-    {panel === "product" && <EditProduct models={models} addModel={addModel} line={rows.find(row => editing.includes(row.id))} count={editing.length} close={close} changed={() => setEditingDialog(true)}
+    {panel === "product" && <EditProduct models={models} rows={rows} addModel={addModel} line={rows.find(row => editing.includes(row.id))} count={editing.length} close={close} changed={() => setEditingDialog(true)}
       apply={(product, note) => {
         if (editing.length) {
           replace(rows.map(row => editing.includes(row.id) ? { ...product, id: row.id, itemId: row.itemId, sn: row.sn, code: row.code,
@@ -439,7 +440,7 @@ function PurchaseEditor({ seed }: { seed: Seed }) {
           focusRow(row.id, "sn");
         }
       }} />}
-    {panel === "paste" && <PasteDevices models={models} addModel={addModel} preset={rows[0]} input={pasted} close={close} changed={() => setEditingDialog(true)} add={items => {
+    {panel === "paste" && <PasteDevices models={models} rows={rows} addModel={addModel} preset={rows[0]} input={pasted} close={close} changed={() => setEditingDialog(true)} add={items => {
       const batch = items.map(item => ({ ...item, id: next.current++ }));
       const useFirst = rows.length === 1 && !rows[0].itemId && !rows[0].sn && !rows[0].code;
       replace(useFirst ? batch : [...rows, ...batch]);

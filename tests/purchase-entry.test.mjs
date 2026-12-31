@@ -10,6 +10,7 @@ const {
   rowErrors, savedDraft, validReceipt,
 } = load("@/components/business/purchase-entry");
 const { purchaseTotal, reviewLines, displayPrice } = load("@/components/business/purchase-model");
+const { emptyModelFilters, indexModels, searchModels } = load("@/components/business/purchase-model-search");
 
 const laptop = {
   id: "x1", source: "builtin", productType: "笔记本电脑", brand: "ThinkPad", model: "X1", year: 2024,
@@ -26,6 +27,50 @@ const catalog = {
 };
 const params = new URLSearchParams({ supplierId: "supplier", manualSkuId: "m1" });
 const date = "2026-12-21";
+
+test("purchase picker narrows year, brand and type across the complete catalog, keeping other facet choices available", () => {
+  const notebooks = Array.from({ length: 52 }, (_, index) => ({
+    ...laptop, year: 2021, model: `E${index}`, id: `e${index}`,
+  }));
+  const apple = { ...phone, source: "builtin", year: 2021 };
+  const index = indexModels([...notebooks, apple, laptop, phone], []);
+  const filters = { ...emptyModelFilters, search: "2021" };
+  const all = searchModels(index, "内置型号", filters);
+  assert.equal(all.matches.length, 53);
+  assert.deepEqual(all.brands, ["ThinkPad", "苹果"]);
+  assert.deepEqual(all.types, ["笔记本电脑", "手机"]);
+  const one = searchModels(index, "内置型号", { ...filters, brand: "苹果" });
+  assert.deepEqual(one.matches.map(row => row.model), [apple]);
+  assert.deepEqual(one.brands, all.brands);
+  assert.deepEqual(one.types, ["手机"]);
+  assert.deepEqual(searchModels(index, "内置型号", { ...filters, year: "2024" }).matches, []);
+  assert.deepEqual(searchModels(index, "手工 SKU", emptyModelFilters).matches.map(row => row.model), [phone]);
+});
+
+test("purchase picker finds model and option terms in any order, without silently picking a configuration", () => {
+  const gaming = {
+    ...laptop, id: "gaming", brand: "小米", model: "Redmi G", year: 2021,
+    cpuOptions: ["R7-5800H", "R5-5600H"], gpuOptions: ["RTX 3050 Ti", "RTX 3060"], screenOptions: ["2.5K"],
+  };
+  const index = indexModels([gaming, { ...gaming, id: "book", model: "Redmi Book" }, phone], []);
+  const search = "３０６０  红米 G 2021 r75800h 2.5K 32GB 1TB";
+  const { matches } = searchModels(index, "内置型号", { ...emptyModelFilters, search });
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].model, gaming);
+  assert.match(matches[0].hint, /RTX 3060/);
+  assert.equal(catalogProduct(gaming).attributes.显卡, undefined);
+  assert.equal(searchModels(index, "内置型号", { ...emptyModelFilters, search: `${search} 4090` }).matches.length, 0);
+  assert.equal(searchModels(index, "手工 SKU", { ...emptyModelFilters, search: "iphone15 蓝色" }).matches.length, 1);
+});
+
+test("the current order promotes a model only once by source and id, with exact model names ranked first", () => {
+  const max = { ...phone, source: "builtin", id: "max", model: "iPhone 15 Pro Max" };
+  const pro = { ...max, id: phone.id, model: "iPhone 15 Pro" };
+  const index = indexModels([pro, max, phone], [catalogProduct(max), catalogProduct(max), catalogProduct(phone)]);
+  const all = searchModels(index, "内置型号", emptyModelFilters);
+  assert.deepEqual(all.matches.map(row => [row.model.id, row.used]), [["max", true], [phone.id, false]]);
+  assert.equal(searchModels(index, "内置型号", { ...emptyModelFilters, search: "iPhone15 Pro" }).matches[0].model, pro);
+});
 
 test("purchase defaults, manual SKU and header validation use active IDs and reject an unfinished scan", () => {
   const { header, rows } = initialPurchase(catalog, params, "buyer", date);

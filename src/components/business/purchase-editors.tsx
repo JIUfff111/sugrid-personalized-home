@@ -1,13 +1,13 @@
-import { useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowLeftRight, ArrowDown, ArrowUp, CornerDownLeft } from "lucide-react";
 import type { PurchaseCatalog } from "@/modules/catalog/read";
 import { requestData } from "@/lib/workspace-api";
 import { ActionDialog, Choice } from "./WorkControls";
-import { productName } from "./PurchaseRecord";
+import { PurchaseModelPicker } from "./PurchaseModelPicker";
 import { blankProduct, parsePrice, requiredSpecs, specifications, type Product, type PurchaseLine } from "./purchase-model";
 import { catalogProduct, optionKeys, pasteLines, productFor, type CatalogModel } from "./purchase-entry";
 
-type CatalogFields = { models: CatalogModel[]; addModel: (model: CatalogModel) => void };
+type CatalogFields = { models: CatalogModel[]; rows: PurchaseLine[]; addModel: (model: CatalogModel) => void };
 
 function createEntry<T>(body: object) {
   return requestData<T>("/api/purchase-catalog", {
@@ -96,72 +96,81 @@ function SpecField({ name, value, required, options, change }: {
   </div>;
 }
 
-function ProductFields({ product, change, models, addModel }: CatalogFields & { product: Product; change: (updated: Product) => void }) {
-  const [source, setSource] = useState(product.sku || (product.model ? "自定义" : "内置型号"));
-  const [creating, setCreating] = useState(false);
-  const [search, setSearch] = useState("");
-  const [size, setSize] = useState(12);
-  const selected = models.find(item => item.id === product.catalogId && (item.source === "builtin" ? "内置型号" : "手工 SKU") === product.sku);
-  const library = useMemo(() => {
-    const words = search.trim().toLowerCase().split(/\s+/);
-    return models.filter(item => {
-      if ((item.source === "builtin" ? "内置型号" : "手工 SKU") !== source) return false;
-      const text = `${item.productType} ${item.brand} ${item.model} ${item.year || ""}`.toLowerCase();
-      return words.every(word => text.includes(word));
-    });
-  }, [models, search, source]);
-  const linked = !!product.catalogId;
-  const required = requiredSpecs(product);
+function useProductEditor(line: PurchaseLine | undefined, changed: () => void) {
+  const [product, setProduct] = useState(() => productFor(line));
+  const [directory, browse] = useState<Product["sku"]>(product.model ? undefined : "内置型号");
+  function change(next: Product) {
+    setProduct(next);
+    changed();
+  }
+  return { product, change, directory, browse };
+}
+
+type ProductEditor = ReturnType<typeof useProductEditor>;
+
+function PickerFooter({ editor }: { editor: ProductEditor }) {
   return <>
-    <div className="work-tabs purchase-sources" role="group" aria-label="型号来源">
-      {["内置型号", "手工 SKU", "自定义"].map(name => <button key={name} type="button" aria-pressed={source === name}
-        onClick={() => {
-          setSource(name);
-          setSize(12);
-          if (name === "自定义") change({ ...product, sku: undefined, catalogId: undefined });
-        }}>{name}</button>)}
-    </div>
-    {source !== "自定义" && <>
-      <div className="purchase-find">
-        <label className="lookup-field"><Search size={16} />
-          <input type="search" aria-label="查找型号" placeholder="搜索品牌、型号或年份" value={search}
-            onChange={event => { setSearch(event.target.value); setSize(12); }} />
-        </label>
-        {source === "手工 SKU" && <button type="button" className="work-tool" onClick={() => setCreating(true)}><Plus size={14} />新增手工 SKU</button>}
-      </div>
-      <div className="purchase-models purchase-results">
-        {library.slice(0, size).map(item => <button type="button" key={item.id} aria-pressed={item === selected}
-          onClick={() => change(catalogProduct(item))}>{productName(item)}</button>)}
-        {size < library.length && <button type="button" onClick={() => setSize(size + 24)}>显示更多 · 共 {library.length} 款</button>}
-        {!library.length && <p className="desk-note">{search ? "没有匹配的型号" : "此目录暂无型号"}</p>}
-      </div>
-    </>}
+    <span className="model-keys"><ArrowUp size={14} /><ArrowDown size={14} />浏览<CornerDownLeft size={14} />选用</span>
+    {editor.product.model && <button type="button" className="desk-secondary" onClick={() => editor.browse(undefined)}>返回配置</button>}
+  </>;
+}
+
+function ProductFields({ editor, models, rows, addModel }: CatalogFields & { editor: ProductEditor }) {
+  const { product, change, directory, browse } = editor;
+  const [creating, setCreating] = useState(false);
+  const fields = useRef<HTMLDivElement>(null);
+  const selected = models.find(item => item.id === product.catalogId && (item.source === "builtin" ? "内置型号" : "手工 SKU") === product.sku);
+  const required = requiredSpecs(product);
+
+  function choose(model: CatalogModel) {
+    if (model !== selected) change(catalogProduct(model));
+    browse(undefined);
+    requestAnimationFrame(() => {
+      if (!matchMedia("(pointer: fine)").matches) return;
+      const inputs = fields.current?.querySelectorAll<HTMLInputElement>("input[aria-required=true]");
+      const target = Array.from(inputs ?? []).find(input => !input.value) ?? inputs?.[0];
+      target?.focus({ preventScroll: true });
+    });
+  }
+
+  return <div className="purchase-editor">
+    <PurchaseModelPicker models={models} rows={rows} directory={directory} product={product} browse={browse}
+      choose={choose} create={() => setCreating(true)} custom={() => {
+        if (product.sku) change({ ...product, sku: undefined, catalogId: undefined });
+        browse(undefined);
+      }} />
     {creating && <ManualSku preset={product} close={() => setCreating(false)} choose={item => {
       addModel(item);
-      setSearch(item.model);
-      change(catalogProduct(item));
+      choose(item);
     }} />}
-    {linked && !selected && <p className="stock-warning">原型号已停用，入库前请重新选择。</p>}
-    <div className="desk-fields">
-      <label>产品类型<Choice label="产品类型" value={product.type} options={Object.keys(specifications)} disabled={linked}
-        onChange={type => { if (type !== product.type) change({ ...blankProduct, type }); }} /></label>
-      <label>型号<input value={product.model} placeholder="输入型号" readOnly={linked} aria-required
-        onChange={event => {
-          setSource("自定义");
-          change({ ...product, model: event.target.value });
-        }} /></label>
-      <label>品牌<input value={product.brand || ""} placeholder="输入品牌" readOnly={linked} aria-required
-        onChange={event => change({ ...product, brand: event.target.value })} /></label>
-      <label>年份<input value={product.year || ""} inputMode="numeric" maxLength={4} placeholder="选填" readOnly={linked}
-        onChange={event => change({ ...product, year: event.target.value })} /></label>
-      {specifications[product.type]?.map(name => <SpecField key={name} name={name} required={required.includes(name)}
-        value={product.attributes[name] || ""} options={selected?.[optionKeys[name]] ?? []}
-        change={value => change({ ...product, attributes: { ...product.attributes, [name]: value } })} />)}
-      {["笔记本电脑", "平板电脑"].includes(product.type) && <label>触屏<Choice label="触屏" value={product.touchScreen === "1" ? "触屏" : product.touchScreen === "0" ? "非触屏" : "未记录"}
-        options={["未记录", "非触屏", "触屏"]} onChange={value => change({ ...product, touchScreen: value === "未记录" ? undefined : value === "触屏" ? "1" : "0" })} /></label>}
-      <label>SKU 备注<input placeholder="选填" value={product.skuNote || ""} onChange={event => change({ ...product, skuNote: event.target.value })} /></label>
-    </div>
-  </>;
+    {!directory && <>
+      {product.sku && <div className="model-summary">
+        <div><strong>{product.model}</strong>
+          <small>{[product.brand, product.year, product.type, product.sku].filter(Boolean).join(" · ")}</small>
+        </div>
+        <button type="button" className="desk-secondary" onClick={() => browse(product.sku)}><ArrowLeftRight size={14} />换型号</button>
+      </div>}
+      {product.sku && !selected && <p className="stock-warning">原型号已停用，入库前请重新选择。</p>}
+      <div className="desk-fields" ref={fields}>
+        {!product.sku && <>
+          <label>产品类型<Choice label="产品类型" value={product.type} options={Object.keys(specifications)}
+            onChange={type => { if (type !== product.type) change({ ...blankProduct, type }); }} /></label>
+          <label>型号<input value={product.model} placeholder="输入型号" aria-required
+            onChange={event => change({ ...product, model: event.target.value })} /></label>
+          <label>品牌<input value={product.brand || ""} placeholder="输入品牌" aria-required
+            onChange={event => change({ ...product, brand: event.target.value })} /></label>
+          <label>年份<input value={product.year || ""} inputMode="numeric" maxLength={4} placeholder="选填"
+            onChange={event => change({ ...product, year: event.target.value })} /></label>
+        </>}
+        {specifications[product.type]?.map(name => <SpecField key={name} name={name} required={required.includes(name)}
+          value={product.attributes[name] || ""} options={selected?.[optionKeys[name]] ?? []}
+          change={value => change({ ...product, attributes: { ...product.attributes, [name]: value } })} />)}
+        {["笔记本电脑", "平板电脑"].includes(product.type) && <label>触屏<Choice label="触屏" value={product.touchScreen === "1" ? "触屏" : product.touchScreen === "0" ? "非触屏" : "未记录"}
+          options={["未记录", "非触屏", "触屏"]} onChange={value => change({ ...product, touchScreen: value === "未记录" ? undefined : value === "触屏" ? "1" : "0" })} /></label>}
+        <label>SKU 备注<input placeholder="选填" value={product.skuNote || ""} onChange={event => change({ ...product, skuNote: event.target.value })} /></label>
+      </div>
+    </>}
+  </div>;
 }
 
 export function EditProduct({ line, count, close, changed, apply, ...catalog }: CatalogFields & {
@@ -171,15 +180,17 @@ export function EditProduct({ line, count, close, changed, apply, ...catalog }: 
   changed: () => void;
   apply: (product: Product, note?: string) => void;
 }) {
-  const [product, setProduct] = useState(() => productFor(line));
+  const editor = useProductEditor(line, changed);
+  const { product, directory } = editor;
   const [note, setNote] = useState(line?.note || "");
   return <ActionDialog title={count > 1 ? `修改 ${count} 台设备的型号与配置` : "选择型号与配置"} onClose={close} footer={<>
+    {directory && <PickerFooter editor={editor} />}
     <button type="button" className="desk-secondary" onClick={close}>取消</button>
-    <button type="button" className="button button-primary work-action" disabled={!product.model.trim()}
-      onClick={() => apply(product, count === 1 ? note : undefined)}>{count ? "应用配置" : "加入本单"}</button>
+    {!directory && <button type="button" className="button button-primary work-action" disabled={!product.model.trim()}
+      onClick={() => apply(product, count === 1 ? note : undefined)}>{count > 1 ? `应用到 ${count} 台` : count ? "应用配置" : "加入本单"}</button>}
   </>}>
-    <ProductFields {...catalog} product={product} change={value => { setProduct(value); changed(); }} />
-    {count === 1 && <div className="desk-fields purchase-note"><label className="desk-wide">设备备注
+    <ProductFields {...catalog} editor={editor} />
+    {!directory && count === 1 && <div className="desk-fields purchase-note"><label className="desk-wide">设备备注
       <input value={note} onChange={event => setNote(event.target.value)} placeholder="选填" />
     </label></div>}
   </ActionDialog>;
@@ -192,17 +203,20 @@ export function PasteDevices({ preset, input, close, changed, add, ...catalog }:
   changed: () => void;
   add: (rows: Omit<PurchaseLine, "id">[]) => void;
 }) {
-  const [product, setProduct] = useState(() => productFor(preset));
+  const editor = useProductEditor(preset, changed);
+  const { product, directory } = editor;
   const [price, setPrice] = useState(preset && parsePrice(preset.price) !== undefined ? preset.price : "");
   const [note, setNote] = useState(preset?.note || "");
   const [text, setText] = useState(input);
   const rows = pasteLines(text, product, price, note);
   return <ActionDialog wide title="批量录入设备" onClose={close} footer={<>
+    {directory && <PickerFooter editor={editor} />}
     <button type="button" className="desk-secondary" onClick={close}>取消</button>
-    <button type="button" className="button button-primary work-action" disabled={!rows.length} onClick={() => add(rows)}>加入本单 · {rows.length} 台</button>
+    {(!directory || !product.model) && <button type="button" className="button button-primary work-action" disabled={!rows.length} onClick={() => add(rows)}>
+      {directory ? "先录入 SN" : "加入本单"} · {rows.length} 台</button>}
   </>}>
     <div className="purchase-paste">
-      <div><ProductFields {...catalog} product={product} change={value => { setProduct(value); changed(); }} /></div>
+      <ProductFields {...catalog} editor={editor} />
       <div className="desk-fields">
         <label className="desk-wide">默认采购单价（元）<input value={price} onChange={event => setPrice(event.target.value)} inputMode="decimal" placeholder="0.00" /></label>
         <label className="desk-wide">统一设备备注<input value={note} onChange={event => setNote(event.target.value)} placeholder="选填" /></label>
