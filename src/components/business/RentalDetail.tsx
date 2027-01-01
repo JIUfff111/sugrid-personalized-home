@@ -55,8 +55,8 @@ function Settlement({ order, open }: { order: RentalOrder; open: OpenRental }) {
     </div>
     <dl className="svc-summary">
       <div><dt>约定租金 / 调整</dt><dd>{money(account.agreedAmount)} / {money(account.adjustedAmount)}</dd></div>
-      <div><dt>应收租金</dt><dd>{money(account.dueAmount)}</dd></div><div><dt>净实收</dt><dd>{money(account.paidAmount)}</dd></div>
-      <div><dt>{account.refundDueAmount ? "待退款" : "待收款"}</dt><dd>{money(account.refundDueAmount || account.outstandingAmount)}</dd></div>
+      <div><dt>应收租金</dt><dd>{money(account.dueAmount)}</dd></div><div><dt>净实收</dt><dd>{plan ? money(account.paidAmount) : "待核对"}</dd></div>
+      <div><dt>{account.refundDueAmount ? "待退款" : "待收款"}</dt><dd>{plan ? money(account.refundDueAmount || account.outstandingAmount) : "待核对"}</dd></div>
       <div><dt>押金合计</dt><dd>{money(account.depositAmount)}</dd></div>
       <div><dt>剩余待处理押金</dt><dd>{money(account.unhandledDepositAmount)}</dd></div>
       {account.completedAt && <div><dt>订单完结时间</dt><dd>{account.completedAt}</dd></div>}
@@ -159,9 +159,9 @@ function History({ order }: { order: RentalOrder }) {
 }
 
 const panels = { devices: "租赁设备", settlement: "收款与结算", customer: "客户与经办" };
-type Props = RentalCallbacks & { orderKey: string; rentalId: string; billing: boolean; message: string;
-  inspect: (id: string, orderKey: string) => void };
-export function RentalDetail({ orderKey, rentalId, billing, message, inspect, saved, close }: Props) {
+type Props = RentalCallbacks & { orderKey: string; rentalId: string; billing: boolean; quick?: "payment" | "refund"; message: string;
+  inspect: (id: string, orderKey: string) => void; refreshList: () => void };
+export function RentalDetail({ orderKey, rentalId, billing, quick, message, inspect, saved, close, refreshList }: Props) {
   const single = !!rentalId;
   const [panel, select] = useState(billing ? "settlement" : "devices");
   const [active, setActive] = useState<RentalEdit>();
@@ -169,14 +169,28 @@ export function RentalDetail({ orderKey, rentalId, billing, message, inspect, sa
   const params = new URLSearchParams(single ? { resource: "machine-detail", id: rentalId } : { resource: "order-detail", orderKey });
   const { data, error, retry } = useWorkspaceData<RentalOrder>(active ? null : `${rentals}?${params}`);
   usePageChanges(!!active);
+  if (active && quick) return <RentalActionForm {...active} close={close} saved={saved} />;
   if (active) return <RentalActionForm {...active} close={() => setActive(undefined)} saved={receipt => {
     setActive(undefined);
     setSelected([]);
     saved(receipt);
   }} />;
-  if (!data) return <ActionDialog title="租赁详情" onClose={close}>
+  const quickTitle = quick === "payment" ? "登记收款" : "登记退款";
+  if (!data) return <ActionDialog title={quick ? quickTitle : "租赁详情"} wide={!quick} loading={!error} onClose={close}>
     {message && <p role="status" className="svc-result">{message}</p>}<RequestState error={error} retry={retry} />
   </ActionDialog>;
+  if (quick) {
+    const account = data.settlement;
+    const balance = quick === "payment" ? account.outstandingAmount : account.refundDueAmount;
+    if (data.orderId && account.paymentPlan && balance > 0) {
+      // Freeze the re-read order and its revision for the entire edit and review flow.
+      setActive({ order: data, action: quick === "payment" ? "settlement_payment" : "settlement_refund", machines: [] });
+      return null;
+    }
+    return <ActionDialog title={quickTitle} onClose={() => { refreshList(); close(); }}>
+      <p role="status">{data.rentalNo} · {rentLabels[account.rentStatus]}，请重新核对订单余额。</p>
+    </ActionDialog>;
+  }
   const open: OpenRental = (action, machines = [], entry) => setActive({ order: data, action, machines, entry });
   const item = data.machines[0];
   const status = data.settlement.status === "completed" ? "订单完结" : data.activeCount ? `在租 ${data.activeCount} 台` : "租赁已结束";

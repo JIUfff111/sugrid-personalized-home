@@ -30,6 +30,9 @@ export function rentalLedger(scoped = false) {
           WHEN 'deposit' THEN e.depositAppliedCents ELSE 0 END ELSE 0 END) AS paidCents,
         SUM(CASE WHEN revoked.id IS NULL AND e.kind='adjustment' THEN e.amountCents ELSE 0 END) AS adjustedCents,
         SUM(CASE WHEN revoked.id IS NULL AND e.kind='deposit' THEN e.amountCents ELSE 0 END) AS usedCents,
+        SUM(CASE WHEN revoked.id IS NULL AND e.kind='deposit' THEN e.depositAppliedCents ELSE 0 END) AS rentCreditCents,
+        COUNT(*) FILTER (WHERE revoked.id IS NULL AND e.kind='payment') AS paymentCount,
+        MAX(e.occurredOn) FILTER (WHERE revoked.id IS NULL AND e.kind='payment') AS lastPaymentDate,
         MAX(CASE WHEN e.kind<>'terms' THEN e.createdAt END) AS lastEntry
       FROM rental_settlement_entries e LEFT JOIN rental_settlement_entries revoked ON revoked.reversesEntryId=e.id
         AND revoked.rentalOrderId=e.rentalOrderId
@@ -38,11 +41,14 @@ export function rentalLedger(scoped = false) {
     ), balances AS (
       SELECT o.*,terms.paymentPlan,terms.collectionDate,
         o.agreedCents+COALESCE(p.adjustedCents,0) AS dueCents,COALESCE(p.paidCents,0) AS paidCents,
+        COALESCE(p.rentCreditCents,0) AS rentCreditCents,COALESCE(p.paymentCount,0) AS paymentCount,p.lastPaymentDate,
         o.depositCents-o.buyoutCents-COALESCE(p.usedCents,0) AS remainingCents,
         MAX(COALESCE(o.disposedAt,''),COALESCE(p.lastEntry,terms.createdAt,'')) AS lastActivity
       FROM orders o LEFT JOIN payments p ON p.rentalOrderId=o.orderId LEFT JOIN rental_order_settlements terms ON terms.id=o.orderId
     ), ledger AS (
       SELECT b.*, b.ended AND b.paymentPlan IS NOT NULL AND b.dueCents=b.paidCents AND b.remainingCents=0 AS completed,
+        CASE WHEN b.paymentPlan IS NULL THEN 'unknown' WHEN b.paidCents>b.dueCents THEN 'refund_due'
+          WHEN b.paidCents=b.dueCents THEN 'paid' WHEN b.paidCents>0 THEN 'partially_paid' ELSE 'unpaid' END AS rentStatus,
         COALESCE(o.rentalNo,r.rentalNo) AS rentalNo, COALESCE(o.customerName,r.customerName) AS customerName,
         COALESCE(o.customerPhone,r.customerPhone) AS customerPhone, COALESCE(o.customerAddress,r.customerAddress) AS customerAddress,
         COALESCE(o.rentalType,r.rentalType) AS billing, COALESCE(o.remark,r.remark,'') AS orderRemark,

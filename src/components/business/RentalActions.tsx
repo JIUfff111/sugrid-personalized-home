@@ -118,6 +118,10 @@ function SettlementForm({ order, action, entry, ...props }: RentalEdit & RentalC
   const payment = action === "settlement_payment";
   const refund = action === "settlement_refund";
   const label = payment ? "实收租金" : refund ? "退还租金" : "调整金额";
+  const [amountText, setAmountText] = useState("");
+  const balance = payment ? current.outstandingAmount : current.refundDueAmount;
+  const entered = cents(amountText);
+  const remaining = Math.round(balance * 100) - (entered ?? 0);
   function prepare(data: FormData) {
     const occurredOn = field(data, "发生日期");
     const note = field(data, reverse ? "冲正原因" : "说明");
@@ -142,18 +146,26 @@ function SettlementForm({ order, action, entry, ...props }: RentalEdit & RentalC
     if (!payment && !note) return "退款和调整请说明原因";
     return { ...base, amount };
   }
-  return <OperationReview {...props} path={rentals} method="PATCH" title={actions[action]} prepare={prepare} summary={<>
+  return <OperationReview {...props} path={rentals} method="PATCH" title={actions[action]} prepare={prepare} focusFirstField={payment || refund} summary={<>
     <div className="svc-brief"><strong>{order.rentalNo} · {order.customerName}</strong><span>整单 {order.totalCount} 台</span></div>
-    <div className="svc-route"><span>应收 {money(current.dueAmount)}</span><span>实收 {money(current.paidAmount)}</span>
-      <strong>{current.refundDueAmount ? `待退 ${money(current.refundDueAmount)}` : `待收 ${money(current.outstandingAmount)}`}</strong></div>
+    <div className="svc-route"><span>应收 {money(current.dueAmount)}</span><span>净实收 {current.paymentPlan ? money(current.paidAmount) : "待核对"}</span>
+      <strong>{!current.paymentPlan ? "待核对" : current.refundDueAmount ? `待退 ${money(current.refundDueAmount)}` : `待收 ${money(current.outstandingAmount)}`}</strong></div>
+    {(payment || refund) && <p className="rent-balance" role="status">
+      {entered !== null && entered > 0 && (remaining < 0 ? "金额超过当前余额" : `本次${payment ? "收款后待收" : "退款后待退"} ${money(remaining / 100)}`)}
+    </p>}
     {deposit && <p className="desk-note">剩余押金 {money(current.unhandledDepositAmount)}，请一次分配完毕。</p>}
     {entry && <p className="desk-note">冲正原流水　{entry.occurredOn} · {entryLabels[entry.kind]} {money(entry.amount)} · {entry.actorName} {entry.note}</p>}
   </>}>
     {terms && <PaymentPlan order={order} />}
+    {(payment || refund) && <div className="rent-amount">
+      <label>{label}（元）<input name={label} aria-label={label} inputMode="decimal" placeholder="0.00"
+        value={amountText} onChange={event => setAmountText(event.target.value)} /></label>
+      <button type="button" onClick={() => setAmountText(balance.toFixed(2))}>{payment ? "全额收款" : "全额退款"}</button>
+    </div>}
     <Field label="发生日期" value={beijingDate()} kind="date" />
     {deposit && <><Field label="押金退还" value={String(current.unhandledDepositAmount)} kind="money" />
       <Field label="抵扣租金" kind="money" /><Field label="押金留存" kind="money" /></>}
-    {!terms && !deposit && !reverse && <Field label={label} kind="money" placeholder={payment || refund ? "0.00" : "减免填负数"} />}
+    {action === "settlement_adjustment" && <Field label={label} kind="money" placeholder="减免填负数" />}
     <Field label={reverse ? "冲正原因" : "说明"} kind="note" />
   </OperationReview>;
 }

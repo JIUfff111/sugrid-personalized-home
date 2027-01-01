@@ -78,6 +78,56 @@ test("renting is atomic, verifies warehouse, operator and reservations, and reta
   assert.ok(machine.events.every(event => event.rentalRecordId === machine.machines[0].id));
 });
 
+test("collection groups cover active leases, count whole orders before paging and never net refunds against debt", async t => {
+  const { list, open, change, request } = setup(t);
+  const empty = await list("collection=outstanding");
+  assert.equal(empty.total, 0);
+  assert.deepEqual(empty.items, []);
+  assert.equal(empty.collections.outstanding, 0);
+  await request("rentals?collection=invalid", "GET", undefined, 400);
+  await request("rentals?view=machines&collection=paid", "GET", undefined, 400);
+  const first = await open({ items: [line("a", 70.01), line("b", 140.04)], paymentPlan: "postpaid",
+    collectionDate: shift(today, -1), rentalEndDate: shift(today, 10) });
+  let partial = await change(first, "settlement_payment", { amount: 90.01, occurredOn: today });
+  partial = await change(partial, "settlement_payment", { amount: 10.02, occurredOn: shift(today, -2) });
+  const unpaid = await open({ items: [line("c", 45.01)], rentalEndDate: shift(today, -1) });
+  const page = await list("pageSize=1&page=2");
+  assert.equal(page.total, 2);
+  assert.equal(page.items[0].orderKey, unpaid.orderKey);
+  assert.deepEqual(page.collections, {
+    counts: { all: 2, outstanding: 2, unpaid: 1, partially_paid: 1, paid: 0, refund_due: 0, unknown: 0, overdue: 1 },
+    unconfirmed: 0, due: 255.06, paid: 100.03, outstanding: 155.03, overdue: 110.02, refund: 0,
+  });
+  const search = await list("search=SN-b&collection=partially_paid");
+  assert.equal(search.items[0].matchedCount, 1);
+  assert.equal(search.items[0].payments, undefined);
+  assert.equal(search.collections.due, 210.05);
+  assert.equal(search.items[0].settlement.paymentCount, 2);
+  assert.equal(search.items[0].settlement.lastPaymentDate, today);
+  const expanded = await list("showPayments=1&pageSize=1");
+  assert.equal(expanded.items.length, 1);
+  assert.deepEqual(expanded.items[0].payments.map(row => row.amount), [90.01,10.02]);
+  assert.equal((await list("collection=overdue&status=renting")).items[0].orderKey, first.orderKey);
+  assert.equal((await list("due=overdue&collection=unpaid")).items[0].orderKey, unpaid.orderKey);
+  assert.equal((await list("settlement=receipts")).total, 0);
+  assert.equal((await list("collection=paid")).collections.counts.unpaid, 1);
+  const paid = await change(unpaid, "settlement_payment", { amount: 45.01 });
+  assert.equal((await list("collection=paid")).collections.paid, 45.01);
+  await change(paid, "settlement_adjustment", { amount: -14.99, note: "租金优惠" });
+  const all = await list("");
+  assert.equal(all.collections.refund, 14.99);
+  assert.equal(all.collections.outstanding, 110.02);
+  assert.equal((await list("collection=refund_due")).collections.paid, 45.01);
+  assert.equal((await list("collection=outstanding")).collections.refund, 0);
+  await change(partial, "settlement_reverse", { entryId: partial.entries[1].id, reason: "录入有误" });
+  const reversed = await list("collection=partially_paid&showPayments=1");
+  assert.deepEqual(reversed.items[0].payments.map(row => row.amount), [10.02]);
+  assert.equal(reversed.items[0].settlement.lastPaymentDate, shift(today, -2));
+  assert.equal(reversed.items[0].settlement.paymentCount, 1);
+  assert.equal(reversed.collections.paid, 10.02);
+  assert.equal(reversed.collections.overdue, 200.03);
+});
+
 test("single renewals, physical returns, mixed buyout and separate cancellation keep inventory and sales aligned", async t => {
   const { db, open, request, change, list } = setup(t);
   const order = await open();
@@ -175,11 +225,18 @@ test("settlement reverses old and new payments against the original ledger witho
   assert.equal(order.settlement.unhandledDepositAmount, 500);
   order = await change(order, "settlement_deposit", { appliedToRentAmount: 110, retainedAmount: 10, refundedAmount: 380, note: "损耗" });
   assert.equal(order.settlement.status, "completed");
+  const collected = await list("collection=paid");
+  assert.equal(collected.collections.paid, 210);
+  assert.equal(collected.items[0].settlement.rentCreditAmount, 110);
+  assert.equal(collected.items[0].settlement.paymentCount, 1);
   order = await change(order, "settlement_adjustment", { amount: -120, note: "优惠" });
   assert.equal(order.settlement.rentStatus, "refund_due");
   await change(order, "settlement_refund", { amount: 121, note: "超额" }, 400);
   order = await change(order, "settlement_refund", { amount: 120, note: "退还优惠" });
   assert.equal(order.settlement.status, "completed");
+  const net = await list("showPayments=1&collection=paid");
+  assert.deepEqual(net.items[0].payments.map(row => [row.kind, row.amount]), [["refund",120],["deposit",110],["payment",100]]);
+  assert.equal(net.collections.paid, 90);
   await change(order, "settlement_reverse", { entryId: order.entries.find(row => row.kind === "payment" && !row.reversedAt).id, reason: "先冲收款" }, 409);
 });
 
@@ -235,6 +292,12 @@ test("a historical single-machine lease retains its ID, renewals and timeline wh
   db.exec("UPDATE inventory SET status='renting', rentalRecordId='old' WHERE id='a'");
   const legacy = await detail("legacy:old");
   assert.equal(legacy.settlement.rentStatus,"unknown");
+  const unknown = await list("collection=unknown");
+  assert.equal(unknown.collections.unconfirmed, 1);
+  assert.equal(unknown.collections.due, 0);
+  assert.equal(unknown.collections.outstanding, 0);
+  assert.equal(unknown.items[0].settlement.dueAmount, 1160);
+  assert.equal((await list("collection=outstanding")).total, 0);
   assert.equal(legacy.rentalType,"day");
   const next = await change(legacy,"renew", { rentalId:"old", expectedPreviousEndDate:today, newEndDate:shift(today,1),
     priceMode:"custom_total", totalAmount:0, note:"免租一天" });

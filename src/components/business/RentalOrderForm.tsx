@@ -14,7 +14,9 @@ import { money, saleLookup } from "./sale-entry";
 import { StockPicker } from "./StockPicker";
 import { ActionDialog, Choice, DialogFlow } from "./WorkControls";
 
-export type RentalReceipt = { id: string; rentalNo: string; orderKey: string; recordNo?: string; netDue?: number };
+export type RentalReceipt = {
+  id: string; rentalNo: string; orderKey: string; recordNo?: string; netDue?: number; settlement: RentalOrder["settlement"];
+};
 export type RentalCallbacks = { saved: (receipt: RentalReceipt) => void; close: () => void };
 export const rentals = "/api/rentals";
 const stock = { endpoint: rentals + "?resource=stock", label: "可租" };

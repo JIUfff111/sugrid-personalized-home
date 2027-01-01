@@ -5,7 +5,7 @@ import { activeWarehouses } from "@/modules/dashboard/queries";
 import { revisionOf } from "@/modules/inventory/action-support";
 import { searchStock } from "@/modules/inventory/candidates";
 import { rentalLedger } from "./ledger";
-import { billing, dueStatus, shift, type EntryKind, type PaymentPlan, type Period, type RentalStatus } from "./terms";
+import { billing, collectionLabels, dueStatus, shift, type EntryKind, type PaymentPlan, type Period, type RentalStatus, type rentLabels } from "./terms";
 
 type Header = {
   orderKey: string; orderId: string | null; rentalNo: string; customerName: string; customerPhone: string; customerAddress: string;
@@ -15,6 +15,7 @@ type Header = {
   startDate: string; agreedDueFrom: string; agreedDueTo: string; actualEnd: string | null; lastActivity: string;
   paymentPlan: PaymentPlan | null; collectionDate: string | null; agreedCents: number; dueCents: number; paidCents: number;
   depositCents: number; remainingCents: number; ended: number; completed: number;
+  rentStatus: keyof typeof rentLabels; rentCreditCents: number; lastPaymentDate: string | null; paymentCount: number;
 };
 
 type Machine = {
@@ -34,19 +35,17 @@ export type JournalEntry = {
 type Event = { id: string; rentalRecordId: string; eventType: string; actor: string; createdAt: string; note: string;
   beforeData: string | null; afterData: string | null };
 
-type RentState = "unknown" | "refund_due" | "paid" | "partially_paid" | "unpaid";
 function summary(row: Header, today: string) {
   const { orderKey, orderId, rentalNo, totalCount, activeCount, returnedCount, boughtOutCount, nearestDueDate, startDate,
     agreedDueFrom, agreedDueTo, paymentPlan, collectionDate, dueCents, paidCents, depositCents, remainingCents,
     customerName, customerPhone, customerAddress, handlerUserId, handlerName, salespersonName, sourceType, platformName, platformOrderNo } = row;
   const outstanding = dueCents - paidCents;
-  const rentStatus: RentState = !paymentPlan ? "unknown" : outstanding < 0 ? "refund_due" : outstanding === 0 ? "paid"
-    : paidCents > 0 ? "partially_paid" : "unpaid";
   return { orderKey, orderId, rentalNo, customerName, customerPhone, customerAddress, handlerUserId, handlerName, salespersonName,
     sourceType, platformName, platformOrderNo, remark: row.orderRemark, rentalType: billing(row.billing), createdAt: displayTime(row.createdAt),
     createdBy: row.createdBy, totalCount, activeCount, returnedCount, boughtOutCount, nearestDueDate, startDate, agreedDueFrom, agreedDueTo,
     due: dueStatus(nearestDueDate, today), actualEndDate: row.ended ? row.actualEnd : null,
-    settlement: { paymentPlan, collectionDate, rentStatus, status: row.completed ? "completed" : row.ended ? "ended" : "renting",
+    settlement: { paymentPlan, collectionDate, rentStatus: row.rentStatus, status: row.completed ? "completed" : row.ended ? "ended" : "renting",
+      lastPaymentDate: row.lastPaymentDate, paymentCount: row.paymentCount, rentCreditAmount: row.rentCreditCents / 100,
       completedAt: row.completed ? displayTime(row.lastActivity) : null, collectionOverdue: !!collectionDate && collectionDate < today && outstanding > 0,
       agreedAmount: row.agreedCents / 100, adjustedAmount: (dueCents - row.agreedCents) / 100, dueAmount: dueCents / 100, paidAmount: paidCents / 100,
       outstandingAmount: Math.max(0, outstanding) / 100, refundDueAmount: Math.max(0, -outstanding) / 100, depositAmount: depositCents / 100,
@@ -141,23 +140,70 @@ type ListRow = Header & { matchedCount: number; machineId: string; machineNo: st
   warehouseName: string; rentalStartDate: string; rentalEndDate: string; status: RentalStatus; returnDate: string | null;
   chargeCents: number; deposit: number; config: string; matchTotal: number };
 
+type CollectionStats = {
+  orderCount: number; unpaidCount: number; partialCount: number; paidCount: number; refundCount: number; unknownCount: number;
+  overdueCount: number; unconfirmed: number; dueTotal: number; paidTotal: number; outstandingTotal: number; refundTotal: number;
+  overdueTotal: number;
+};
+
+type CollectionEntry = Pick<JournalEntry, "id" | "occurredOn" | "actorName" | "amount" | "note"> & {
+  orderId: string; kind: "payment" | "refund" | "deposit";
+};
+
+// Fetch only the visible orders, in one query under the same transaction as the balances.
+function collectionEntries(orderIds: string[]) {
+  const grouped = new Map<string, CollectionEntry[]>();
+  if (!orderIds.length) return grouped;
+  const entries = db.prepare<[string], CollectionEntry>(`
+    SELECT e.id,e.rentalOrderId AS orderId,e.occurredOn,e.kind,e.note,
+      COALESCE(NULLIF(u.realName,''),u.username,'') AS actorName,
+      CASE WHEN e.kind='deposit' THEN e.depositAppliedCents ELSE e.amountCents END / 100.0 AS amount
+    FROM rental_settlement_entries e LEFT JOIN users u ON u.id=e.actorId
+    WHERE e.rentalOrderId IN (SELECT value FROM json_each(?))
+      AND (e.kind IN ('payment','refund') OR (e.kind='deposit' AND e.depositAppliedCents>0))
+      AND NOT EXISTS (SELECT 1 FROM rental_settlement_entries rev WHERE rev.reversesEntryId=e.id AND rev.rentalOrderId=e.rentalOrderId)
+    ORDER BY e.occurredOn DESC,e.rowid DESC`).all(JSON.stringify(orderIds));
+  for (const entry of entries) {
+    const list = grouped.get(entry.orderId) ?? [];
+    list.push(entry);
+    grouped.set(entry.orderId, list);
+  }
+  return grouped;
+}
+
+function collectionSummary(stats: CollectionStats) {
+  return {
+    counts: {
+      all: stats.orderCount, outstanding: stats.unpaidCount + stats.partialCount, unpaid: stats.unpaidCount,
+      partially_paid: stats.partialCount, paid: stats.paidCount, refund_due: stats.refundCount,
+      unknown: stats.unknownCount, overdue: stats.overdueCount,
+    },
+    unconfirmed: stats.unconfirmed, due: stats.dueTotal / 100, paid: stats.paidTotal / 100,
+    outstanding: stats.outstandingTotal / 100, refund: stats.refundTotal / 100, overdue: stats.overdueTotal / 100,
+  };
+}
+
 function workspace(params: URLSearchParams, today: string) {
   const view = params.get("view") || "orders";
   const status = params.get("status") || "all";
   const due = params.get("due") || "all";
   const settlement = params.get("settlement") || "all";
+  const collection = params.get("collection") || "all";
   const machines = view === "machines";
   if (!["orders", "machines"].includes(view) || !["renting", "returned", "purchased", "closed", "all"].includes(status)
     || !["overdue", "today", "soon", "all"].includes(due) || !["all", "pending", "receipts", "completed"].includes(settlement)
+    || !Object.hasOwn(collectionLabels, collection) || machines && collection !== "all"
     || settlement !== "all" && (machines || due !== "all")) invalid("租赁筛选条件无效");
   const { page, pageSize } = pageOf(Number.MAX_SAFE_INTEGER, params);
-  const args = { today, soon: shift(today, 3), status, due, settlement, machines: Number(machines),
+  const args = { today, soon: shift(today, 3), status, due, settlement, collection, machines: Number(machines),
     term: text(params.get("search") || params.get("sn")).toLowerCase(), page, pageSize };
   // Match lines first, but amount, completion and whole-order filters always
   // come from the full ledger. Row numbers also clamp an out-of-range page.
-  const rows = db.prepare<typeof args, ListRow>(`WITH ${rentalLedger()}, matches AS (
+  const rows = db.prepare<typeof args, ListRow & CollectionStats>(`WITH ${rentalLedger()}, matches AS (
       SELECT b.*,a.id AS machineId,a.rentalNo AS machineNo,a.sn,a.brand,a.model,a.config,a.rentalStartDate,a.rentalEndDate,
         a.status,a.returnDate,a.chargeCents,a.deposit,COALESCE(w.name,w.warehouseName,'') AS warehouseName,
+        b.rentStatus IN ('unpaid','partially_paid') AS owing,
+        b.collectionDate<@today AND b.dueCents>b.paidCents AS overdue,
         COUNT(*) OVER (PARTITION BY b.orderKey) AS matchedCount,
         ROW_NUMBER() OVER (PARTITION BY b.orderKey ORDER BY a.status='renting' DESC,a.rentalEndDate,a.rentalNo) AS firstMatch
       FROM assets a JOIN ledger b ON b.orderKey=a.orderKey LEFT JOIN inventory i ON i.id=a.inventoryId LEFT JOIN warehouses w ON w.id=i.warehouseId
@@ -170,18 +216,45 @@ function workspace(params: URLSearchParams, today: string) {
           WHEN @status='returned' THEN b.returnedCount=b.totalCount WHEN @status='purchased' THEN b.boughtOutCount=b.totalCount END)
         AND CASE @settlement WHEN 'receipts' THEN b.ended AND b.paymentPlan IS NOT NULL AND b.dueCents>b.paidCents
           WHEN 'pending' THEN b.ended AND NOT b.completed WHEN 'completed' THEN b.completed ELSE 1 END
+    ), scoped AS (
+      SELECT *, CASE @collection WHEN 'all' THEN 1 WHEN 'overdue' THEN overdue
+        WHEN 'outstanding' THEN owing ELSE rentStatus=@collection END AS included
+      FROM matches WHERE @machines OR firstMatch=1
+    ), totals AS (
+      -- Keep the other filter counts visible even if the selected group is empty.
+      -- Only orders with confirmed terms contribute to the selected amounts.
+      SELECT COUNT(*) AS orderCount, COUNT(*) FILTER (WHERE rentStatus='unpaid') AS unpaidCount,
+        COUNT(*) FILTER (WHERE rentStatus='partially_paid') AS partialCount,
+        COUNT(*) FILTER (WHERE rentStatus='paid') AS paidCount,
+        COUNT(*) FILTER (WHERE rentStatus='refund_due') AS refundCount,
+        COUNT(*) FILTER (WHERE rentStatus='unknown') AS unknownCount, COUNT(*) FILTER (WHERE overdue) AS overdueCount,
+        COUNT(*) FILTER (WHERE included AND rentStatus='unknown') AS unconfirmed,
+        COALESCE(SUM(dueCents) FILTER (WHERE included AND paymentPlan IS NOT NULL),0) AS dueTotal,
+        COALESCE(SUM(paidCents) FILTER (WHERE included AND paymentPlan IS NOT NULL),0) AS paidTotal,
+        COALESCE(SUM(dueCents-paidCents) FILTER (WHERE included AND owing),0) AS outstandingTotal,
+        COALESCE(SUM(dueCents-paidCents) FILTER (WHERE included AND overdue),0) AS overdueTotal,
+        COALESCE(SUM(paidCents-dueCents) FILTER (WHERE included AND rentStatus='refund_due'),0) AS refundTotal
+      FROM scoped WHERE firstMatch=1
     ), ranked AS (
       SELECT *, COUNT(*) OVER () AS matchTotal,ROW_NUMBER() OVER (ORDER BY
+        CASE WHEN NOT @machines AND @due='all' THEN
+          CASE WHEN overdue THEN 0 WHEN owing THEN 1 WHEN rentStatus='refund_due' THEN 2 WHEN rentStatus='unknown' THEN 3 ELSE 4 END END,
+        CASE WHEN NOT @machines AND @due='all' AND owing THEN COALESCE(collectionDate,'9999-12-31') END,
         CASE WHEN @machines THEN status='renting' ELSE activeCount>0 END DESC,
         CASE WHEN @machines THEN rentalEndDate ELSE nearestDueDate END, createdAt DESC, orderKey, machineId) AS position
-      FROM matches WHERE @machines OR firstMatch=1
-    ) SELECT * FROM ranked WHERE CAST((position-1)/@pageSize AS INTEGER)=MIN(@page-1,CAST((matchTotal-1)/@pageSize AS INTEGER)) ORDER BY position`).all(args);
-  const items = rows.map(row => ({ ...summary(row, today), matchedCount: row.matchedCount, machine: {
+      FROM scoped WHERE included
+    ), paged AS (
+      SELECT * FROM ranked WHERE CAST((position-1)/@pageSize AS INTEGER)=MIN(@page-1,CAST((matchTotal-1)/@pageSize AS INTEGER))
+    ) SELECT * FROM totals LEFT JOIN paged ON 1 ORDER BY position`).all(args);
+  const expanded = !machines && params.get("showPayments") === "1";
+  const payments = expanded ? collectionEntries(rows.flatMap(row => row.orderId ? [row.orderId] : [])) : undefined;
+  const items = rows.filter(row => row.orderKey).map(row => ({ ...summary(row, today), matchedCount: row.matchedCount,
+    payments: payments && (payments.get(row.orderId || "") ?? []), machine: {
     id: row.machineId, rentalNo: row.machineNo, sn: row.sn, brand: row.brand, model: row.model, config: row.config, warehouseName: row.warehouseName,
     startDate: row.rentalStartDate, endDate: row.rentalEndDate, returnDate: row.returnDate, amount: row.chargeCents / 100,
     deposit: row.deposit, status: row.status, due: dueStatus(row.status === "renting" ? row.rentalEndDate : null, today),
   } }));
-  return { view, items, ...pageOf(rows[0]?.matchTotal ?? 0, params) };
+  return { view, items, collections: collectionSummary(rows[0]), ...pageOf(rows[0].matchTotal ?? 0, params) };
 }
 
 function catalog(actor: string) {

@@ -8,12 +8,12 @@ type Review = { data: FormData; payload: object };
 type Props<T> = {
   path: string; method: "POST" | "PATCH" | "DELETE"; title: string; confirm?: string; summary: ReactNode;
   prepare: (data: FormData) => object | string; close: () => void; saved: (result: T) => void;
-  wide?: boolean; beforeForm?: ReactNode; children?: ReactNode; review?: (data: FormData) => ReactNode; disabled?: boolean;
+  wide?: boolean; focusFirstField?: boolean; beforeForm?: ReactNode; children?: ReactNode; review?: (data: FormData) => ReactNode; disabled?: boolean;
 };
 
 // Keep the exact values and version that were reviewed. A refreshed list or a
 // delayed receipt must never silently change the subject of the submission.
-export function OperationReview<T>({ path, method, title, confirm, summary, prepare, saved, close, wide, beforeForm, children, review, disabled }: Props<T>) {
+export function OperationReview<T>({ path, method, title, confirm, summary, prepare, saved, close, wide, focusFirstField, beforeForm, children, review, disabled }: Props<T>) {
   const form = useId();
   const [draft, setDraft] = useState<Review>();
   const [error, setError] = useState("");
@@ -29,7 +29,7 @@ export function OperationReview<T>({ path, method, title, confirm, summary, prep
     const result = await operation.submit(path, method, draft.payload);
     if (result) saved(result);
   }
-  return <ActionDialog title={draft ? `核对信息 · ${title}` : title} onClose={cancel} wide={wide} footer={<>
+  return <ActionDialog title={draft ? `核对信息 · ${title}` : title} onClose={cancel} wide={wide} focusFirstField={focusFirstField && !draft} footer={<>
     {warning && <p role="alert" className="svc-error">{warning}</p>}
     <button className="desk-secondary" type="button" onClick={cancel} disabled={operation.locked}>{draft ? "继续编辑" : "取消"}</button>
     {draft ? <button type="button" className="button button-primary work-action" onClick={submit} disabled={operation.busy}>
