@@ -90,26 +90,67 @@ function verifyDescription(description, expectedVersion, expectedCommit, expecte
 
 async function pipe(command, fields = {}) {
   const id = ++requestSequence;
+  const request = JSON.stringify({ id, command, ...fields }) + '\n';
+  const deadline = Date.now() + 2000;
   return new Promise((resolve, reject) => {
-    let output = '';
-    const connection = net.connect(pipeName);
-    connection.setTimeout(150000, () => connection.destroy(new Error('Updater pipe timed out')));
-    connection.on('connect', () => connection.write(JSON.stringify({ id, command, ...fields }) + '\n'));
-    connection.on('error', reject);
-    connection.on('data', bytes => {
-      output += bytes.toString('utf8');
-      if (output.length > 4 * 1024 * 1024) return connection.destroy(new Error('Updater response exceeded limit'));
-      const newline = output.indexOf('\n');
-      if (newline < 0) return;
-      connection.destroy();
+    let settled = false;
+    let connection;
+    let retryTimer;
+    let responseTimer;
+    const connectionTimer = setTimeout(() => finish(new Error('Updater pipe connection timed out')), 2000);
+    function finish(error, result) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(connectionTimer);
+      clearTimeout(retryTimer);
+      clearTimeout(responseTimer);
+      connection?.destroy();
+      if (error) reject(error); else resolve(result);
+    }
+    function connect() {
+      if (settled) return;
+      let socket;
+      let connected = false;
+      let completed = false;
+      let output = '';
+      function fail(error) {
+        if (completed || settled) return;
+        completed = true;
+        socket?.destroy();
+        // A maintenance request can be retried only before this connection opens.
+        if (!connected && ['ENOENT', 'EBUSY'].includes(error.code) && Date.now() < deadline) {
+          retryTimer = setTimeout(connect, 25);
+        } else finish(error);
+      }
       try {
-        const response = JSON.parse(output.slice(0, newline));
-        check(response.id === id, 'Updater response ID mismatch');
-        check(response.ok === true, 'Updater rejected ' + command + ': ' + sanitize(response.error));
-        resolve(response.result);
-      } catch (error) { reject(error); }
-    });
-    connection.on('end', () => { if (!output.includes('\n')) reject(new Error('Updater response was incomplete')); });
+        socket = net.connect(pipeName);
+        connection = socket;
+        socket.once('connect', () => {
+          if (completed || settled) return;
+          connected = true;
+          clearTimeout(connectionTimer);
+          responseTimer = setTimeout(() => fail(new Error('Updater pipe timed out')), 150000);
+          try { socket.write(request, error => { if (error) fail(error); }); } catch (error) { fail(error); }
+        });
+        socket.on('error', fail);
+        socket.on('data', bytes => {
+          if (completed || settled) return;
+          output += bytes.toString('utf8');
+          if (output.length > 4 * 1024 * 1024) return fail(new Error('Updater response exceeded limit'));
+          const newline = output.indexOf('\n');
+          if (newline < 0) return;
+          try {
+            const response = JSON.parse(output.slice(0, newline));
+            check(response.id === id, 'Updater response ID mismatch');
+            check(response.ok === true, 'Updater rejected ' + command + ': ' + sanitize(response.error));
+            finish(null, response.result);
+          } catch (error) { fail(error); }
+        });
+        socket.on('end', () => fail(new Error('Updater response was incomplete')));
+        socket.on('close', () => fail(new Error('Updater response was incomplete')));
+      } catch (error) { fail(error); }
+    }
+    connect();
   });
 }
 
@@ -153,6 +194,42 @@ function services() {
   return JSON.parse(powershell("@(Get-CimInstance Win32_Service -Filter \"Name='SUGRIDInventory' OR Name='SUGRIDInventoryUpdater'\" | Select-Object Name,State,StartName,PathName,ProcessId) | ConvertTo-Json -Compress"));
 }
 
+function verifyPipeIdentity(expectedProcessId) {
+  check(Number.isSafeInteger(expectedProcessId) && expectedProcessId > 0, 'The updater service has no running process');
+  const id = ++requestSequence;
+  const pipeIdentity = powershell(`
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class SugridPipeIdentity { [DllImport("kernel32.dll", SetLastError=true)] public static extern bool GetNamedPipeServerProcessId(IntPtr pipe, out uint pid); }'
+$client = [IO.Pipes.NamedPipeClientStream]::new('.', 'SUGRIDInventoryUpdater-v1', [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
+$timeout = [Threading.CancellationTokenSource]::new(10000)
+$output = [IO.MemoryStream]::new()
+try {
+    $client.Connect(10000)
+    [uint32]$serverProcessId = 0
+    if (-not [SugridPipeIdentity]::GetNamedPipeServerProcessId($client.SafePipeHandle.DangerousGetHandle(), [ref]$serverProcessId)) { throw 'Cannot authenticate pipe server' }
+    if ($serverProcessId -ne ${expectedProcessId}) { throw 'The named pipe server PID differs from SCM' }
+    $request = [Text.Encoding]::UTF8.GetBytes('{"id":${id},"command":"status"}' + [char]10)
+    $client.WriteAsync($request, 0, $request.Length, $timeout.Token).GetAwaiter().GetResult()
+    $buffer = [byte[]]::new(4096)
+    do {
+        $count = $client.ReadAsync($buffer, 0, $buffer.Length, $timeout.Token).GetAwaiter().GetResult()
+        if ($count -eq 0) { throw 'Updater identity response was incomplete' }
+        $output.Write($buffer, 0, $count)
+        if ($output.Length -gt 4 * 1024 * 1024) { throw 'Updater identity response exceeded limit' }
+        $text = [Text.Encoding]::UTF8.GetString($output.ToArray())
+        $newline = $text.IndexOf([char]10)
+    } while ($newline -lt 0)
+    $response = $text.Substring(0, $newline) | ConvertFrom-Json
+    if ($response.id -ne ${id}) { throw 'Updater identity response ID mismatch' }
+    if ($response.ok -isnot [bool] -or -not $response.ok) { throw 'Updater rejected identity status request' }
+    $serverProcessId
+} finally {
+    $client.Dispose()
+    $timeout.Dispose()
+    $output.Dispose()
+}`);
+  check(Number(pipeIdentity) === expectedProcessId, 'The named pipe server PID differs from SCM');
+}
+
 function checkServices(inventoryState) {
   const items = services();
   check(Array.isArray(items) && items.length === 2, 'Both production-named Windows services must be installed');
@@ -166,8 +243,7 @@ function checkServices(inventoryState) {
   check(servicePath(inventory.PathName)?.toLowerCase() === expectedHost.toLowerCase(), 'SCM inventory executable path differs');
   check(servicePath(updater.PathName)?.toLowerCase() === expectedUpdater.toLowerCase(), 'SCM updater executable path differs');
   check(inventory.State === inventoryState && updater.State === 'Running', 'Unexpected Windows service running state');
-  const pipeIdentity = powershell(`Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class SugridPipeIdentity { [DllImport("kernel32.dll", SetLastError=true)] public static extern bool GetNamedPipeServerProcessId(IntPtr pipe, out uint pid); }'; $client=[IO.Pipes.NamedPipeClientStream]::new('.', 'SUGRIDInventoryUpdater-v1', [IO.Pipes.PipeDirection]::InOut); try { $client.Connect(10000); [uint32]$serverProcessId=0; if(-not [SugridPipeIdentity]::GetNamedPipeServerProcessId($client.SafePipeHandle.DangerousGetHandle(), [ref]$serverProcessId)){throw 'Cannot authenticate pipe server'}; $serverProcessId } finally {$client.Dispose()}`);
-  check(Number(pipeIdentity) === updater.ProcessId && updater.ProcessId > 0, 'The named pipe server PID differs from SCM');
+  verifyPipeIdentity(updater.ProcessId);
   const operators = readJson(path.join(configuration.managedRoot, 'updater', 'operators.json'));
   check(operators.allowedSids?.includes(configuration.operatorSid), 'The requested maintenance SID was not retained');
   event('verified-windows-services', { inventoryState, pipeServerPidMatches: true, operatorRetained: true });
@@ -457,7 +533,9 @@ async function main() {
   event('completed-hosted-windows-acceptance', { mode: configuration.mode, schema: 45, version: configuration.expectedVersion });
 }
 
-main().then(() => {
+module.exports = { pipe, verifyPipeIdentity };
+
+if (require.main === module) main().then(() => {
   fs.writeFileSync(configuration.reportPath, JSON.stringify({ success: true, mode: configuration.mode, version: configuration.expectedVersion,
     commit: configuration.expectedCommit, installerSha256: configuration.installerSha256, packageSha256: configuration.packageSha256,
     events }, null, 2), { flag: 'wx' });
