@@ -128,8 +128,8 @@ function previousLogin(db, userId) {
   return { id, userId, token };
 }
 
-test("the one-time update retires every prior device and its workbook locks without accepting a renamed cookie", async t => {
-  const { db, session, auth, jar, call, input } = fixture(t, false);
+test("updating preserves active logins, their original expiry and their workbook leases across devices", async t => {
+  const { db, session, auth, jar, call, input, load } = fixture(t, false);
   db.pragma("foreign_keys = ON");
   const add = db.prepare("INSERT INTO users(id,username,password,role,status) VALUES(?,?,?,'admin','active')");
   add.run("first", input.username, input.password);
@@ -144,39 +144,53 @@ test("the one-time update retires every prior device and its workbook locks with
     .run(otherUser.id);
 
   assert.equal(session.LEGACY_SESSION_COOKIE, "inventory_session");
-  jar.set(session.SESSION_COOKIE, { value: old.token });
-  await call("me", undefined, 401);
-  await assert.rejects(auth.requireLogin(), { status: 401 });
-  assert.throws(() => auth.loginUser(old), { status: 401 });
-  assert.equal(session.activeSession(otherDevice.token), undefined);
-  assert.equal(session.sessionUser(otherUser.token), null);
+  jar.set(session.LEGACY_SESSION_COOKIE, { value: old.token });
+  assert.equal((await call("me", undefined, 200)).data.user.id, "first");
+  assert.equal(jar.get(session.LEGACY_SESSION_COOKIE).value, old.token);
+  assert.equal(jar.has(session.SESSION_COOKIE), false);
+  const login = await auth.requireLogin();
+  assert.equal(login.id, old.id);
+  assert.equal(auth.loginUser(login).id, "first");
+  const account = load("@/app/api/account/sessions/route");
+  const devices = (await (await account.GET()).json()).data.sessions;
+  assert.deepEqual(devices.filter(row => row.isCurrent).map(row => row.id), [old.id]);
+  assert.equal(devices.length, 2);
 
+  // A login in a different browser must not remove another device's session or locks.
+  jar.clear();
+  await call("login", input, 200);
   jar.clear();
   jar.set(session.LEGACY_SESSION_COOKIE, { value: old.token });
-  await call("me", undefined, 401);
+  const restarted = loadApi({ "@/lib/db": { __esModule: true, default: db }, "next/headers": { cookies: async () => jar } });
+  assert.equal((await restarted("@/lib/auth").requireUser()).id, "first");
+  assert.equal(db.prepare("SELECT expiresAt FROM sessions WHERE id=?").pluck().get(old.id), "2099-01-01");
+  assert.equal(db.prepare("SELECT sessionId FROM workbook_edit_leases").pluck().get(), old.id);
+  assert.equal(db.prepare("SELECT sessionId FROM workbook_cell_leases").pluck().get(), otherUser.id);
+
+  await call("logout", undefined, 200);
   assert.equal(jar.get(session.LEGACY_SESSION_COOKIE).maxAge, 0);
   assert.equal(jar.has(session.SESSION_COOKIE), false);
-  for (const table of ["sessions", "workbook_edit_leases", "workbook_cell_leases"]) {
-    assert.equal(db.prepare(`SELECT count(*) FROM ${table}`).pluck().get(), 0);
-  }
-  assert.equal(db.prepare("SELECT count(*) FROM workbooks").pluck().get(), 1);
-  assert.equal(db.prepare("SELECT count(*) FROM users").pluck().get(), 2);
-  await call("login", input, 200);
-  await call("me", undefined, 200);
+  assert.throws(() => auth.loginUser(login), { status: 401 });
+  assert.equal(db.prepare("SELECT count(*) FROM workbook_edit_leases").pluck().get(), 0);
+  assert.equal(db.prepare("SELECT sessionId FROM workbook_cell_leases").pluck().get(), otherUser.id);
+  jar.set(session.LEGACY_SESSION_COOKIE, { value: otherDevice.token });
+  assert.equal((await auth.requireLogin()).id, otherDevice.id);
 });
 
-test("direct re-login, another device, a late old tab and a server restart preserve new sessions", async t => {
+test("a successful re-login replaces just the presented legacy session and preserves other devices", async t => {
   const { db, jar, session, call, input } = fixture(t);
   db.prepare("INSERT INTO users(id,username,password,role,status) VALUES('admin',?,?,'admin','active')")
     .run(input.username, input.password);
   const old = previousLogin(db, "admin");
   assert.equal(session.LEGACY_SESSION_COOKIE, "sugrid_workspace_qa_session");
   jar.set(session.LEGACY_SESSION_COOKIE, { value: old.token });
+  await call("login", { ...input, password: randomUUID() }, 401);
+  await call("me", undefined, 200);
   await call("login", input, 200);
   assert.equal(jar.get(session.LEGACY_SESSION_COOKIE).maxAge, 0);
   const current = jar.get(session.SESSION_COOKIE).value;
   const other = session.createSession("admin", { browser: "Other", os: null });
-  assert.equal(session.accountSessions("admin", current).length, 2);
+  assert.equal(session.accountSessions("admin", session.activeSession(current).id).length, 2);
   const freshServer = loadApi({ "@/lib/db": { __esModule: true, default: db }, "next/headers": { cookies: async () => jar } });
   const restarted = freshServer("@/modules/auth/sessions");
   assert.equal(restarted.sessionUser(current).id, "admin");
@@ -191,9 +205,66 @@ test("direct re-login, another device, a late old tab and a server restart prese
   jar.set(session.LEGACY_SESSION_COOKIE, { value: old.token });
   await call("me", undefined, 200);
   assert.equal(jar.get(session.SESSION_COOKIE).value, current);
-  assert.equal(jar.get(session.LEGACY_SESSION_COOKIE).maxAge, 0);
   assert.equal(restarted.sessionUser(other).id, "admin");
-  assert.equal(restarted.activeSession(old.token), undefined);
+  assert.equal(restarted.activeSession(old.token, session.LEGACY_SESSION_COOKIE), undefined);
+});
+
+test("an expired, revoked or disabled legacy login cannot resume after an update", async t => {
+  const { db, session, auth, jar, call, input } = fixture(t);
+  db.prepare("INSERT INTO users(id,username,password,role,status) VALUES('admin',?,?,'admin','active')")
+    .run(input.username, input.password);
+  const old = previousLogin(db, "admin");
+  jar.set(session.LEGACY_SESSION_COOKIE, { value: old.token });
+  const login = await auth.requireLogin();
+  db.exec("UPDATE users SET status='disabled'");
+  await call("me", undefined, 401);
+  assert.throws(() => auth.loginUser(login), { status: 401 });
+  db.exec("UPDATE users SET status='active'; UPDATE sessions SET expiresAt='2020-01-01'");
+  await call("me", undefined, 401);
+  await assert.rejects(auth.requireLogin(), { status: 401 });
+  assert.throws(() => auth.loginUser(login), { status: 401 });
+  db.exec("UPDATE sessions SET expiresAt='2099-01-01', revokedAt='2026-12-31'");
+  await call("me", undefined, 401);
+  await assert.rejects(auth.requireLogin(), { status: 401 });
+  await call("login", input, 200);
+  assert.equal(db.prepare("SELECT count(*) FROM sessions WHERE id=?").pluck().get(old.id), 0);
+});
+
+test("current cookie takes precedence over a legacy account and logout clears both", async t => {
+  const { db, session, auth, jar, call, input } = fixture(t);
+  const add = db.prepare("INSERT INTO users(id,username,password,role,status) VALUES(?,?,?,'admin','active')");
+  add.run("first", input.username, input.password);
+  add.run("second", "second", randomUUID());
+  const old = previousLogin(db, "first");
+  jar.set(session.LEGACY_SESSION_COOKIE, { value: old.token });
+  jar.set(session.SESSION_COOKIE, { value: old.token });
+  await call("me", undefined, 401);
+  await assert.rejects(auth.requireLogin(), { status: 401 });
+  const current = session.createSession("second", { browser: null, os: null });
+  jar.set(session.SESSION_COOKIE, { value: current });
+  assert.equal((await call("me", undefined, 200)).data.user.id, "second");
+  assert.equal((await auth.requireLogin()).userId, "second");
+  await call("logout", undefined, 200);
+  assert.equal(jar.get(session.SESSION_COOKIE).maxAge, 0);
+  assert.equal(jar.get(session.LEGACY_SESSION_COOKIE).maxAge, 0);
+  assert.equal(session.activeSession(current), undefined);
+  assert.equal(session.activeSession(old.token, session.LEGACY_SESSION_COOKIE), undefined);
+});
+
+test("signing out the current legacy device from account settings expires its cookie", async t => {
+  const { db, session, jar, load, input } = fixture(t);
+  db.prepare("INSERT INTO users(id,username,password,role,status) VALUES('admin',?,?,'admin','active')")
+    .run(input.username, input.password);
+  const old = previousLogin(db, "admin");
+  jar.set(session.LEGACY_SESSION_COOKIE, { value: old.token });
+  const account = load("@/app/api/account/sessions/route");
+  const request = new Request("http://localhost/api/account/sessions", {
+    method: "DELETE", body: JSON.stringify({ id: old.id }),
+  });
+  const response = await account.DELETE(request);
+  assert.equal(response.status, 200);
+  assert.equal(response.cookies.get(session.LEGACY_SESSION_COOKIE).maxAge, 0);
+  assert.equal(session.activeSession(old.token, session.LEGACY_SESSION_COOKIE), undefined);
 });
 
 test("personal account shows only the signed-in user's active sessions and paged login events", async t => {

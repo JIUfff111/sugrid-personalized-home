@@ -2,7 +2,7 @@ import { AuthError, USER_ROLES } from "@/lib/auth";
 import db from "@/lib/db";
 import { createPendingAccount, findCredentials, publicUser, upgradePassword } from "./accounts";
 import { hashPassword, verifyPassword } from "./password";
-import { createSession, recordLogin, type requestDevice } from "./sessions";
+import { createSession, LEGACY_SESSION_COOKIE, recordLogin, revokeSession, type requestDevice } from "./sessions";
 
 export class UserValidationError extends Error {}
 
@@ -31,7 +31,7 @@ export async function register(input: unknown) {
   return createPendingAccount(username, realName, await hashPassword(password));
 }
 
-export async function signIn(input: unknown, device: ReturnType<typeof requestDevice>) {
+export async function signIn(input: unknown, device: ReturnType<typeof requestDevice>, previousLegacyToken?: string) {
   const { username, password } = credentials(input);
   const account = findCredentials(username);
   if (!account || !await verifyPassword(password, account.password)) {
@@ -54,6 +54,7 @@ export async function signIn(input: unknown, device: ReturnType<typeof requestDe
       return new AuthError("FORBIDDEN", pending ? "账号正在等待管理员审核" : "账号已停用，请联系管理员");
     }
     if (upgraded) upgradePassword(account.id, upgraded);
+    if (previousLegacyToken) revokeSession(previousLegacyToken, LEGACY_SESSION_COOKIE);
     const token = createSession(user.id, device);
     recordLogin(user.id, username, "success", device);
     return { user, token };

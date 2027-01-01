@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   try {
     const options = sessionCookieOptions(request);
     const previous = (await cookies()).get(LEGACY_SESSION_COOKIE)?.value;
-    const { user, token } = await signIn(await readAuthBody(request), requestDevice(request));
+    const { user, token } = await signIn(await readAuthBody(request), requestDevice(request), previous);
     try {
       const response = authSuccess({ user, testMode });
       response.cookies.set(SESSION_COOKIE, token, options);

@@ -4,11 +4,9 @@ import { publicUser } from "./accounts";
 
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 export const testMode = process.env.INVENTORY_TEST_MODE === "1";
-// Fixed across builds and restarts. An old tab can expire its own cookie without
-// overwriting a successful sign-in from another tab.
-const sessionGeneration = "v2";
 export const LEGACY_SESSION_COOKIE = testMode ? "sugrid_workspace_qa_session" : "inventory_session";
-export const SESSION_COOKIE = `${LEGACY_SESSION_COOKIE}_${sessionGeneration}`;
+export const SESSION_COOKIE = `${LEGACY_SESSION_COOKIE}_v2` as const;
+type CookieName = typeof SESSION_COOKIE | typeof LEGACY_SESSION_COOKIE;
 
 export function sessionCookieOptions(request: Request) {
   const setting = process.env.SESSION_COOKIE_SECURE?.trim().toLowerCase();
@@ -41,16 +39,9 @@ export function recordLogin(userId: string | null, username: string, result: Sig
     .run(randomUUID(), userId, username, result, device.browser, device.os, new Date().toISOString());
 }
 
-function tokenHash(token: string) {
-  // Renaming a cookie alone would let a client replay the previous token.
-  return `${sessionGeneration}:${createHash("sha256").update(token).digest("hex")}`;
-}
-
-export function pruneSessions(now = new Date().toISOString()) {
-  // Prior releases stored bare hex digests. Both workbook lease tables cascade
-  // on session deletion. A simultaneous new login always has a tagged digest.
-  db.prepare(`DELETE FROM sessions
-    WHERE expiresAt <= ? OR revokedAt IS NOT NULL OR instr(tokenHash, ':') = 0`).run(now);
+function tokenHash(token: string, name: CookieName = SESSION_COOKIE) {
+  const digest = createHash("sha256").update(token).digest("hex");
+  return name === LEGACY_SESSION_COOKIE ? digest : `v2:${digest}`;
 }
 
 export function createSession(userId: string, device: Device) {
@@ -58,7 +49,7 @@ export function createSession(userId: string, device: Device) {
   const now = new Date();
   const created = now.toISOString();
   const expiry = new Date(now.getTime() + SESSION_MAX_AGE * 1000).toISOString();
-  pruneSessions(created);
+  db.prepare("DELETE FROM sessions WHERE expiresAt <= ? OR revokedAt IS NOT NULL").run(created);
   db.prepare(`INSERT INTO sessions (id, userId, tokenHash, expiresAt, createdAt, lastSeenAt, browser, os)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(randomUUID(), userId, tokenHash(token), expiry, created, created, device.browser, device.os);
@@ -87,33 +78,39 @@ export function revokeLogins(userId: string, scope: { only?: string; except?: st
   return revoked.changes;
 }
 
-export function activeSession(token: string) {
+export function activeSession(token: string, name: CookieName = SESSION_COOKIE) {
   return db.prepare<[string, string], { id: string; userId: string }>(
     "SELECT id, userId FROM sessions WHERE tokenHash = ? AND revokedAt IS NULL AND expiresAt > ?",
-  ).get(tokenHash(token), new Date().toISOString());
+  ).get(tokenHash(token, name), new Date().toISOString());
 }
 
 export function refreshSession(id: string, userId: string) {
   const now = new Date().toISOString();
   return db.prepare(`UPDATE sessions SET lastSeenAt = ? WHERE id = ? AND userId = ?
-    AND tokenHash GLOB ? AND revokedAt IS NULL AND expiresAt > ?`)
-    .run(now, id, userId, `${sessionGeneration}:*`, now).changes === 1;
+    AND revokedAt IS NULL AND expiresAt > ?`)
+    .run(now, id, userId, now).changes === 1;
 }
 
-export function revokeSession(token: string) {
+export function revokeBrowserSessions(sessions: { token: string; name: CookieName }[]) {
   db.transaction(() => {
-    const row = activeSession(token);
-    if (row) revokeLogins(row.userId, { only: row.id });
+    for (const { token, name } of sessions) {
+      const row = activeSession(token, name);
+      if (row) revokeLogins(row.userId, { only: row.id });
+    }
   }).immediate();
 }
 
-export function sessionUser(token: string) {
+export function revokeSession(token: string, name: CookieName = SESSION_COOKIE) {
+  revokeBrowserSessions([{ token, name }]);
+}
+
+export function sessionUser(token: string, name: CookieName = SESSION_COOKIE) {
   const now = new Date().toISOString();
   return db.transaction(() => {
     const row = db.prepare<[string, string, string], { userId: string }>(`
       UPDATE sessions SET lastSeenAt = ? WHERE tokenHash = ? AND revokedAt IS NULL AND expiresAt > ?
       RETURNING userId
-    `).get(now, tokenHash(token), now);
+    `).get(now, tokenHash(token, name), now);
     return row ? publicUser(row.userId) : null;
   })();
 }
@@ -121,12 +118,12 @@ export function sessionUser(token: string) {
 type AccountDevice = Device & { id: string; createdAt: string };
 type SessionRow = AccountDevice & { lastSeenAt: string | null; expiresAt: string; current: number };
 
-export function accountSessions(userId: string, token: string) {
+export function accountSessions(userId: string, currentSessionId: string) {
   const rows = db.prepare<[string, string, string], SessionRow>(`
-    SELECT id, browser, os, createdAt, lastSeenAt, expiresAt, tokenHash = ? AS current
+    SELECT id, browser, os, createdAt, lastSeenAt, expiresAt, id = ? AS current
     FROM sessions WHERE userId = ? AND revokedAt IS NULL AND expiresAt > ?
     ORDER BY lastSeenAt DESC, createdAt DESC, id DESC
-  `).all(tokenHash(token), userId, new Date().toISOString());
+  `).all(currentSessionId, userId, new Date().toISOString());
   return rows.map(row => ({
     ...row, browser: row.browser || "未记录", os: row.os || "未记录",
     current: row.current === 1, isCurrent: row.current === 1, lastActiveAt: row.lastSeenAt,

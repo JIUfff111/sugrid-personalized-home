@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { publicUser } from "@/modules/auth/accounts";
-import { activeSession, refreshSession, SESSION_COOKIE, sessionUser } from "@/modules/auth/sessions";
+import { activeSession, LEGACY_SESSION_COOKIE, refreshSession, SESSION_COOKIE, sessionUser } from "@/modules/auth/sessions";
 import { errorResponse } from "./api-helpers";
 import db from "./db";
 import type { WorkbookPermissions } from "./workbook-access";
@@ -42,9 +42,19 @@ export function authErrorResponse(error: unknown) {
   });
 }
 
+// A present current cookie always wins, even if expired. Never switch accounts on a failed check.
+export async function browserSessions() {
+  const store = await cookies();
+  const names = [SESSION_COOKIE, LEGACY_SESSION_COOKIE] as const;
+  return names.flatMap(name => {
+    const cookie = store.get(name);
+    return cookie ? [{ name, token: cookie.value }] : [];
+  });
+}
+
 export async function getCurrentUser() {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const user = token ? sessionUser(token) : null;
+  const [current] = await browserSessions();
+  const user = current?.token ? sessionUser(current.token, current.name) : null;
   return user?.status === "active" && USER_ROLES.includes(user.role) ? user : null;
 }
 
@@ -63,8 +73,8 @@ export async function requireRole(...roles: UserRole[]) {
 export type Login = { id: string; userId: string };
 
 export async function requireLogin() {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const login = token && activeSession(token);
+  const [current] = await browserSessions();
+  const login = current?.token && activeSession(current.token, current.name);
   if (!login) throw new AuthError("UNAUTHORIZED", "登录已失效，请重新登录");
   return login;
 }
