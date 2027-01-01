@@ -184,11 +184,11 @@ export function InventoryStatus({ ids, undo, close, done }: Dismiss & { ids: str
   if (ids.length > 100) return <ActionDialog title={title} onClose={close} footer={<button className="desk-secondary" onClick={close}>返回选择</button>}>
     <p role="alert" className="stock-warning">已选 {ids.length} 台，每次最多处理 100 台，请减少选择。</p>
   </ActionDialog>;
-  if (!data || !sameDevices(ids, [...data.eligible, ...data.blocked].map(row => row.id))) return <ActionDialog title={title} onClose={close}>
+  if (!data || !sameDevices(ids, [...data.eligible, ...data.blocked].map(row => row.id))) return <ActionDialog title={title} onClose={close} wide loading={preview.loading}>
     <RequestState message="正在逐台核查状态和占用…" error={data ? "设备预检结果不完整" : preview.error} retry={preview.retry} />
   </ActionDialog>;
   const { eligible, blocked } = data;
-  if (!eligible.length || (blocked.length && !partial)) return <ActionDialog title="核对可处理设备" onClose={close} footer={<>
+  if (!eligible.length || (blocked.length && !partial)) return <ActionDialog title="核对可处理设备" wide onClose={close} footer={<>
     <button className="desk-secondary" onClick={close}>返回选择</button>
     <button className="desk-secondary" onClick={refresh}>重新预检</button>
     {!!eligible.length && <button className="button button-primary work-action" onClick={() => setPartial(true)}>仅处理 {eligible.length} 台</button>}

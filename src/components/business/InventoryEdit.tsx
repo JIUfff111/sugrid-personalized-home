@@ -45,7 +45,7 @@ export function InventoryEdit({ id, mode, close, done }: { id: string; mode: key
       setSnapshot(query.data);
       return null;
     }
-    return <ActionDialog title={title} onClose={close}>
+    return <ActionDialog title={title} onClose={close} wide loading={query.loading}>
       <RequestState error={query.data ? "读取到的设备与所选设备不符" : query.error} retry={query.retry} />
     </ActionDialog>;
   }
@@ -85,7 +85,7 @@ export function InventoryEdit({ id, mode, close, done }: { id: string; mode: key
     if (receipt) done();
   };
   const heading = write.receipt ? (write.receipt.changed ? "修改已保存" : "资料与现有记录一致") : review ? `核对 · ${title}` : title;
-  return <ActionDialog title={heading} onClose={back} wide={!asset} footer={write.receipt || blocked
+  return <ActionDialog title={heading} onClose={back} wide focusFirstField={!review && !blocked && !write.receipt} footer={write.receipt || blocked
     ? <button className="desk-secondary" onClick={close}>返回设备详情</button> : <>
       {message && <span className="stock-warning" role="alert">{message}</span>}
       <button className="desk-secondary" disabled={write.locked} onClick={back}>{review ? "继续编辑" : "取消"}</button>
@@ -97,7 +97,7 @@ export function InventoryEdit({ id, mode, close, done }: { id: string; mode: key
     {blocked && <p role="alert" className="stock-warning">{!canEdit ? "当前账号无编辑权限" : assetBlockedReason || "此设备暂时不能变更资产"}</p>}
     {review ? <Changes before={fields} after={changes} /> : <>
       {!!lockedFields.length && !blocked && <p className="desk-note inventory-locks">设备已占用，受限字段暂时锁定。</p>}
-      <div className="desk-fields inventory-edit-fields">
+      <div className={asset ? "desk-fields" : "desk-fields inventory-edit-fields"}>
         {keys.map(key => <EditField key={key} name={key} asset={asset} value={draft[key] ?? displayValue(fields[key])}
           brands={snapshot.brands} disabled={blocked || lockedFields.includes(key)} change={value => {
             const next = { ...draft, [key]: value };

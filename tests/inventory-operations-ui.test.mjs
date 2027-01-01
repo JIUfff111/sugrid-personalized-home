@@ -3,6 +3,7 @@ import test from "node:test";
 import { loadApi } from "./auth-loader.mjs";
 
 const load = loadApi();
+const { createBackdropGesture } = load("@/components/business/dialog-events");
 const {
   availableActions, canRestore, editChanges, editIssue, editPayload, hasInventoryChanges, inventoryPermissions, nextStatus,
   operationBody, sameDevices, stockPermissions, statusIssue, statusPayload, transferIssue, transferReceiptAddress,
@@ -177,4 +178,31 @@ test("following a transfer receipt preserves list filters, unresolved stock sele
   assert.equal(paused.pages[1].paused, true);
   const create = "/inventory?view=transfers&status=pending&search=SN1&page=3&transferId=new&ids=a,b";
   assert.equal(transferReceiptAddress(create, "order2"), "/inventory?view=transfers&status=pending&search=SN1&page=3&transferId=order2");
+});
+
+test("an input drag ending outside a dialog cannot dismiss it through the synthesized click", () => {
+  const backdrop = createBackdropGesture();
+  const dialog = { getBoundingClientRect: () => ({ left: 230, top: 40, right: 1030, bottom: 680 }) };
+  const outside = { pointerId: 1, button: 0, currentTarget: dialog, target: dialog, clientX: 180, clientY: 156 };
+  const field = { ...outside, target: { tagName: "INPUT" }, clientX: 395 };
+  function click(start, end, target = outside) {
+    backdrop.onPointerDown(start);
+    backdrop.onPointerUp(end);
+    return backdrop.isClick(target);
+  }
+  assert.equal(click(field, outside), false);
+  assert.equal(click(outside, field), false);
+  assert.equal(click(outside, { ...outside, pointerId: 2 }), false);
+  backdrop.onPointerDown(outside);
+  backdrop.onPointerCancel();
+  backdrop.onPointerUp(outside);
+  assert.equal(backdrop.isClick(outside), false);
+  for (const change of [{ clientX: 232 }, { button: 2 }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+    const event = { ...outside, ...change };
+    assert.equal(click(event, outside), false);
+    assert.equal(click(outside, event), false);
+    assert.equal(click(outside, outside, event), false);
+  }
+  assert.equal(click(outside, outside), true);
+  assert.equal(backdrop.isClick(outside), false);
 });

@@ -73,7 +73,10 @@ export function ListSearch({ value, placeholder, change, pasteBatch, clearLabel 
           if (composing) setDraft(event.target.value);
           else edit(event.target.value);
         }} onKeyDown={event => {
-          if (event.key === "Escape" && !event.nativeEvent.isComposing) edit("");
+          if (event.key === "Escape" && displayed && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            edit("");
+          }
         }} />
       {displayed && <button type="button" className="search-clear" aria-label={clearLabel} onClick={() => {
         edit("");

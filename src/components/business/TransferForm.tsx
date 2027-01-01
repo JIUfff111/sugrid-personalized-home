@@ -92,7 +92,7 @@ export function NewTransfer({ initial, close, done, onOpenReceipt }: {
   if (limit) return <ActionDialog title="发起调拨" onClose={close} footer={<button className="desk-secondary" onClick={close}>返回选择</button>}>
     <p className="transfer-warning" role="alert">已选 {picked.length} 台，调拨上限为 200 台，请减少选择。</p>
   </ActionDialog>;
-  return <ActionDialog wide title={review ? "核对调拨申请" : "发起调拨"} onClose={back} footer={<>
+  return <ActionDialog wide loading={!review && selection.loading && !candidates.data} title={review ? "核对调拨申请" : "发起调拨"} onClose={back} footer={<>
     <span className="desk-note transfer-count" role="status">已选 {picked.length} 台{data && ` · ${data.batches.length} 批`}</span>
     {review ? <>
       <button className="desk-secondary" onClick={back} disabled={write.locked}>继续编辑</button>

@@ -10,7 +10,7 @@ import { useSession } from "../original-home/SessionProvider";
 import { entryHref } from "../original-home/home-entries";
 import { inventoryChanged, useWorkspaceData } from "../original-home/use-workspace-data";
 import { ListPages, ListSearch } from "./ListTools";
-import { ActionDialog, Choice } from "./WorkControls";
+import { ActionDialog, Choice, DialogFlow } from "./WorkControls";
 import { CopyValue, DeviceNumbers } from "./CopyValue";
 import { IdChoice, RequestState } from "./InventoryRequest";
 import { money, saleLookup, validPrice } from "./sale-entry";
@@ -31,7 +31,7 @@ function NewReturn(props: RequestProps) {
   if (seed) return <ReturnRequest {...props} {...seed} />;
   if (!sources.data || initial.loading || initial.error || initial.data?.rejected.length) {
     const current = !sources.data ? sources : initial;
-    return <ActionDialog title="供应商退货申请" onClose={props.close}>
+    return <ActionDialog wide loading={current.loading} title="供应商退货申请" onClose={props.close}>
       <RequestState error={current.error || initial.data?.rejected[0]?.reason} retry={current.retry} />
     </ActionDialog>;
   }
@@ -211,7 +211,7 @@ export function SupplierReturns() {
       </table>
       <ListPages data={data} turn={value => change({ page: String(value) })} />
     </>}
-    {creating ? <NewReturn key={initialId} initialId={initialId} close={() => change({})} saved={saved} />
+    {creating ? <DialogFlow><NewReturn key={initialId} initialId={initialId} close={() => change({})} saved={saved} /></DialogFlow>
       : recordId && <ReturnDetail key={recordId} id={recordId} close={() => change({})} saved={saved} />}
   </>;
 }

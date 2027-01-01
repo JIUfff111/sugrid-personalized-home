@@ -12,7 +12,7 @@ import { field, OperationReview } from "./OperationReview";
 import { Field, Pick } from "./service-actions";
 import { money, saleLookup } from "./sale-entry";
 import { StockPicker } from "./StockPicker";
-import { ActionDialog, Choice } from "./WorkControls";
+import { ActionDialog, Choice, DialogFlow } from "./WorkControls";
 
 export type RentalReceipt = { id: string; rentalNo: string; orderKey: string; recordNo?: string; netDue?: number };
 export type RentalCallbacks = { saved: (receipt: RentalReceipt) => void; close: () => void };
@@ -75,6 +75,10 @@ function customerInfo(data: FormData) {
 }
 
 export function RentalOrderForm(props: Props) {
+  return <DialogFlow><RentalFormLoader {...props} /></DialogFlow>;
+}
+
+function RentalFormLoader(props: Props) {
   const [initial, setInitial] = useState<{ catalog: RentalCatalog; machine?: SaleDevice }>();
   const catalog = useWorkspaceData<RentalCatalog>(initial ? null : rentals + "?resource=catalog");
   const machine = useWorkspaceData<Pick<SaleDesk, "items" | "rejected">>(!initial && props.initialId
@@ -83,7 +87,7 @@ export function RentalOrderForm(props: Props) {
   const rejected = machine.data?.rejected[0]?.reason;
   if (catalog.data && (!props.initialId || machine.data?.items.length)) setInitial({ catalog: catalog.data, machine: machine.data?.items[0] });
   const problem = catalog.data ? machine : catalog;
-  return <ActionDialog title={props.order ? props.order.rentalNo : "新增租赁"} onClose={props.close}>
+  return <ActionDialog wide loading={problem.loading && !rejected} title={props.order ? props.order.rentalNo : "新增租赁"} onClose={props.close}>
     <RequestState retry={problem.retry} error={rejected || problem.error} />
   </ActionDialog>;
 }

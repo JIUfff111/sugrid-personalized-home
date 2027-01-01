@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ClipboardList, Laptop, Plus, ScanLine, Smartphone, Tablet } from "lucide-react";
 import { requestData } from "@/lib/workspace-api";
 import type { SaleDesk, SaleDevice } from "@/modules/sales/types";
@@ -39,7 +39,7 @@ function Picker({ query, selected, add, close, warehouses, scope }: PickerProps 
   const checkedIds = new Set(pending.map(item => item.id));
   const checked = available.length > 0 && available.every(item => checkedIds.has(item.id));
   const remove = (id: string) => setPending(pending.filter(row => row.id !== id));
-  return <ActionDialog wide title={`选择${scope.label}设备`} onClose={close} footer={<>
+  return <ActionDialog wide focusFirstField title={`选择${scope.label}设备`} onClose={close} footer={<>
     <button type="button" className="desk-secondary" onClick={close}>取消</button>
     <button type="button" className="button button-primary work-action" disabled={!pending.length} onClick={() => add(pending)}>加入本单 · {pending.length} 台</button>
   </>}>
@@ -101,7 +101,7 @@ function Batch({ value, selected, add, close, remember, scope }: PickerProps & {
     if (remaining) setText(remaining);
     else close();
   }
-  return <ActionDialog title="批量添加设备" onClose={close} footer={<>
+  return <ActionDialog title="批量添加设备" focusFirstField onClose={close} footer={<>
     <button className="desk-secondary" onClick={close}>返回录入</button>
     <button className="button button-primary work-action" disabled={!count} onClick={accept}>加入匹配的 {count} 台</button>
   </>}>
@@ -131,6 +131,12 @@ export function StockPicker({ selected, add, warehouses, suggestions, onPending,
   const queue = useRef(Promise.resolve());
   const [pending, setPending] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const previousDialog = useRef(dialog);
+  useLayoutEffect(() => {
+    // The scan field stays inert until the picker has actually closed.
+    if (previousDialog.current && !dialog) input.current?.focus({ preventScroll: true });
+    previousDialog.current = dialog;
+  }, [dialog]);
   useEffect(() => {
     const timer = setTimeout(() => setReady(query), 180);
     return () => clearTimeout(timer);
@@ -143,13 +149,13 @@ export function StockPicker({ selected, add, warehouses, suggestions, onPending,
   const candidates = data?.items.filter(item => !selected.includes(item.id)) ?? [];
   function close() {
     setDialog(undefined);
-    input.current?.focus({ preventScroll: true });
   }
   function append(items: SaleDevice[]) {
     add(items);
     setQuery("");
     setNotice("");
-    close();
+    if (dialog) close();
+    else input.current?.focus({ preventScroll: true });
   }
   function openBatch(text: string) {
     setBatch([batch, text].filter(Boolean).join("\n"));

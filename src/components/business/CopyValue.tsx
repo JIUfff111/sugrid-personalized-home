@@ -52,6 +52,11 @@ export function CopyValue({ value, label, iconOnly, fallback = "" }: Props) {
   return <>
     <button type="button" className="copy-value" data-icon-only={iconOnly} data-copied={done}
       aria-label={`复制${label} ${value}`} title={done ? "已复制" : `复制${label} · ${value}`}
+      onMouseDown={event => {
+        const surface = event.currentTarget.closest("dialog, .work-page");
+        const active = event.currentTarget.ownerDocument.activeElement;
+        if (active?.matches("input, textarea") && surface?.contains(active)) event.preventDefault();
+      }}
       onClick={event => copy(event, value)}>
       {!iconOnly && <span>{value}</span>}
       <Icon size={13} strokeWidth={done ? 2.4 : 1.7} aria-hidden />

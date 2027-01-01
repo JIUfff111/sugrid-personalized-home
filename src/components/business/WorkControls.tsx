@@ -1,7 +1,8 @@
 import { Check, ChevronDown, PanelsTopLeft, X } from "lucide-react";
-import { useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { PageRoute } from "../original-home/page-route";
 import { CopyValue } from "./CopyValue";
+import { createBackdropGesture } from "./dialog-events";
 
 type ChoiceProps = {
   label: string;
@@ -113,43 +114,96 @@ type DialogProps = {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  focusFirstField?: boolean;
+  loading?: boolean;
 };
 
-export function ActionDialog({ title, copyNumber, onClose, children, footer, wide }: DialogProps) {
+const DialogOwner = createContext<RefObject<(() => void) | null> | null>(null);
+
+// One native modal owns the backdrop and the return focus for the whole flow.
+// Its active step supplies the title, actions and dismissal policy.
+export function DialogFlow({ children }: { children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dismissRef = useRef<() => void>(null);
+  const [backdrop] = useState(createBackdropGesture);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    return () => element.close();
+  }, []);
+
+  return <dialog ref={dialog} className="home-dialog desk-dialog"
+    onPointerDown={backdrop.onPointerDown} onPointerUp={backdrop.onPointerUp} onPointerCancel={backdrop.onPointerCancel}
+    onClick={event => { if (backdrop.isClick(event)) dismissRef.current?.(); }}
+    onCancel={event => {
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      dismissRef.current?.();
+    }}>
+    <DialogOwner value={dismissRef}>{children}</DialogOwner>
+  </dialog>;
+}
+
+export function ActionDialog(props: DialogProps) {
+  const owner = useContext(DialogOwner);
+  return owner ? <DialogStep {...props} /> : <DialogFlow><DialogStep {...props} /></DialogFlow>;
+}
+
+function DialogStep({ title, copyNumber, onClose, children, footer, wide, focusFirstField, loading }: DialogProps) {
+  const dismissRef = useContext(DialogOwner)!;
   const route = useContext(PageRoute);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const lastTitle = useRef<string>(undefined);
   const field = useRef<HTMLElement>(null);
   const top = useRef(0);
   const titleId = useId();
   useLayoutEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
+    dismissRef.current = onClose;
+    return () => { dismissRef.current = null; };
+  }, [dismissRef, onClose]);
   useLayoutEffect(() => {
+    const element = heading.current!.closest("dialog")!;
+    element.setAttribute("aria-labelledby", titleId);
+    element.dataset.wide = String(!!wide);
+    element.setAttribute("aria-busy", String(!!loading));
+    if (!element.open) element.showModal();
+    return () => {
+      // Retain the outgoing step's size while the next step reads its data.
+      if (element.open && !loading) {
+        element.style.setProperty("--step-height", `${element.offsetHeight}px`);
+        element.style.setProperty("--step-width", `${element.offsetWidth}px`);
+      }
+    };
+  }, [titleId, wide, loading]);
+  useLayoutEffect(() => {
+    const body = content.current!;
     if (lastTitle.current !== title) {
       lastTitle.current = title;
       field.current = null;
       top.current = 0;
     }
-    const focus = field.current?.isConnected ? field.current : dialog.current?.querySelector("h2");
+    if (body.contains(document.activeElement) && document.activeElement?.matches("input, textarea, [contenteditable=true]")) return;
+    const first = focusFirstField && matchMedia("(pointer: fine)").matches
+      ? body.querySelector<HTMLElement>("input:enabled:not([type=hidden]), textarea:enabled") : null;
+    const focus = field.current && body.contains(field.current) ? field.current : first ?? heading.current;
     focus?.focus({ preventScroll: true });
-    dialog.current?.querySelector(".dialog-content")?.scrollTo(0, top.current);
-  }, [title]);
+    body.scrollTo(0, top.current);
+  }, [title, focusFirstField]);
 
-  return <dialog ref={dialog} className="home-dialog desk-dialog" data-wide={wide} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return <DialogOwner value={null}>
     <div className="entry-heading">
-      <h2 id={titleId} tabIndex={-1}>{title}</h2>
+      <h2 ref={heading} id={titleId} tabIndex={-1}>{title}</h2>
       {copyNumber && <CopyValue iconOnly label="单号" value={copyNumber} />}
       {route && <button className="icon-button work-dialog-switch" type="button" aria-label="切换工作页" title="暂放当前操作，切换工作页"
         aria-haspopup="dialog" onClick={route.switchPage}><PanelsTopLeft size={17} /></button>}
       <button className="icon-button" type="button" aria-label="关闭" onClick={onClose}><X size={18} /></button>
     </div>
-    <div className="dialog-content" onScroll={event => { top.current = event.currentTarget.scrollTop; }}
-      onFocusCapture={event => { if (event.target.matches("input, textarea")) field.current = event.target; }}>{children}</div>
+    <div ref={content} className="dialog-content" onScroll={event => { top.current = event.currentTarget.scrollTop; }}
+      onFocusCapture={event => {
+        if (event.target.matches("input, textarea") && event.target.closest("dialog") === event.currentTarget.closest("dialog")) {
+          field.current = event.target;
+        }
+      }}>{children}</div>
     {footer && <div className="desk-dialog-foot">{footer}</div>}
-  </dialog>;
+  </DialogOwner>;
 }
