@@ -151,7 +151,7 @@ foreach ($target in @($managedRoot, $managerRoot, (Join-Path ${env:ProgramFiles(
 Assert-Condition (@(Get-Service -Name 'SUGRID*' -ErrorAction SilentlyContinue).Count -eq 0) 'SUGRID services already exist on this runner.'
 Assert-Condition (@(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue).Count -eq 0) 'Port 3000 is occupied.'
 Assert-Condition (-not ([IO.Directory]::GetFiles('\\.\pipe\') -contains '\\.\pipe\SUGRIDInventoryUpdater-v1')) 'The updater pipe already exists.'
-$node = (Get-Command node.exe -CommandType Application).Source
+$node = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 Assert-Condition ((& $node -p 'process.versions.node.split(".")[0]') -eq '24') 'Node.js 24 is required.'
 $configuration = @{
     mode = $Mode; installerPath = $InstallerPath; packagePath = $PackagePath
