@@ -586,27 +586,59 @@ fn matches_release_download(tag: &str, asset: &GithubAsset) -> bool {
         )
 }
 
-async fn releases() -> AppResult<Vec<GithubRelease>> {
-    reqwest::Client::builder()
-        .user_agent("SUGRID-Server-Manager")
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|error| error.to_string())?
-        .get(format!(
-            "https://api.github.com/repos/{RELEASE_REPOSITORY}/releases?per_page=100"
-        ))
-        .send()
-        .await
-        .map_err(|error| format!("Cannot check GitHub releases: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("GitHub release check failed: {error}"))?
-        .json::<Vec<GithubRelease>>()
-        .await
-        .map_err(|error| format!("GitHub release data is invalid: {error}"))
+#[tauri::command]
+pub async fn integrated_github_status() -> AppResult<crate::github_access::GithubConnection> {
+    crate::github_access::status().await
 }
 
-async fn latest_manager_release() -> AppResult<(GithubRelease, GithubAsset)> {
-    let release = releases()
+#[tauri::command]
+pub async fn integrated_github_connect(
+    token: String,
+) -> AppResult<crate::github_access::GithubConnection> {
+    crate::github_access::connect(token).await
+}
+
+#[tauri::command]
+pub async fn integrated_github_disconnect() -> AppResult<crate::github_access::GithubConnection> {
+    crate::github_access::disconnect().await
+}
+
+#[tauri::command]
+pub fn integrated_github_open_token_settings() -> AppResult<()> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let url: Vec<u16> = "https://github.com/settings/personal-access-tokens/new"
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let operation: Vec<u16> = "open".encode_utf16().chain(Some(0)).collect();
+        let result = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                operation.as_ptr(),
+                url.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result as isize <= 32 {
+            return Err("无法打开系统浏览器，请在 GitHub 设置中创建个人访问令牌。".into());
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    Err("请在 Windows 桌面管理器中打开 GitHub 设置。".into())
+}
+
+async fn releases(fresh: bool) -> AppResult<Vec<GithubRelease>> {
+    let bytes = crate::github_access::release_bytes(fresh).await?;
+    serde_json::from_slice(&bytes).map_err(|_| "GitHub 版本数据无效，请稍后重试。".to_string())
+}
+
+async fn latest_manager_release(fresh: bool) -> AppResult<(GithubRelease, GithubAsset)> {
+    let release = releases(fresh)
         .await?
         .into_iter()
         .filter(|release| !release.draft && !release.prerelease)
@@ -648,8 +680,8 @@ fn manager_installer_digest(installer: &GithubAsset) -> AppResult<&str> {
         .ok_or("The GitHub release installer has no valid SHA-256 digest.".into())
 }
 
-async fn latest_inventory_release() -> AppResult<(GithubRelease, GithubAsset)> {
-    let release = releases()
+async fn latest_inventory_release(fresh: bool) -> AppResult<(GithubRelease, GithubAsset)> {
+    let release = releases(fresh)
         .await?
         .into_iter()
         .filter(|release| !release.draft && !release.prerelease)
@@ -958,7 +990,7 @@ fn update_available(latest: &str) -> bool {
 #[tauri::command]
 pub async fn integrated_check_update() -> AppResult<IntegratedUpdate> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let (release, _) = latest_manager_release().await?;
+    let (release, _) = latest_manager_release(false).await?;
     let update_available = update_available(&release.tag_name);
     Ok(IntegratedUpdate {
         current_version,
@@ -981,7 +1013,7 @@ pub async fn integrated_check_update() -> AppResult<IntegratedUpdate> {
 #[tauri::command]
 pub async fn integrated_check_inventory_update() -> AppResult<InventoryUpdate> {
     let current_version = updater_status()?.inventory_version;
-    let (release, _) = latest_inventory_release().await?;
+    let (release, _) = latest_inventory_release(false).await?;
     let latest_version = release
         .tag_name
         .strip_prefix("inventory-v")
@@ -1028,7 +1060,7 @@ pub async fn integrated_cached_inventory(app: AppHandle) -> InventoryCache {
 
 #[tauri::command]
 pub async fn integrated_prefetch_inventory(app: AppHandle) -> InventoryCache {
-    let (release, asset) = match latest_inventory_release().await {
+    let (release, asset) = match latest_inventory_release(false).await {
         Ok(value) => value,
         Err(error) => {
             let local = read_local_inventory_cache(&app).await;
@@ -1187,7 +1219,7 @@ pub async fn integrated_install_inventory_online(
     if !updater_status()?.can_manage {
         return Err("当前 Windows 账号没有库存更新权限。".into());
     }
-    let (release, asset) = latest_inventory_release().await?;
+    let (release, asset) = latest_inventory_release(true).await?;
     if release.tag_name != format!("inventory-v{version}") {
         return Err("库存 Release 已变化，请重新检查版本。".into());
     }
@@ -1291,7 +1323,7 @@ pub async fn integrated_install_update(app: AppHandle, version: String) -> AppRe
     if cfg!(feature = "updater-qa") {
         return Err("隔离测试环境仅允许检查管理器版本。".into());
     }
-    let (release, installer) = latest_manager_release().await?;
+    let (release, installer) = latest_manager_release(true).await?;
     if release.tag_name != version || !update_available(&version) {
         return Err(
             "The GitHub release changed or is not newer. Check again before installing.".into(),
@@ -1477,6 +1509,43 @@ mod tests {
         assert_eq!(upgrade, serde_json::json!({ "packagePath": path }));
         status.database_exists = None;
         assert!(install_fields(&status, path, credential()).is_err());
+    }
+
+    #[cfg(feature = "updater-qa")]
+    #[test]
+    #[ignore = "requires an ephemeral GitHub token and the isolated QA updater service"]
+    fn live_github_connection_checks_both_release_channels() {
+        let token = std::env::var("SUGRID_GITHUB_LIVE_TOKEN").expect("live token required");
+        let initial = tauri::async_runtime::block_on(integrated_github_status()).unwrap();
+        assert!(!initial.connected, "QA credential must be absent before acceptance");
+        struct Cleanup;
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = tauri::async_runtime::block_on(integrated_github_disconnect());
+            }
+        }
+        let _cleanup = Cleanup;
+        tauri::async_runtime::block_on(async {
+            let connected = integrated_github_connect(token).await.unwrap();
+            assert!(connected.connected && connected.login.is_some());
+            assert!(integrated_github_status().await.unwrap().connected);
+
+            let manager = integrated_check_update().await.unwrap();
+            assert_eq!(manager.current_version, env!("CARGO_PKG_VERSION"));
+            assert!(manager.latest_version.unwrap().starts_with("manager-v"));
+            let inventory = integrated_check_inventory_update().await.unwrap();
+            assert!(semver::Version::parse(&inventory.latest_version).is_ok());
+
+            assert!(!integrated_github_disconnect().await.unwrap().connected);
+            assert!(!integrated_github_status().await.unwrap().connected);
+            assert!(integrated_check_update().await.unwrap_err().contains("连接 GitHub"));
+            assert!(
+                integrated_check_inventory_update()
+                    .await
+                    .unwrap_err()
+                    .contains("连接 GitHub")
+            );
+        });
     }
 
     #[cfg(feature = "updater-qa")]

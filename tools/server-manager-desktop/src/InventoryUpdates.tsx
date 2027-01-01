@@ -44,6 +44,8 @@ interface InstallTarget {
 }
 
 interface UpdateProps {
+  githubConnected: boolean;
+  githubBusy: boolean;
   canManage: boolean;
   maintenanceBusy: boolean;
   pollPaused: boolean;
@@ -107,6 +109,8 @@ function UpdateSteps({ stage }: { stage: string | null }) {
 }
 
 export function InventoryUpdates({
+  githubConnected,
+  githubBusy,
   canManage,
   maintenanceBusy,
   pollPaused,
@@ -148,7 +152,7 @@ export function InventoryUpdates({
   );
 
   const checkRelease = useCallback(async () => {
-    if (checking.current) return;
+    if (checking.current || !githubConnected || githubBusy) return;
     checking.current = true;
     setCheckingRelease(true);
     setReleaseError("");
@@ -161,7 +165,7 @@ export function InventoryUpdates({
       checking.current = false;
       setCheckingRelease(false);
     }
-  }, []);
+  }, [githubConnected, githubBusy]);
 
   useEffect(() => {
     void checkRelease();
@@ -387,6 +391,7 @@ export function InventoryUpdates({
           )}
         </div>
       )}
+      {!githubConnected && <p>连接 GitHub 后可查询在线版本，已缓存版本与本地签名包可继续使用。</p>}
       {checkingRelease && <p>正在查询已发布的库存版本…</p>}
       {releaseError && <p role="status">在线版本查询失败。{releaseError}</p>}
       {!checkingRelease && release && (
@@ -417,14 +422,14 @@ export function InventoryUpdates({
         <Button
           icon={<RefreshCw size={15} className={checkingRelease ? "spin" : undefined} />}
           onClick={() => void checkRelease()}
-          disabled={checkingRelease}
+          disabled={checkingRelease || githubBusy || !githubConnected}
         >
           检查库存版本
         </Button>
         <Button
           icon={prefetchBusy ? <LoaderCircle className="spin" size={15} /> : <ArrowDownToLine size={15} />}
           onClick={() => void onPrefetch()}
-          disabled={prefetchBusy || Boolean(busy) || awaitingStatus || maintenanceBusy || running}
+          disabled={prefetchBusy || Boolean(busy) || awaitingStatus || maintenanceBusy || running || githubBusy || !githubConnected}
         >
           缓存最新正式包
         </Button>
@@ -445,7 +450,7 @@ export function InventoryUpdates({
                 appearance="primary"
                 icon={<ArrowDownToLine size={15} />}
                 onClick={() => void installOnline()}
-                disabled={installBlocked || prefetchBusy || checkingRelease}
+                disabled={installBlocked || prefetchBusy || checkingRelease || githubBusy || !githubConnected}
               >
                 {installedVersion ? "在线安装更新" : "在线安装库存系统"}
               </Button>

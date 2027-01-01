@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InventoryUpdates, type InventoryCache } from "./InventoryUpdates";
+import { GitHubConnection, type GitHubConnectionApi, type GitHubConnectionStatus } from "./GitHubConnection";
 import {
   databaseIntegrityLabel,
   databaseCheckPassed,
@@ -114,6 +115,13 @@ interface MaintenanceReceipt {
   operationId: string | null;
 }
 
+const githubApi: GitHubConnectionApi = {
+  status: () => invoke<GitHubConnectionStatus>("integrated_github_status"),
+  connect: (token) => invoke<GitHubConnectionStatus>("integrated_github_connect", { token }),
+  disconnect: () => invoke<GitHubConnectionStatus>("integrated_github_disconnect"),
+  openTokenSettings: () => invoke<void>("integrated_github_open_token_settings"),
+};
+
 const NAV: Array<{ key: PageKey; title: string; icon: IconComponent }> = [
   { key: "overview", title: "概览", icon: LayoutDashboard },
   { key: "service", title: "库存服务", icon: Server },
@@ -154,6 +162,10 @@ export function IntegratedApp() {
   }
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [githubConnection, setGithubConnection] = useState<GitHubConnectionStatus | null>(null);
+  const [githubBusy, setGithubBusy] = useState(false);
+  const [githubRevision, setGithubRevision] = useState(0);
+  const githubRequestId = useRef(0);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -190,6 +202,25 @@ export function IntegratedApp() {
     dashboard?.canManage && dashboard.updaterAvailable && !dashboard.operationHistoryError,
   );
   const maintenanceAvailable = maintenanceAccess && !ongoing && !receipt?.pending;
+
+  const acceptGithubConnection = useCallback((next: GitHubConnectionStatus) => {
+    githubRequestId.current++;
+    setGithubConnection(next);
+    setGithubRevision((revision) => revision + 1);
+    setUpdate(null);
+    setError((current) => current.includes("GitHub") ? "" : current);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const requestId = githubRequestId.current;
+    void githubApi.status().then((next) => {
+      if (mounted && requestId === githubRequestId.current) acceptGithubConnection(next);
+    }).catch((reason) => {
+      if (mounted && requestId === githubRequestId.current) setError(errorText(reason));
+    });
+    return () => { mounted = false; };
+  }, [acceptGithubConnection]);
 
   const refresh = useCallback(async (quiet = false) => {
     if (pollingPaused.current || sourceRead.current !== null || (quiet && pendingRefresh.current !== null)) return;
@@ -255,6 +286,7 @@ export function IntegratedApp() {
       !dashboard.databaseExists &&
       !dashboard.inventoryVersion &&
       !dashboard.serviceName.endsWith("QA") &&
+      githubConnection?.connected &&
       !prefetchOnLaunch.current
     ) {
       prefetchOnLaunch.current = true;
@@ -272,7 +304,7 @@ export function IntegratedApp() {
             setInventoryCache({ state: "failed", version: null, message: errorText(reason) });
         });
     }
-  }, [dashboard, prefetchInventory]);
+  }, [dashboard, prefetchInventory, githubConnection?.connected]);
 
   async function runAction(label: "start" | "stop", action: () => Promise<Dashboard>) {
     latestRequest.current++;
@@ -347,14 +379,18 @@ export function IntegratedApp() {
   }
 
   async function checkUpdate() {
+    if (!githubConnection?.connected || githubBusy) return;
+    const requestId = githubRequestId.current;
     setBusy("update-check");
     setError("");
     try {
       const result = await invoke<UpdateInfo>("integrated_check_update");
-      setUpdate(result);
+      if (requestId === githubRequestId.current) setUpdate(result);
     } catch (reason) {
-      setError(errorText(reason));
-      setUpdate(null);
+      if (requestId === githubRequestId.current) {
+        setError(errorText(reason));
+        setUpdate(null);
+      }
     } finally {
       setBusy("");
     }
@@ -903,7 +939,7 @@ export function IntegratedApp() {
               busy === "update-check" ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={15} />
             }
             onClick={() => void checkUpdate()}
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || githubBusy || !githubConnection?.connected}
           >
             检查管理器更新
           </Button>
@@ -912,7 +948,7 @@ export function IntegratedApp() {
               appearance="primary"
               icon={<ArrowDownToLine size={15} />}
               onClick={() => void installUpdate()}
-              disabled={Boolean(busy) || ongoing || receipt?.pending}
+              disabled={Boolean(busy) || githubBusy || !githubConnection?.connected || ongoing || receipt?.pending}
             >
               下载安装包
             </Button>
@@ -947,7 +983,17 @@ export function IntegratedApp() {
             <strong>{dashboard?.inventoryVersion ?? "版本待核验"}</strong>
           </div>
         </section>
+        <GitHubConnection
+          connection={githubConnection}
+          api={githubApi}
+          onConnectionChange={acceptGithubConnection}
+          onBusyChange={setGithubBusy}
+          disabled={githubBusy || Boolean(busy) || ongoing || Boolean(receipt?.pending)}
+        />
         <InventoryUpdates
+          key={githubRevision}
+          githubConnected={githubConnection?.connected === true}
+          githubBusy={githubBusy}
           canManage={maintenanceAccess}
           maintenanceBusy={Boolean(busy) || ongoing || Boolean(receipt?.pending)}
           pollPaused={pausesUpdaterPolling(busy) || busy === "start" || busy === "stop"}

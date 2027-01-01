@@ -867,6 +867,91 @@ h2 {
   background: #f5f8fc;
   border-radius: 8px;
 }
+.github-connection-header,
+.github-connection-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.github-connection-header {
+  justify-content: space-between;
+  gap: 18px;
+}
+.github-connection h2,
+.github-connection-header p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.github-connection h2 > svg {
+  color: var(--muted);
+}
+.github-connection-header p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.github-connection-header p > svg {
+  color: var(--green);
+  flex-shrink: 0;
+}
+.github-connection-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+  margin-top: 18px;
+}
+.github-connection-field {
+  flex: 1 1 260px;
+  max-width: 470px;
+}
+.github-connection-field label {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 8px;
+  color: #425977;
+}
+.github-connection-field input {
+  display: block;
+  width: 100%;
+  height: 36px;
+  padding: 7px 11px;
+  border: 1px solid #cfdae9;
+  border-radius: 8px;
+  color: var(--ink);
+  background: #fbfdff;
+}
+.github-connection-field input:focus-visible {
+  outline: 3px solid #65b6ff;
+  outline-offset: 2px;
+}
+.github-connection-field input[aria-invalid="true"] {
+  border-color: #b96c52;
+}
+.github-connection-help {
+  flex-basis: 100%;
+  max-width: 760px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.9;
+}
+.github-connection-form .github-connection-help {
+  margin-top: 0;
+}
+.github-connection-help button {
+  margin-left: 6px;
+}
+.github-connection-error {
+  margin-top: 14px;
+  color: #9d5840;
+  font-size: 12px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
 .integrated-footer {
   color: #687b91;
   display: flex;

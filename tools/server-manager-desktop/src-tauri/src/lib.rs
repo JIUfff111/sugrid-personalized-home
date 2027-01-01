@@ -1,3 +1,4 @@
+mod github_access;
 mod health;
 mod integrated;
 mod updater_package;
@@ -29,6 +30,10 @@ pub fn run() {
             integrated::integrated_restore_backup,
             integrated::integrated_export_backup,
             integrated::integrated_check_update,
+            integrated::integrated_github_status,
+            integrated::integrated_github_connect,
+            integrated::integrated_github_disconnect,
+            integrated::integrated_github_open_token_settings,
             integrated::integrated_install_update,
             integrated::integrated_check_inventory_update,
             integrated::integrated_cached_inventory,

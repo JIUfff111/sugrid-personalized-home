@@ -30,8 +30,8 @@ const previewOperation = {
 };
 
 const previewDashboard = {
-  managerVersion: "0.3.0",
-  serviceHostVersion: "0.3.0",
+  managerVersion: "0.3.1",
+  serviceHostVersion: "0.3.1",
   inventoryVersion: "新版候选",
   updaterAvailable: true,
   canManage: true,
@@ -85,6 +85,15 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
   if (isDesktop) return nativeInvoke<T>(command, args);
   let result: unknown;
   switch (command) {
+    case "integrated_github_status":
+      result = { connected: false, login: null };
+      break;
+    case "integrated_github_connect":
+    case "integrated_github_disconnect":
+      throw new Error("请在 Windows 桌面管理器中配置 GitHub 连接。浏览器预览不保存访问令牌。");
+    case "integrated_github_open_token_settings":
+      window.open("https://github.com/settings/personal-access-tokens/new", "_blank", "noopener,noreferrer");
+      return undefined as T;
     case "integrated_dashboard":
       result = previewHandoff
         ? {
@@ -136,11 +145,11 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
       break;
     case "integrated_check_update":
       result = {
-        currentVersion: "0.3.0",
+        currentVersion: "0.3.1",
         latestVersion: null,
         updateAvailable: false,
         installerAvailable: false,
-        message: "当前展示管理器 0.3.0 的示例数据。",
+        message: "当前展示管理器 0.3.1 的示例数据。",
       };
       break;
     default:
