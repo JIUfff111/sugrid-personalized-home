@@ -26,7 +26,13 @@ function fixture(t) {
   db.exec('CREATE TABLE schema_migrations (version INTEGER); INSERT INTO schema_migrations VALUES (45)');
   db.close();
   const saved = { ...process.env };
-  t.after(() => { process.env = saved; });
+  t.after(() => {
+    // Keep Node's native environment object so child processes see later fixtures.
+    for (const key of Object.keys(process.env)) {
+      if (!Object.hasOwn(saved, key)) delete process.env[key];
+    }
+    Object.assign(process.env, saved);
+  });
   for (const key of ['INVENTORY_DB_PATH', 'HOSTNAME', 'PORT', 'SESSION_COOKIE_SECURE']) delete process.env[key];
   process.env.INVENTORY_TEST_MODE = '1';
   fs.writeFileSync(path.join(root, '.env.local'), 'INVENTORY_DB_PATH=./ledger-qa.db\nPORT=3567\nSESSION_COOKIE_SECURE=true\n');
