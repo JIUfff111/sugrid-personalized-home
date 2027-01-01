@@ -100,6 +100,8 @@ struct TransactionJournal {
     old_runtime_exists: bool,
     old_database_exists: bool,
     old_metadata_exists: bool,
+    #[serde(default)]
+    recovery_restored: bool,
 }
 
 fn journal_path() -> Result<PathBuf, String> {
@@ -1205,7 +1207,7 @@ fn recovered_running_version(
 pub(super) fn recover_interrupted_transaction(
     signal_ready: impl FnOnce() -> Result<(), String>,
 ) -> Result<Option<String>, String> {
-    let Some(journal) = read_journal()? else {
+    let Some(mut journal) = read_journal()? else {
         return Ok(None);
     };
     run_host("stop")?;
@@ -1218,6 +1220,10 @@ pub(super) fn recover_interrupted_transaction(
     remove_file_if_present(&data.join(".updater-migration-result.json"))?;
     restore_transaction_files(&base, &journal)?;
     let version = recovered_running_version(&base, &journal)?;
+    // Previous files are now authoritative. Older servers initialize their
+    // schema on startup, so their verified rollback must allow those writes.
+    journal.recovery_restored = true;
+    write_journal(&journal)?;
     finish_recovery(
         &journal_path()?,
         version.as_deref(),
@@ -1304,6 +1310,7 @@ fn install_worker(state: &Arc<State>, prepared: &Prepared) -> Result<Option<Stri
         old_runtime_exists,
         old_database_exists,
         old_metadata_exists,
+        recovery_restored: false,
     };
     write_journal(&journal)?;
     let mut maintenance = None;
@@ -1638,6 +1645,7 @@ fn restore_worker(
         old_runtime_exists,
         old_database_exists: old_exists,
         old_metadata_exists: metadata_path()?.exists(),
+        recovery_restored: false,
     };
     write_journal(&journal)?;
     let mut maintenance = None;
@@ -1827,6 +1835,7 @@ mod tests {
             old_runtime_exists: true,
             old_database_exists: true,
             old_metadata_exists: true,
+            recovery_restored: false,
         };
         restore_transaction_files(&base, &journal).unwrap();
         restore_transaction_files(&base, &journal).unwrap();
@@ -1990,6 +1999,7 @@ mod tests {
             old_runtime_exists: false,
             old_database_exists: false,
             old_metadata_exists: false,
+            recovery_restored: false,
         };
         fs::write(&stage, "staged").unwrap();
         fs::write(&live, "concurrent").unwrap();
@@ -2252,6 +2262,7 @@ mod tests {
             old_runtime_exists: true,
             old_database_exists: true,
             old_metadata_exists: true,
+            recovery_restored: false,
         };
         restore_transaction_files(&base, &journal).unwrap();
         assert_eq!(
@@ -2278,6 +2289,7 @@ mod tests {
             old_runtime_exists: true,
             old_database_exists: true,
             old_metadata_exists: false,
+            recovery_restored: false,
         };
         assert!(recovered_running_version(&base, &journal).is_err());
         fs::write(runtime.join("node.exe"), "node").unwrap();
@@ -2324,9 +2336,22 @@ mod tests {
             old_runtime_exists: true,
             old_database_exists: true,
             old_metadata_exists: true,
+            recovery_restored: false,
         };
         let valid = serde_json::to_vec(&journal).unwrap();
         assert!(parse_journal(&valid).is_ok());
+        let old = String::from_utf8(valid.clone())
+            .unwrap()
+            .replace(",\"recoveryRestored\":false", "");
+        assert!(!parse_journal(old.as_bytes()).unwrap().recovery_restored);
+        let recovered = String::from_utf8(valid.clone())
+            .unwrap()
+            .replace("\"recoveryRestored\":false", "\"recoveryRestored\":true");
+        assert!(
+            parse_journal(recovered.as_bytes())
+                .unwrap()
+                .recovery_restored
+        );
         let traversal = String::from_utf8(valid.clone())
             .unwrap()
             .replace("123-456", "../../outside");

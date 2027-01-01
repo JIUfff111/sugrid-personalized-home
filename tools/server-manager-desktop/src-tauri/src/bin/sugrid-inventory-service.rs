@@ -2280,10 +2280,32 @@ mod service_host {
     // host (not the updater) so even an updater crash cannot expose a writable
     // database which recovery is about to discard. Health probes can still read.
     fn activation_guard(database: &Path, journal: &Path) -> Result<Option<Connection>, String> {
-        if !journal
-            .try_exists()
-            .map_err(|e| format!("Cannot check pending activation: {e}"))?
+        let bytes = match fs::read(journal) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("Cannot read pending activation: {error}")),
+        };
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Activation {
+            format_version: u32,
+            operation_id: String,
+            #[serde(default)]
+            recovery_restored: bool,
+        }
+        let activation: Activation = serde_json::from_slice(&bytes)
+            .map_err(|_| "Pending activation journal is malformed.".to_owned())?;
+        if activation.format_version != 1
+            || activation.operation_id.is_empty()
+            || activation.operation_id.len() > 80
+            || !activation
+                .operation_id
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || byte == b'-')
         {
+            return Err("Pending activation journal is invalid.".into());
+        }
+        if activation.recovery_restored {
             return Ok(None);
         }
         let db = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)
@@ -2936,7 +2958,7 @@ mod service_host {
                 .unwrap();
             db.busy_timeout(Duration::ZERO).unwrap();
             assert!(activation_guard(&path, &journal).unwrap().is_none());
-            fs::write(&journal, "pending").unwrap();
+            fs::write(&journal, r#"{"formatVersion":1,"operationId":"123-456"}"#).unwrap();
             let guard = activation_guard(&path, &journal).unwrap().unwrap();
             db.execute_batch("PRAGMA journal_mode=WAL; SELECT id FROM items;")
                 .unwrap();
@@ -2949,6 +2971,46 @@ mod service_host {
             drop(guard);
             assert_eq!(db.execute("INSERT INTO items VALUES(1)", []).unwrap(), 1);
             drop(db);
+            fs::remove_dir_all(base).unwrap();
+        }
+
+        #[test]
+        fn verified_recovery_allows_legacy_startup_writes_with_journal_retained() {
+            let base = temp_dir("recovered-activation");
+            let path = base.join("inventory.db");
+            let journal = base.join("active-transaction.json");
+            let db = Connection::open(&path).unwrap();
+            db.execute_batch("CREATE TABLE items(id INTEGER PRIMARY KEY)")
+                .unwrap();
+            fs::write(
+                &journal,
+                r#"{"formatVersion":1,"operationId":"123-456","recoveryRestored":true}"#,
+            )
+            .unwrap();
+            assert!(activation_guard(&path, &journal).unwrap().is_none());
+            db.execute_batch(
+                "CREATE INDEX IF NOT EXISTS item_ids ON items(id); INSERT INTO items VALUES(1)",
+            )
+            .unwrap();
+            assert!(journal.is_file());
+            drop(db);
+            fs::remove_dir_all(base).unwrap();
+        }
+
+        #[test]
+        fn invalid_activation_journals_cannot_bypass_write_protection() {
+            let base = temp_dir("invalid-activation");
+            let journal = base.join("active-transaction.json");
+            let database = base.join("inventory.db");
+            for content in [
+                "pending",
+                r#"{"formatVersion":2,"operationId":"123","recoveryRestored":true}"#,
+                r#"{"formatVersion":1,"operationId":"../outside","recoveryRestored":true}"#,
+            ] {
+                fs::write(&journal, content).unwrap();
+                assert!(activation_guard(&database, &journal).is_err());
+                assert!(!database.exists());
+            }
             fs::remove_dir_all(base).unwrap();
         }
 

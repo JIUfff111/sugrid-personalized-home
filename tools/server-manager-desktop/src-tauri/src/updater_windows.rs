@@ -1235,6 +1235,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn status_never_opens_database_during_maintenance() {
+        let state = State::new();
+        state.operation.lock().unwrap().state = "running".into();
+        let (operation, schema) =
+            operation_status_snapshot(&state, || panic!("Database opened during maintenance"))
+                .unwrap();
+        assert_eq!(operation.state, "running");
+        assert_eq!(schema, None);
+    }
+
+    #[test]
+    fn idle_status_keeps_maintenance_excluded_until_database_inspection_closes() {
+        let state = State::new();
+        let (operation, schema) = operation_status_snapshot(&state, || {
+            assert!(state.operation.try_lock().is_err());
+            Some(36)
+        })
+        .unwrap();
+        assert_eq!(operation.state, "idle");
+        assert_eq!(schema, Some(36));
+        assert!(state.operation.try_lock().is_ok());
+    }
+
+    #[test]
     fn cancellation_and_activation_cannot_both_succeed() {
         let mut op = Operation {
             operation_id: Some("42".into()),
@@ -1535,13 +1559,32 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 }
-fn status(state: &Arc<State>, permitted: bool) -> Result<Value, String> {
-    retry_operation_history_write(state);
+fn operation_status_snapshot(
+    state: &State,
+    inspect_schema: impl FnOnce() -> Option<u32>,
+) -> Result<(Operation, Option<u32>), String> {
     let operation = state
         .operation
         .lock()
-        .map_err(|_| "Updater state is unavailable.")?
-        .clone();
+        .map_err(|_| "Updater state is unavailable.")?;
+    // Holding this lock also prevents a maintenance worker from starting while
+    // an idle status request is still reading SQLite.
+    let schema = if operation.state == "running" {
+        None
+    } else {
+        inspect_schema()
+    };
+    Ok((operation.clone(), schema))
+}
+
+fn status(state: &Arc<State>, permitted: bool) -> Result<Value, String> {
+    retry_operation_history_write(state);
+    let database = database_path()?;
+    let (operation, schema_version) = operation_status_snapshot(state, || {
+        operations::database_schema_version(&database)
+            .ok()
+            .flatten()
+    })?;
     let version = fs::read(metadata_path()?)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
@@ -1558,10 +1601,6 @@ fn status(state: &Arc<State>, permitted: bool) -> Result<Value, String> {
         .ok()
         .and_then(|error| error.clone());
     let history_error = disk_history_error.or(runtime_history_error);
-    let database = database_path()?;
-    let schema_version = operations::database_schema_version(&database)
-        .ok()
-        .flatten();
     let next_backup_at = next_backup_at(stamp());
     // Status is polled every few seconds. This is a manifest/metadata hint,
     // not a fresh SQLite integrity or SHA-256 check. Operations that rely on
