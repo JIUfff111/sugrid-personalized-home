@@ -6,6 +6,35 @@ import { columnDefinitions } from "../src/modules/inventory/columns.ts";
 const filtered = { action: "preview", mode: "filtered", columns: ["sn", "brand", "purchasePrice"], query: "status=all" };
 const download = { ...filtered, action: "download" };
 
+test("legacy and new Redmi devices share one brand before filtering, pagination, analysis and export", async t => {
+  const { db, request } = fixture(t);
+  db.exec(`UPDATE inventory SET brand='小米', model='Redmi G Pro' WHERE id='a';
+    UPDATE inventory SET brand='小米', model='小米笔记本 Pro 15' WHERE id='b';
+    UPDATE inventory SET brand='Redmi', model='Note 12' WHERE id='c';
+    UPDATE inventory SET brand='小米', model='G' WHERE id='sold';
+    UPDATE inventory SET brand='其他', model='RedmiBook 14' WHERE id='closed'`);
+  const list = await request("inventory?status=all&brand=红米&pageSize=1");
+  assert.equal(list.total, 2);
+  assert.equal(list.matchedCost, 6400);
+  assert.equal(list.items[0].brand, "红米");
+  assert.deepEqual(list.filters.models.filter(row => row.brand === "红米").map(row => row.model).sort(), ["Note 12", "Redmi G Pro"]);
+  assert.deepEqual((await request("inventory?status=all&brand=小米")).items.map(item => item.id).sort(), ["b", "sold"]);
+  assert.deepEqual((await request("inventory?brand=Redmi&warehouseId=east")).items.map(item => item.id), ["a"]);
+  assert.equal((await request("inventory?configSearch=红米")).total, 2);
+  const analysis = await request("inventory/analysis?status=all&dimension=品牌");
+  assert.equal(analysis.groups.find(group => group.label === "红米").count, 2);
+  assert.equal(analysis.groups.find(group => group.label === "小米").count, 2);
+  const csv = await request("inventory/export", "POST", { ...download, columns: ["brand", "machine"], query: "brand=红米" });
+  assert.match(csv, /"红米","Redmi G Pro"/);
+  assert.doesNotMatch(csv, /小米/);
+  const edit = await request("inventory/edit?inventoryId=a");
+  assert.equal(edit.fields.brand, "红米");
+  assert.ok(edit.brands.includes("红米") && edit.brands.includes("小米"));
+  await request("inventory/edit", "POST", { inventoryId: "a", expectedSn: "SN-a", expectedRevision: edit.revision,
+    operationId: "note", fields: { remark: "核对完成" } });
+  assert.equal(db.prepare("SELECT brand FROM inventory WHERE id='a'").pluck().get(), "小米");
+});
+
 test("analysis, movement history and CSV enforce permissions and scope even on a direct request", async t => {
   const { request } = fixture(t);
   for (const [role, code] of [[null,401],["blind",403],["viewer",403]]) {

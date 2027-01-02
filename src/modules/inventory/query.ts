@@ -1,4 +1,5 @@
 import { destinations } from "./position";
+import { productBrand } from "@/lib/product";
 
 export class InventoryQueryError extends Error {}
 
@@ -87,7 +88,7 @@ export function inventoryQuery(params: URLSearchParams) {
   for (const key of ["brand", "model", "touchScreen"]) {
     const value = read(key);
     if (key === "touchScreen" && value && !["0", "1"].includes(value)) throw new InventoryQueryError("触屏条件无效");
-    if (value) add(`${key} = ?`, value);
+    if (value) add(`${key} = ?`, key === "brand" ? productBrand(value, "") : value);
   }
   const from = read("inboundFrom"), to = read("inboundTo");
   for (const day of [from, to]) {

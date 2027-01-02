@@ -1,5 +1,6 @@
 import { AuthError, type AuthUser } from "@/lib/auth";
 import db from "@/lib/db";
+import { productName } from "@/lib/product";
 import { delayedServices, dueRentals, pendingApprovals, unpaidRentals } from "./alert-queries";
 import { beijingDate } from "./period";
 
@@ -17,9 +18,7 @@ const currency = new Intl.NumberFormat("zh-CN", { style: "currency", currency: "
 
 function serviceAlert(record: ReturnType<typeof delayedServices>[number]): DashboardAlert {
   const tracking = record.returnTrackingNo?.trim() || "未登记寄回快递号";
-  const model = record.model?.trim() || "";
-  const brand = record.brand?.trim() || "";
-  const product = model.toLowerCase().startsWith(brand.toLowerCase()) ? model : `${brand} ${model}`.trim();
+  const product = productName({ brand: record.brand ?? "", model: record.model ?? "" });
   let progress = record.status === "processing" ? "处理中" : "待开始处理";
   if (record.resolutionType === "exchange") progress = record.reservedReplacementId ? "待发替换机" : "待备货";
   return {

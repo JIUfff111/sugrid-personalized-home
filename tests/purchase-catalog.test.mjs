@@ -57,9 +57,74 @@ test("purchase dictionaries only expose available records to admins and allow st
   }
   const model = await call(item);
   assert.equal(model.model, "Note 12");
-  assert.equal(model.brand, "小米");
+  assert.equal(model.brand, "红米");
   assert.equal(model.year, 2023);
   await call({ ...item, model: "note 12", year: "2023", brand: "红米" }, 409);
+});
+
+test("legacy Xiaomi SKUs keep their IDs through Redmi selection, draft resumption and printing", async t => {
+  const { db, call, load } = setup(t);
+  db.exec(`INSERT INTO skus(id,productType,brand,model,year) VALUES
+    ('pad','平板电脑','小米','Redmi Pad',2022), ('mi','平板电脑','小米','小米平板 6',2023);
+    INSERT INTO manual_skus(id,productType,brand,model) VALUES ('manual','手机','小米','REDMI 14')`);
+  const supplier = await call({ kind: "supplier", name: "采购测试" });
+  const { models } = await call();
+  assert.equal(models.find(row => row.id === "mi").brand, "小米");
+  assert.deepEqual(models.filter(row => row.brand === "红米").map(row => row.id).sort(), ["manual", "pad"]);
+  await call({ kind: "manual", productType: "手机", brand: "Redmi", model: "redmi 14" }, 409);
+  const { writePurchase } = load("@/modules/purchases/write");
+  const { purchaseDetail, purchaseList } = load("@/modules/purchases/read");
+  const { readLabels } = load("@/modules/labels/read");
+  const items = [
+    { skuId: "pad", productType: "平板电脑", brand: "红米", model: "Redmi Pad", year: 2022, cpu: "G99", ram: "6GB", purchasePrice: 800 },
+    { manualSkuId: "manual", productType: "手机", brand: "小米", model: "REDMI 14", storage: "128GB", color: "黑色", purchasePrice: 500 },
+    { productType: "平板电脑", brand: "小米", model: "Redmi Pad", year: 2022, cpu: "G99", ram: "4GB", purchasePrice: 700 },
+  ];
+  const payload = { operationId: "save", status: "draft", supplierId: supplier.id,
+    warehouseId: "warehouse_main", purchaseDate: "2026-12-19", purchasedBy: "actor", items };
+  assert.throws(() => writePurchase("POST", { ...payload, items: [{ ...items[0], brand: "其他" }] }, "actor"), /SKU 与类型/);
+  const draft = writePurchase("POST", payload, "actor");
+  db.prepare("UPDATE purchase_items SET brand='小米' WHERE purchaseOrderId=?").run(draft.id);
+  const saved = purchaseDetail(draft.id);
+  assert.deepEqual(saved.items.map(item => item.brand), ["红米", "红米", "红米"]);
+  assert.equal(saved.items[2].skuId, "pad");
+  assert.equal(purchaseList(new URLSearchParams({ search: "红米" })).total, 1);
+  const receipt = writePurchase("PATCH", { ...saved, operationId: "receive", action: "inbound", expectedRevision: saved.revision,
+    items: saved.items.map((item, index) => ({ ...item, sn: `TEST-REDMI-${index}` })) }, "actor");
+  assert.deepEqual(receipt.itemIds, draft.itemIds);
+  const batch = readLabels({ role: "admin", canViewInventory: true }, { ids: receipt.inventoryIds });
+  assert.deepEqual(batch.items.map(item => item.values.product), ["Redmi Pad 2022", "REDMI 14", "Redmi Pad 2022"]);
+  assert.equal(db.prepare("SELECT brand FROM skus WHERE id='pad'").pluck().get(), "小米");
+  assert.equal(db.prepare("SELECT brand FROM manual_skus WHERE id='manual'").pluck().get(), "小米");
+  assert.equal(db.prepare("SELECT count(*) FROM inventory WHERE brand='红米'").pluck().get(), 3);
+});
+
+test("a bare model inherits Redmi only from its matching historical manual SKU", async t => {
+  const { db, call, load } = setup(t);
+  const supplier = await call({ kind: "supplier", name: "历史采购" });
+  const { writePurchase } = load("@/modules/purchases/write");
+  const { purchaseDetail } = load("@/modules/purchases/read");
+  const { readLabels } = load("@/modules/labels/read");
+  const { readInventory } = load("@/modules/inventory/read");
+  const user = { role: "admin", canViewInventory: true };
+  db.exec("INSERT INTO manual_skus(id,productType,brand,model,year) VALUES ('old','手机','Redmi','Note 16',2025)");
+  const device = { manualSkuId: "old", brand: "红米", productType: "手机", model: "Note 16", year: 2025,
+    storage: "128GB", color: "黑色", purchasePrice: 500, sn: "OLD-REDMI" };
+  const draft = writePurchase("POST", { operationId: "save", status: "draft", supplierId: supplier.id,
+    warehouseId: "warehouse_main", purchaseDate: "2026-12-19", purchasedBy: "actor", items: [device] }, "actor");
+  db.prepare("UPDATE purchase_items SET brand='小米' WHERE id=?").run(draft.itemIds[0]);
+  const saved = purchaseDetail(draft.id);
+  assert.equal(saved.items[0].brand, "红米");
+  const receipt = writePurchase("PATCH", { ...saved, items: [{ ...saved.items[0], brand: "小米" }],
+    operationId: "receive", action: "inbound", expectedRevision: saved.revision }, "actor");
+  const id = receipt.inventoryIds[0];
+  assert.equal(db.prepare("SELECT brand FROM inventory WHERE id=?").pluck().get(id), "红米");
+  db.prepare("UPDATE inventory SET brand='小米' WHERE id=?").run(id);
+  const label = () => readLabels(user, { ids: [id] }).items[0].values.product;
+  assert.equal(label(), "红米 Note 16 2025");
+  assert.equal(readInventory(user, new URLSearchParams({ brand: "红米" })).total, 1);
+  db.prepare("UPDATE inventory SET model='G' WHERE id=?").run(id);
+  assert.equal(label(), "小米 G 2025");
 });
 
 test("new supplier and SKU flow through draft, dashboard, receipt, inventory movement and label using internal IDs", async t => {

@@ -27,8 +27,8 @@ const directories = {
   },
   manual: {
     table: "manual_skus", status: "CASE WHEN isActive = 1 THEN 'active' ELSE 'inactive' END",
-    sort: "brand COLLATE NOCASE, model COLLATE NOCASE, year DESC, id",
-    searchable: "productType || ' ' || brand || ' ' || model || ' ' || coalesce(year,'')",
+    sort: "product_brand(brand, model) COLLATE NOCASE, model COLLATE NOCASE, year DESC, id",
+    searchable: "productType || ' ' || product_brand(brand, model) || ' ' || model || ' ' || coalesce(year,'')",
     // Even a removed line can be part of a historical receipt. Preserve its original identity.
     columns: `productType, brand, model, year, cpuOptions, ramOptions, gpuOptions, storageOptions, screenOptions, colorOptions,
       (EXISTS(SELECT 1 FROM purchase_items WHERE manualSkuId = manual_skus.id)

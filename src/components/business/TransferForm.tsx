@@ -1,5 +1,6 @@
 import { ChevronRight, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { productName } from "@/lib/product";
 import type { TransferCandidates, TransferPreview, TransferReceipt } from "@/modules/transfers/types";
 import { usePageRoute } from "../original-home/page-route";
 import { IntentLink } from "../original-home/IntentLink";
@@ -24,7 +25,7 @@ function TransferReview({ data, target, note }: { data: TransferPreview; target:
       </div>
       <ul className="transfer-units">{batch.inventoryIds.map(id => {
         const item = machines.get(id)!;
-        return <li key={id}><span>{item.brand} {item.model}<small><CopyValue label="设备编号" value={item.itemNumber} /></small></span><span><CopyValue label="SN" value={item.sn} /></span></li>;
+        return <li key={id}><span>{productName(item)}<small><CopyValue label="设备编号" value={item.itemNumber} /></small></span><span><CopyValue label="SN" value={item.sn} /></span></li>;
       })}</ul>
     </section>)}
   </>;

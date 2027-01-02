@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
+import { productBrand, productName } from "@/lib/product";
 import type { PurchaseCatalog } from "@/modules/catalog/read";
 import type { CatalogRecord } from "@/modules/catalog/management";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
@@ -69,7 +70,7 @@ function BuiltinPicker({ choose }: { choose: (model: Builtin) => void }) {
     {error && <p className="stock-warning" role="alert">{error}<button type="button" onClick={retry}>重新读取</button></p>}
     {matches?.length === 0 && <p className="desk-note" role="status">没有匹配的内置型号</p>}
     <div>{matches?.map(model => <button type="button" key={model.id} onClick={() => choose(model)}>
-      <span>{model.brand} {model.model} {model.year}</span><small>{model.productType}</small>
+      <span>{productName(model)}</span><small>{model.productType}</small>
     </button>)}</div>
   </div>;
 }
@@ -91,7 +92,8 @@ export function ModelFields({ item }: { item?: Model }) {
     <div className="desk-fields" key={preset?.id}>
       <label>产品类型<Choice label="产品类型" name="productType" options={["笔记本电脑", "平板电脑", "手机", "显卡"]}
         defaultValue={preset?.productType ?? "笔记本电脑"} disabled={locked} /></label>
-      <label>品牌<input name="brand" required maxLength={80} defaultValue={preset?.brand} readOnly={locked} /></label>
+      <label>品牌<input name={locked ? undefined : "brand"} required maxLength={80}
+        defaultValue={preset && productBrand(preset.brand, preset.model)} readOnly={locked} /></label>
       <label>型号<input name="model" required maxLength={160} defaultValue={preset?.model} readOnly={locked} /></label>
       <label>年份<input name="year" inputMode="numeric" maxLength={4} placeholder="选填" defaultValue={preset?.year ?? ""} readOnly={locked} /></label>
       {modelOptions.map(([key, label]) => <OptionField key={key} name={key} label={label} initial={preset?.[key]} />)}

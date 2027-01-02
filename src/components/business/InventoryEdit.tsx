@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { productName } from "@/lib/product";
 import type { EditFields, EditReceipt, InventoryEditData } from "@/modules/inventory/action-types";
 import { useWorkspaceData } from "../original-home/use-workspace-data";
 import { ActionDialog, Choice } from "./WorkControls";
@@ -50,7 +51,7 @@ export function InventoryEdit({ id, mode, close, done }: { id: string; mode: key
     </ActionDialog>;
   }
   const { fields, history, canEdit, canChangeAsset, assetBlockedReason, lockedFields } = snapshot;
-  const subject = <div className="desk-caption"><strong>{fields.brand} {fields.model}</strong>
+  const subject = <div className="desk-caption"><strong>{productName({ brand: fields.brand, model: fields.model })}</strong>
     <small><DeviceNumbers code={fields.itemNumber} sn={fields.sn} /></small>
     <small>{[fields.ram, fields.storage].filter(Boolean).join(" · ")}</small></div>;
   if (mode === "history") return <ActionDialog title={title} onClose={close} wide>{subject}

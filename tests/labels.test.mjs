@@ -3,6 +3,7 @@ import test from "node:test";
 import Database from "better-sqlite3";
 import { initDatabase } from "../scripts/database.cjs";
 import { loadApi } from "./auth-loader.mjs";
+import { fixture as inventoryFixture } from "./inventory-actions-fixture.mjs";
 
 const admin = { role: "admin", id: "operator", status: "active", canViewInventory: true, warehouses: [] };
 const manager = { ...admin, role: "warehouse_manager", warehouses: [{ id: "east", status: "active" }] };
@@ -104,6 +105,28 @@ test("an empty database provides a read-only 60×40 SN template with real CODE12
   const text = labelText(items[1], template, (value, size) => value.length * size);
   assert.equal(text[1].lines.join(""), items[1].values.config);
   await read({ ids: ["main-1"], templateId: "deleted-template" }, 404);
+});
+
+test("mixed labels distinguish Redmi models without changing SN, barcodes, model spelling or years", async t => {
+  const { db, request } = inventoryFixture(t);
+  const rows = [
+    ["a", "小米", "Redmi Book Pro 14", 2024, "Redmi Book Pro 14 2024"],
+    ["b", "小米", "RedmiBook 14 锐龙版", 2021, "RedmiBook 14 锐龙版 2021"],
+    ["c", "小米", " REDMI 14 ", null, "REDMI 14"],
+    ["closed", "Xiaomi", "小米 红米 K70", null, "红米 K70"],
+    ["sold", "红米", "Note 12", 2023, "红米 Note 12 2023"],
+    ["service", "小米", "小米笔记本 Pro 15 2021款", 2021, "小米笔记本 Pro 15 2021款"],
+  ];
+  const ids = rows.map(([id]) => id);
+  const print = () => request("inventory/labels", "POST", { ids });
+  const original = await print();
+  const update = db.prepare("UPDATE inventory SET brand=?,model=?,year=? WHERE id=?");
+  for (const [id, brand, model, year] of rows) update.run(brand, model, year, id);
+  const { items } = await print();
+  assert.deepEqual(items.map(item => item.values.product), rows.map(row => row[4]));
+  assert.deepEqual(items.map(item => item.values.sn), original.items.map(item => item.values.sn));
+  assert.deepEqual(items.map(item => item.barcodes), original.items.map(item => item.barcodes));
+  assert.deepEqual((await print()).items, items);
 });
 
 test("old six-field layouts, duplicated defaults, alternate bindings and optional numbers remain usable", async t => {

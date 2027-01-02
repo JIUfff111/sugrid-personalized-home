@@ -1,6 +1,8 @@
 import JsBarcode from "jsbarcode";
 import { assertInventoryView, AuthError, warehouseScope, type SessionUser } from "@/lib/auth";
 import db from "@/lib/db";
+import { productName } from "@/lib/product";
+import { inventoryBrand } from "@/modules/catalog/brand";
 import { fieldKeys, resolveTemplates, type LabelKey, type LabelTemplate, type TemplateRow } from "./templates";
 
 export class LabelError extends Error {
@@ -30,7 +32,7 @@ function inventoryIds(value: unknown): string[] {
 function machines(user: SessionUser, ids: string[]) {
   const scope = warehouseScope(user, null, "i");
   const rows = db.prepare<string[], Machine>(`
-    SELECT i.id, i.sn, i.itemNumber, i.brand, i.model, i.year, i.cpu, i.ram, i.gpu, i.storage, i.screen,
+    SELECT i.id, i.sn, i.itemNumber, ${inventoryBrand} AS brand, i.model, i.year, i.cpu, i.ram, i.gpu, i.storage, i.screen,
       i.color, i.touchScreen, i.purchasePrice, i.supplierName, i.inboundDate
     FROM json_each(?) selected JOIN inventory i ON i.id = selected.value
     WHERE i.deleted = 0 AND ${scope.sql} ORDER BY selected.key
@@ -42,10 +44,9 @@ function machines(user: SessionUser, ids: string[]) {
 const prices = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function fieldValues(row: Machine): Record<LabelKey, string> {
-  const model = row.model.toLowerCase().startsWith(row.brand.toLowerCase()) ? row.model : `${row.brand} ${row.model}`.trim();
   const config = [row.cpu, row.ram, row.gpu, row.storage, row.color && `颜色 ${row.color}`, row.screen, row.touchScreen && "触屏"];
   return {
-    product: row.year && !model.includes(String(row.year)) ? `${model} ${row.year}` : model,
+    product: productName(row),
     config: config.filter(Boolean).join(" · ") || "配置未补充",
     sn: row.sn, itemNumber: row.itemNumber ?? "", supplier: row.supplierName || "—",
     purchasePrice: `¥${prices.format(row.purchasePrice)}`,

@@ -1,6 +1,7 @@
 import { AuthError } from "@/lib/auth";
 import db from "@/lib/db";
 import { OperationError, runOperation } from "@/lib/operation";
+import { productName } from "@/lib/product";
 
 export type Data = Record<string, unknown>;
 
@@ -74,11 +75,7 @@ export function pageOf(total: number, params: URLSearchParams, fallback = 20) {
 }
 
 export function describe(source: Data) {
-  const brand = text(source.brand);
-  const model = text(source.model);
-  const year = String(source.year || "");
-  const name = model.toLowerCase().startsWith(brand.toLowerCase()) ? model : `${brand} ${model}`.trim();
-  const product = year && !name.includes(year) ? `${name} ${year}`.trim() : name;
+  const product = productName({ brand: text(source.brand), model: text(source.model), year: String(source.year || "") });
   const config = [source.cpu, source.ram, source.storage, source.gpu, source.screen, source.color,
     source.touchScreen === 1 || source.touchScreen === true ? "触屏" : ""].filter(Boolean).join(" / ");
   return { product: product || "历史机型未记录", config: config || "配置未记录" };

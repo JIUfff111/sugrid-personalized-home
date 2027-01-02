@@ -7,13 +7,14 @@ type ModelRow = {
   cpuOptions: string; ramOptions: string; storageOptions: string; gpuOptions: string; screenOptions: string; colorOptions: string;
 };
 
-const columns = `id, productType, brand, model, year, cpuOptions, ramOptions, storageOptions, gpuOptions, screenOptions, colorOptions`;
+const columns = `id, productType, product_brand(brand, model) AS brand, model, year,
+  cpuOptions, ramOptions, storageOptions, gpuOptions, screenOptions, colorOptions`;
 
 function modelDetails(row: ModelRow) {
   const parse = (value: string): string[] => parseManualSKUOptions(value);
   return {
     id: row.id, source: row.source, productType: row.productType === "游戏本" ? "笔记本电脑" : row.productType,
-    brand: /^(redmi|红米)$/i.test(row.brand) ? "小米" : row.brand, model: row.model, year: row.year,
+    brand: row.brand, model: row.model, year: row.year,
     cpuOptions: parse(row.cpuOptions), ramOptions: parse(row.ramOptions), storageOptions: parse(row.storageOptions),
     gpuOptions: parse(row.gpuOptions), screenOptions: parse(row.screenOptions), colorOptions: parse(row.colorOptions),
   };

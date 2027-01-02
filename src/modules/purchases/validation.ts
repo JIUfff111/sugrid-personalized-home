@@ -1,4 +1,5 @@
 import db from "@/lib/db";
+import { productBrand } from "@/lib/product";
 import { normalizeManualSKUOptions } from "../../../scripts/sku-catalog/manual-options.cjs";
 
 export class PurchaseError extends Error {
@@ -60,10 +61,6 @@ function productType(value: string) {
   return value === "游戏本" ? "笔记本电脑" : value;
 }
 
-function brand(value: string) {
-  return /^(redmi|红米)$/i.test(value) ? "小米" : value;
-}
-
 type Identity = { productType: string; brand: string; model: string; year: number | null };
 type Sku = Identity & { id: string; isActive: number; deleted: number };
 
@@ -74,7 +71,7 @@ function productReference(item: Identity, raw: Payload, index: number, previous:
   if (!manualSkuId && !skuId) {
     // Older forms sent a complete model identity without a catalogue key.
     const matched = db.prepare<Identity, { id: string }>(`
-      SELECT id FROM skus WHERE deleted = 0 AND brand = @brand AND model = @model AND year IS @year
+      SELECT id FROM skus WHERE deleted = 0 AND model = @model AND year IS @year AND product_brand(brand, model) = @brand
         AND (productType = @productType OR (productType = '游戏本' AND @productType = '笔记本电脑')) ORDER BY id LIMIT 1
     `).get(item);
     return { skuId: matched?.id ?? null, manualSkuId };
@@ -85,10 +82,13 @@ function productReference(item: Identity, raw: Payload, index: number, previous:
     : db.prepare<[string], Sku>("SELECT id, productType, brand, model, year, 1 AS isActive, deleted FROM skus WHERE id = ?").get(skuId!);
   const keepOriginal = !inbound && manualSkuId && manualSkuId === previous;
   if (!row || (!keepOriginal && (row.deleted || !row.isActive))) rowError(index, key, "SKU 已停用或不存在，请重新选择");
-  if (productType(row.productType) !== item.productType || brand(row.brand) !== item.brand || row.model !== item.model || row.year !== item.year) {
+  const brand = productBrand(row.brand, row.model);
+  const legacyAlias = manualSkuId && manualSkuId === previous && item.brand === "小米" && brand === "红米";
+  if (productType(row.productType) !== item.productType || (brand !== item.brand && !legacyAlias)
+    || row.model !== item.model || row.year !== item.year) {
     rowError(index, key, "SKU 与类型、品牌、型号或年份不一致，请重新选择");
   }
-  return { skuId, manualSkuId };
+  return { skuId, manualSkuId, brand };
 }
 
 function numeric(value: unknown) {
@@ -102,7 +102,8 @@ function purchaseLine(raw: Payload, index: number, previous: string | null | und
   const year = numeric(raw.year);
   if (!["笔记本电脑", "平板电脑", "手机", "显卡"].includes(type)) rowError(index, "productType", "请选择产品类型");
   if (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) rowError(index, "year", "请填写有效的年份");
-  const identity = { productType: type, brand: brand(text(raw.brand)), model: text(raw.model), year };
+  const model = text(raw.model);
+  const identity = { productType: type, brand: productBrand(text(raw.brand), model), model, year };
   if (!identity.brand) rowError(index, "brand", "请填写品牌");
   if (!identity.model) rowError(index, "model", "请填写型号");
   const reference = productReference(identity, raw, index, previous, inbound);

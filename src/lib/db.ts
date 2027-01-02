@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { productBrand } from "./product.ts";
 
 let connection: Database.Database | undefined;
 let activationFile = process.env.SUGRID_SOURCE_ACTIVATION;
@@ -25,6 +26,8 @@ export function getDatabase(options?: { healthCheck: true }) {
     if (version !== 45) throw new Error("需要版本 45 的库存数据库，请先核对迁移结果");
     db.pragma("foreign_keys = ON");
     db.pragma("journal_mode = WAL");
+    // Apply the same brand rules before filtering and pagination as on labels.
+    db.function("product_brand", { deterministic: true }, productBrand);
     connection = db;
     return db;
   } catch (error) {

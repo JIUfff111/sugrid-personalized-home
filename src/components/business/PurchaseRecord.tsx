@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { requestData, RequestError } from "@/lib/workspace-api";
+import { productName } from "@/lib/product";
 import type { PurchaseDetailData } from "@/modules/purchases/read";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
@@ -17,18 +18,13 @@ import { TradeEmpty } from "./trade-controls";
 
 type Item = PurchaseDetailData["items"][number];
 
-export function productName({ brand, model, year }: Pick<Item, "brand" | "model" | "year">) {
-  const name = model.toLowerCase().startsWith(brand.toLowerCase()) ? model : `${brand} ${model}`.trim();
-  return year && !name.includes(String(year)) ? `${name} ${year}` : name;
-}
-
 function configuration(item: Item) {
   const touch = item.touchScreen === null ? "" : item.touchScreen ? "触屏" : "非触屏";
   return [item.cpu, item.ram, item.storage, item.gpu, item.screen, touch, item.color].filter(Boolean).join(" · ");
 }
 
 function matches(item: Item, term: string) {
-  return [productName(item), item.productType, configuration(item), item.sn, item.itemNumber]
+  return [productName(item), item.brand, item.productType, configuration(item), item.sn, item.itemNumber]
     .some(value => value.toLowerCase().includes(term));
 }
 

@@ -1,4 +1,5 @@
 import db from "@/lib/db";
+import { inventoryBrand } from "@/modules/catalog/brand";
 import { destinations, positions, type Destination } from "@/modules/inventory/position";
 import { describe, invalid, pageOf, text } from "@/lib/trade";
 import type { SaleDesk, SaleDevice } from "@/modules/sales/types";
@@ -22,7 +23,7 @@ function candidates(purpose: StockPurpose) {
   const { field, verb } = purposes[purpose];
   const allowedPlaces = purpose === "exchange" ? "'current_stock'" : "'current_stock','external'";
   return `WITH ${positions}, candidates AS (
-  SELECT i.id,i.sn,COALESCE(i.itemNumber,'') AS itemNumber,i.productType,i.brand,i.model,i.year,
+  SELECT i.id,i.sn,COALESCE(i.itemNumber,'') AS itemNumber,i.productType,${inventoryBrand} AS brand,i.model,i.year,
     i.cpu,i.ram,i.storage,i.gpu,i.screen,i.touchScreen,i.color,i.purchasePrice,i.warehouseId,i.createdAt,
     i.supplierId,i.supplierName,i.purchaseOrderId,po.purchaseNo AS purchaseOrderNo,i.purchaseItemId,
     i.status,i.currentStatusRecordId,i.place,COALESCE(w.name,w.warehouseName,'') AS warehouseName,

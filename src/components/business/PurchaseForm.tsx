@@ -18,7 +18,7 @@ import {
   type CatalogModel, type PurchaseEdit, type PurchaseError, type PurchaseMode,
 } from "./purchase-entry";
 import { displayPrice, purchaseTotal, reviewLines, specText, type PurchaseLine } from "./purchase-model";
-import { productName } from "./PurchaseRecord";
+import { productName } from "@/lib/product";
 import { ActionDialog, Choice } from "./WorkControls";
 import { CopyValue } from "./CopyValue";
 import "./purchase-entry.css";

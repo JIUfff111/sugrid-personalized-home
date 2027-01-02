@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { assertWarehouseAccess, AuthError, warehouseScope, type SessionUser } from "@/lib/auth";
 import db from "@/lib/db";
+import { productBrand } from "@/lib/product";
+import { inventoryBrand } from "@/modules/catalog/brand";
 import { commit, conflict, duplicate, invalid, note, notFound, object, text, type Payload } from "./action-support";
 import type { EditFields, EditReceipt, InventoryEditData } from "./action-types";
 import { blockedReason, inspect, type Inspection } from "./inspection";
@@ -28,11 +30,11 @@ function fieldsFor({ row }: Inspection): EditFields {
 function brands(user: SessionUser) {
   const scope = warehouseScope(user, null, "i");
   const rows = db.prepare<string[], { brand: string }>(`
-    SELECT brand FROM skus WHERE deleted=0
-    UNION SELECT brand FROM manual_skus WHERE deleted=0 AND isActive=1
-    UNION SELECT i.brand FROM inventory i WHERE i.deleted=0 AND ${scope.sql} ORDER BY brand COLLATE NOCASE
+    SELECT product_brand(brand, model) AS brand FROM skus WHERE deleted=0
+    UNION SELECT product_brand(brand, model) FROM manual_skus WHERE deleted=0 AND isActive=1
+    UNION SELECT ${inventoryBrand} FROM inventory i WHERE i.deleted=0 AND ${scope.sql} ORDER BY brand COLLATE NOCASE
   `).all(...scope.params);
-  return [...new Set(rows.map(row => /^(redmi|红米)$/i.test(row.brand.trim()) ? "小米" : row.brand.trim()).filter(Boolean))];
+  return rows.map(row => row.brand).filter(Boolean);
 }
 
 function historyFields(raw: string): Partial<EditFields> {
@@ -60,14 +62,16 @@ export function readEdit(user: SessionUser, inventoryId: string): InventoryEditD
   const logs = db.prepare<[string], Log>(`SELECT l.id, COALESCE(NULLIF(u.realName,''),u.username,'') AS actorName,
       COALESCE(datetime(l.createdAt,'+8 hours'),l.createdAt) AS createdAt, l.beforeData, l.afterData
     FROM inventory_edit_logs l LEFT JOIN users u ON u.id=l.actorId WHERE l.inventoryId=? ORDER BY l.rowid DESC LIMIT 50`).all(inventoryId);
+  const fields = fieldsFor(entry);
+  fields.brand = entry.row.displayBrand;
   return {
-    inventoryId, revision: entry.revision, fields: fieldsFor(entry), brands: canEdit ? brands(user) : [],
+    inventoryId, revision: entry.revision, fields, brands: canEdit ? brands(user) : [],
     canEdit, canChangeAsset: !assetBlockedReason, assetBlockedReason, lockedFields: canEdit ? locked(entry) : [],
     history: logs.map(log => ({ ...log, beforeData: historyFields(log.beforeData), afterData: historyFields(log.afterData) })),
   };
 }
 
-function normalized(user: SessionUser, before: EditFields, changes: unknown) {
+function normalized(user: SessionUser, before: EditFields, changes: unknown, displayBrand: string) {
   if (!object(changes) || !Object.keys(changes).length) invalid("请填写更正资料", "fields");
   const next = { ...before };
   for (const [key, value] of Object.entries(changes)) {
@@ -94,11 +98,15 @@ function normalized(user: SessionUser, before: EditFields, changes: unknown) {
   if (!next.sn || /^__draft_/i.test(next.sn)) invalid("请输入有效的设备 SN", "sn");
   if (!next.brand || !next.model) invalid("品牌和型号不能为空", next.brand ? "model" : "brand");
   if (next.productType !== before.productType && !["笔记本电脑", "平板电脑", "手机", "显卡"].includes(next.productType)) invalid("请选择有效的产品类型", "productType");
-  if (next.brand !== before.brand) {
-    const name = /^(redmi|红米)$/i.test(next.brand) ? "小米" : next.brand;
+  if (Object.hasOwn(changes, "brand") || next.model !== before.model) {
+    const requested = Object.hasOwn(changes, "brand") ? next.brand : displayBrand;
+    const name = productBrand(requested, next.model);
+    if (productBrand(requested, "") === "小米" && name === "红米" && Object.hasOwn(changes, "brand")) {
+      invalid("型号已标明红米，请核对品牌和型号", "brand");
+    }
     const brand = brands(user).find(value => value.toLowerCase() === name.toLowerCase());
     if (!brand) invalid("请从已有品牌中选择", "brand");
-    next.brand = brand;
+    next.brand = brand === displayBrand && next.model === before.model ? before.brand : brand;
   }
   if (next.productType === "手机" && (next.productType !== before.productType || next.storage !== before.storage || next.color !== before.color)) {
     if (!next.storage || !next.color) invalid("请填写手机容量和颜色", next.storage ? "color" : "storage");
@@ -110,7 +118,7 @@ function correct(user: SessionUser, entry: Inspection, body: Payload) {
   const { row } = entry;
   if (body.expectedSn !== row.sn) conflict("原 SN 已变化，请重新核对");
   const before = fieldsFor(entry);
-  const after = normalized(user, before, body.fields);
+  const after = normalized(user, before, body.fields, row.displayBrand);
   if (locked(entry).some(field => before[field] !== after[field])) conflict("设备已被调拨或换货预留，无法更正机型、SN 或配置");
   if (allFields.every(field => before[field] === after[field])) return false;
   if (before.sn !== after.sn && db.prepare(`SELECT id FROM inventory WHERE deleted=0 AND id<>? AND lower(trim(sn))=lower(?)

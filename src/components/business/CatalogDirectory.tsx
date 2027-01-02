@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import type { CatalogList, CatalogRecord } from "@/modules/catalog/management";
 import { requestData, RequestError } from "@/lib/workspace-api";
+import { productBrand, productName } from "@/lib/product";
 import { entryHref } from "../original-home/home-entries";
 import { IntentLink } from "../original-home/IntentLink";
 import { usePageRoute } from "../original-home/page-route";
@@ -21,7 +22,7 @@ type Panel = { action: "edit"; item?: CatalogRecord } | { action: "details" | "t
 type ChangeResult = { item: CatalogRecord } | { id: string; retainedForHistory: boolean };
 
 function titleOf(row: CatalogRecord) {
-  return row.kind === "supplier" ? row.name : [row.brand, row.model, row.year].filter(Boolean).join(" ");
+  return row.kind === "supplier" ? row.name : productName(row);
 }
 
 function purchaseLink(item: CatalogRecord) {
@@ -143,16 +144,17 @@ export function CatalogDirectory({ entry }: { entry: keyof typeof definitions })
       <thead><tr>{columns.map(name => <th key={name}>{name}</th>)}<th>状态</th><th>操作</th></tr></thead>
       <tbody>{data?.items.map(row => {
         const inspect = () => open({ action: "details", item: row });
+        const brand = row.kind === "manual" ? productBrand(row.brand, row.model) : "";
         return <tr key={row.id}>
           <td><button className="desk-item" onClick={inspect}>
             {row.kind === "supplier" ? row.name : row.model}
             {row.kind === "manual" && row.year && <small>{row.year}</small>}
             <small className="narrow-value">{row.kind === "supplier" ? <>
               <span className="catalog-phone-contact">{row.contact}{row.contact && row.phone && " · "}</span>{row.phone}
-            </> : <>{row.brand}<span className="catalog-phone-contact"> · {row.productType}</span></>}</small>
+            </> : <>{brand}<span className="catalog-phone-contact"> · {row.productType}</span></>}</small>
           </button></td>
           {row.kind === "supplier" ? <><td>{row.contact || "—"}</td><td>{row.phone || "—"}</td><td>{row.address || "—"}</td></>
-            : <><td>{row.productType}</td><td>{row.brand}</td><td>{summary(row)}</td></>}
+            : <><td>{row.productType}</td><td>{brand}</td><td>{summary(row)}</td></>}
           <td><span className="activity-dot" data-inactive={row.status === "inactive"}>{row.status === "active" ? "已启用" : "已停用"}</span></td>
           <td><div className="catalog-links">
             {row.status === "active" && <IntentLink className="work-tool" href={purchaseLink(row)}>用于采购</IntentLink>}

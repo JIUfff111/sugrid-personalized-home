@@ -1,6 +1,7 @@
 import { assertWarehouseAccess, AuthError, type SessionUser } from "@/lib/auth";
 import { csvText } from "@/lib/csv";
 import db from "@/lib/db";
+import { inventoryBrand } from "@/modules/catalog/brand";
 import { conflict, date, inputText, invalid, pageOf } from "@/lib/trade";
 import { managerMovementScope, movementLabel, timelineMovements, timelineOrder } from "./events";
 
@@ -12,6 +13,7 @@ type Movement = {
 
 const referenceNo = "COALESCE(p.purchaseNo,s.recordNo,t.transferNo,r.returnNo,a.afterSaleNo,o.rentalNo,l.rentalNo,'')";
 const serial = "COALESCE(NULLIF(m.sn,''), i.sn, '')";
+const brand = `CASE WHEN i.id IS NULL THEN '' ELSE ${inventoryBrand} END`;
 const actorName = "COALESCE(NULLIF(u.realName,''),u.username,'')";
 const source = `FROM ${timelineMovements} m LEFT JOIN inventory i ON i.id=m.inventoryId
   LEFT JOIN users u ON u.id=m.actorId
@@ -61,7 +63,7 @@ function filters(user: SessionUser, params: URLSearchParams) {
     add(`(lower(${serial}) IN (SELECT value FROM json_each(?)) OR lower(i.itemNumber) IN (SELECT value FROM json_each(?))
       ${suffix ? `OR substr(lower(${serial}),-length(?))=?` : ""})`, items, items, ...suffix ? [codes[0],codes[0]] : []);
   } else if (read("search")) {
-    add(`instr(lower(concat_ws(' ',${serial},i.sn,i.itemNumber,i.brand,i.model,${referenceNo},p.supplierOrderNo,s.saleOrderNo,l.rentalNo)),lower(?))>0`, read("search"));
+    add(`instr(lower(concat_ws(' ',${serial},i.sn,i.itemNumber,${brand},i.model,${referenceNo},p.supplierOrderNo,s.saleOrderNo,l.rentalNo)),lower(?))>0`, read("search"));
   }
   return { scope, values, where: where(), csv, viewer };
 }
@@ -77,7 +79,7 @@ function report(user: SessionUser, params: URLSearchParams) {
   const access = manager ? `AND EXISTS (SELECT 1 FROM user_warehouses uw JOIN warehouses active ON active.id=uw.warehouseId
     WHERE uw.userId=? AND uw.warehouseId=i.warehouseId AND active.status='active')` : "";
   const records = db.prepare<(string | number)[], Movement>(`SELECT m.id,m.inventoryId,m.movementType,m.eventTime AS time,
-      ${serial} AS sn,COALESCE(i.itemNumber,'') AS code,COALESCE(i.brand,'') AS brand,COALESCE(i.model,'') AS model,
+      ${serial} AS sn,COALESCE(i.itemNumber,'') AS code,${brand} AS brand,COALESCE(i.model,'') AS model,
       COALESCE(m.referenceType,'') AS referenceType,COALESCE(m.referenceId,'') AS referenceId,${referenceNo} AS referenceNo,
       ${actorName} AS actor,${viewer ? "''" : "COALESCE(m.note,'')"} AS note,
       COALESCE(w.name,w.warehouseName,'') AS warehouse,COALESCE(f.name,f.warehouseName,'') AS origin,

@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { productName } from "@/lib/product";
 import type { JournalEntry, RentalOrder } from "@/modules/rentals/read";
 import { billingLabels, dueLabels, entryLabels, paymentLabels, rentalLabels, rentLabels } from "@/modules/rentals/terms";
 import { entryHref } from "../original-home/home-entries";
@@ -101,7 +102,7 @@ function Machines({ order, single, open, inspect, selected, setSelected }: Machi
       <div className="svc-machine-name">
         {!single && <input id={`${prefix}-${item.id}`} type="checkbox" className="desk-check" checked={selected.includes(item.id)}
           aria-label={`选择 ${item.sn}`} onChange={event => setSelected(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />}
-        <span><label htmlFor={single ? undefined : `${prefix}-${item.id}`}>{item.brand} {item.model}</label>
+        <span><label htmlFor={single ? undefined : `${prefix}-${item.id}`}>{productName(item)}</label>
           <small><CopyValue label="SN" value={item.sn} /> · {item.warehouseName}</small></span>
       </div>
       <span>{item.rentalStartDate} 至 {item.rentalEndDate}<small>租金 {money(item.amount)} · 押金 {money(item.deposit)}</small></span>

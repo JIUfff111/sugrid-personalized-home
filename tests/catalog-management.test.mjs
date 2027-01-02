@@ -101,7 +101,7 @@ test("manual models normalize identity, isolate built-ins and keep references wh
   const { api, purchase, db } = fixture(t);
   const { item: vendor } = await api("suppliers", "POST", supplier);
   const { item } = await api("manual-skus", "POST", manual);
-  assert.equal(item.brand, "小米");
+  assert.equal(item.brand, "红米");
   assert.equal(item.year, 2025);
   assert.deepEqual(item.storageOptions, ["256GB"]);
   await api("manual-skus", "POST", { ...manual, model: "note 15", year: 2025 }, 409);

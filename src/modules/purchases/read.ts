@@ -1,4 +1,5 @@
 import db from "@/lib/db";
+import { purchaseBrand } from "@/modules/catalog/brand";
 import { purchaseQuery } from "./query";
 
 type Order = {
@@ -31,7 +32,7 @@ const orderHeader = `
     LEFT JOIN users u ON u.id = po.purchasedBy`;
 
 const serial = `CASE WHEN substr(pi.sn,1,8) = '__draft_' THEN '' ELSE pi.sn END`;
-const machine = `pi.id, pi.productType, pi.brand, pi.model, pi.year, pi.color,
+const machine = `pi.id, pi.productType, ${purchaseBrand} AS brand, pi.model, pi.year, pi.color,
   ${serial} AS sn, COALESCE(pi.itemNumber, '') AS itemNumber`;
 
 export function purchaseDetail(id: string) {
@@ -58,7 +59,7 @@ export function purchaseDetail(id: string) {
   })();
 }
 
-const machineSearch = [serial, "pi.itemNumber", "pi.brand || ' ' || pi.model", "pi.color", "pi.productType",
+const machineSearch = [serial, "pi.itemNumber", `${purchaseBrand} || ' ' || pi.model`, "pi.color", "pi.productType",
   "pi.cpu", "pi.ram", "pi.gpu", "pi.storage", "pi.screen"]
   .map(field => `instr(lower(${field}), lower(@search)) > 0`).join(" OR ");
 

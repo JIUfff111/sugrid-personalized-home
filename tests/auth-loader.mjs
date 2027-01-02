@@ -30,5 +30,7 @@ export function loadApi(overrides = {}) {
     execute(exports, name => load(name, path.dirname(filename)));
     return exports;
   }
+  const db = overrides["@/lib/db"]?.default;
+  if (db) db.function("product_brand", { deterministic: true }, load("@/lib/product").productBrand);
   return load;
 }

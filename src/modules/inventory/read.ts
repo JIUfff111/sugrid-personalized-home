@@ -1,4 +1,5 @@
 import db from "@/lib/db";
+import { inventoryBrand } from "@/modules/catalog/brand";
 import { assertInventoryView, AuthError, warehouseScope, type SessionUser } from "@/lib/auth";
 import { beijingDate } from "@/modules/dashboard/period";
 import { deviceEvents, movementLabel } from "./events";
@@ -24,7 +25,7 @@ function machines(scope: Scope, role: SessionUser["role"]) {
   return `WITH ${positions}, machines AS (
     SELECT i.id, i.status, i.createdAt, COALESCE(i.warehouseId, '') AS warehouseId,
       COALESCE(NULLIF(w.name,''), w.warehouseName, w.code, '') AS warehouse,
-      i.sn, COALESCE(i.itemNumber, '') AS code, i.productType AS type, i.brand, i.model,
+      i.sn, COALESCE(i.itemNumber, '') AS code, i.productType AS type, ${inventoryBrand} AS brand, i.model,
       COALESCE(CAST(i.year AS TEXT), '') AS year, i.cpu, i.ram, i.storage, i.screen,
       COALESCE(i.gpu, '') AS gpu, COALESCE(i.color, '') AS color, COALESCE(CAST(i.touchScreen AS TEXT), '') AS touchScreen,
       COALESCE(i.remark, '') AS remarks, COALESCE(i.skuRemark, '') AS skuNote,
@@ -85,8 +86,8 @@ function present(row: Item, today: string, history: ReturnType<typeof recentEntr
 
 function inventoryFilters(scope: Scope) {
   const models = db.prepare<string[], Model>(`
-    SELECT DISTINCT COALESCE(i.warehouseId, '') AS warehouseId, i.productType, i.brand, i.model FROM inventory i
-    WHERE i.deleted = 0 AND ${scope.sql} ORDER BY i.brand COLLATE NOCASE, i.model COLLATE NOCASE
+    SELECT DISTINCT COALESCE(i.warehouseId, '') AS warehouseId, i.productType, ${inventoryBrand} AS brand, i.model
+    FROM inventory i WHERE i.deleted = 0 AND ${scope.sql} ORDER BY brand COLLATE NOCASE, i.model COLLATE NOCASE
   `).all(...scope.params);
   const customStatuses = db.prepare<string[], { id: string; name: string }>(`
     SELECT DISTINCT d.id, d.name FROM inventory_status_definitions d

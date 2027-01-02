@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SessionUser } from "@/lib/auth";
 import { warehouseScope } from "@/lib/auth";
 import db from "@/lib/db";
+import { inventoryBrand } from "@/modules/catalog/brand";
 import { conflict, revisionOf } from "./action-support";
 import type { BusinessCapabilities, StatusMachine } from "./action-types";
 import { positions, type Destination } from "./position";
@@ -14,7 +15,7 @@ export type StatusRecord = {
 };
 type InventoryRow = {
   id: string; warehouseId: string; warehouseName: string; warehouseActive: number; sn: string;
-  itemNumber: string | null; productType: string; brand: string; model: string; year: number | null;
+  itemNumber: string | null; productType: string; brand: string; displayBrand: string; model: string; year: number | null;
   cpu: string; ram: string; storage: string; gpu: string | null; screen: string; color: string | null;
   touchScreen: number | null; purchasePrice: number; purchaseItemId: string; remark: string | null;
   status: string; place: Destination; currentStatusRecordId: string | null; transferNo: string | null;
@@ -39,7 +40,7 @@ export function inspect(user: SessionUser, ids: string[]) {
   if (!ids.length) return result;
   const rows = db.prepare<string[], InventoryRow>(`
     WITH ${positions}
-    SELECT i.*, COALESCE(NULLIF(w.name,''),w.warehouseName,w.code,'') AS warehouseName,
+    SELECT i.*, ${inventoryBrand} AS displayBrand, COALESCE(NULLIF(w.name,''),w.warehouseName,w.code,'') AS warehouseName,
       w.status='active' AS warehouseActive, a.afterSaleNo AS exchangeNo,
       EXISTS (SELECT 1 FROM renting r WHERE r.inventoryId=i.id) AS rented,
       EXISTS (SELECT 1 FROM stored s WHERE s.inventoryId=i.id) AS stored,
@@ -112,7 +113,7 @@ export function canUndo({ row, current, latest }: Inspection, actorId: string) {
 export function describeStatus(entry: Inspection, actorId: string): StatusMachine {
   const { row, current, revision, flags } = entry;
   return {
-    id: row.id, sn: row.sn, itemNumber: row.itemNumber ?? "", brand: row.brand, model: row.model,
+    id: row.id, sn: row.sn, itemNumber: row.itemNumber ?? "", brand: row.displayBrand, model: row.model,
     warehouseId: row.warehouseId, warehouseName: row.warehouseName, status: row.status, destination: row.place,
     currentStatusRecordId: row.currentStatusRecordId, customStatusName: current?.name ?? "", revision,
     locationType: current?.locationType ?? "warehouse", location: current?.location ?? "",

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import db from "@/lib/db";
 import { AuthError } from "@/lib/auth";
+import { productBrand } from "@/lib/product";
 import { normalizeManualSKUOptions } from "../../../scripts/sku-catalog/manual-options.cjs";
 import { manualModel } from "./read";
 
@@ -46,7 +47,6 @@ export function normalizeManualModel(input: Input, exceptId = "") {
   const productType = text(input.productType, "产品类型", 20);
   if (!["笔记本电脑", "平板电脑", "手机", "显卡"].includes(productType)) throw new CatalogError("请选择有效的产品类型");
   const rawBrand = text(input.brand, "品牌", 80);
-  const brand = /^(redmi|红米)$/i.test(rawBrand) ? "小米" : rawBrand;
   let model = text(input.model, "型号", 160);
   let year: number | null = null;
   if (input.year != null && input.year !== "") {
@@ -60,8 +60,9 @@ export function normalizeManualModel(input: Input, exceptId = "") {
     model = model.slice(0, suffix.index).trim();
   }
   if (!model || /^(19\d{2}|20\d{2}|2100)(年|款)?$/.test(model)) throw new CatalogError("型号不能只填写年份");
+  const brand = productBrand(rawBrand, model);
   const existing = db.prepare<[string, string, string, number | null, string], { isActive: number }>(`
-    SELECT isActive FROM manual_skus WHERE deleted = 0 AND productType = ? AND trim(brand) = ? COLLATE NOCASE
+    SELECT isActive FROM manual_skus WHERE deleted = 0 AND productType = ? AND product_brand(brand, model) = ? COLLATE NOCASE
       AND trim(model) = ? COLLATE NOCASE AND COALESCE(year,0) = COALESCE(?,0) AND id <> ?`).get(productType, brand, model, year, exceptId);
   if (existing) throw new CatalogError(existing.isActive ? "手工型号已存在，请从目录选择" : "同款手工型号已停用", 409);
   const options = normalizeManualSKUOptions(input);
